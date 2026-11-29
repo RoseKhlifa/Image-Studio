@@ -127,7 +127,7 @@ async function verifyApkSignature() {
 async function verifyEmbeddedFrontendAssets() {
   const listing = (await run("unzip", ["-l", apkPath])).stdout;
   assert(listing.includes("assets/index.html"), "APK missing assets/index.html");
-  assert(/assets\/assets\/platform-ui-.*\.js/.test(listing), "APK missing built platform-ui asset");
+  assert(/assets\/assets\/AndroidShell-.*\.js/.test(listing), "APK missing built Android shell asset");
   assert(/assets\/assets\/AppUpdateModal-.*\.js/.test(listing), "APK missing lazily built AppUpdateModal asset");
   const indexHtml = (await run("unzip", ["-p", apkPath, "assets/index.html"])).stdout;
   assert(/<div id="root"><\/div>|<div id=\"root\"><\/div>/.test(indexHtml), "embedded index.html does not look like frontend entry");

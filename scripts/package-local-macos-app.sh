@@ -68,8 +68,9 @@ run_with_retry() {
   while true; do
     if "$@"; then
       return 0
+    else
+      exit_code=$?
     fi
-    exit_code=$?
     if (( try >= attempts )); then
       return "$exit_code"
     fi
