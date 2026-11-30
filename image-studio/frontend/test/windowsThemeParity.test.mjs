@@ -2,10 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 
-function rgbToHex(r, g, b) {
-  return `#${[r, g, b].map((value) => Number(value).toString(16).padStart(2, "0")).join("")}`;
-}
-
 function extractCssToken(source, selector, tokenName) {
   const pattern = new RegExp(`${selector}\\s*\\{[\\s\\S]*?${tokenName}:\\s*(#[0-9a-fA-F]{6})`, "m");
   const match = source.match(pattern);
@@ -13,16 +9,13 @@ function extractCssToken(source, selector, tokenName) {
   return match[1].toLowerCase();
 }
 
-function extractGoThemeColor(source, fieldName) {
-  const pattern = new RegExp(`${fieldName}:\\s+wailswindows\\.RGB\\((\\d+),\\s*(\\d+),\\s*(\\d+)\\)`);
-  const match = source.match(pattern);
-  assert.ok(match, `missing ${fieldName} in main.go`);
-  return rgbToHex(match[1], match[2], match[3]).toLowerCase();
-}
-
-test("windows fluent titlebar token matches native Wails titlebar colors", async () => {
+test("windows uses native caption colors with Fluent content titlebar tokens", async () => {
   const css = await readFile(new URL("../src/styles/fluent/_windows-theme.css", import.meta.url), "utf8");
   const mainGo = await readFile(new URL("../../main.go", import.meta.url), "utf8");
+  const windowsOptions = mainGo.match(/appOptions\.Windows = &wailswindows\.Options\{([\s\S]*?)\n\t\t\}/)?.[1];
+  assert.ok(windowsOptions, "missing Windows app options");
+  assert.match(windowsOptions, /Theme:\s+wailswindows\.SystemDefault,/);
+  assert.doesNotMatch(windowsOptions, /CustomTheme:/);
 
   const lightCss = extractCssToken(
     css,
@@ -35,11 +28,8 @@ test("windows fluent titlebar token matches native Wails titlebar colors", async
     "--window-titlebar-bg",
   );
 
-  const lightGo = extractGoThemeColor(mainGo, "LightModeTitleBar");
-  const darkGo = extractGoThemeColor(mainGo, "DarkModeTitleBar");
-
-  assert.equal(lightCss, lightGo);
-  assert.equal(darkCss, darkGo);
+  assert.equal(lightCss, "#f3f3f3");
+  assert.equal(darkCss, "#202020");
   assert.match(css, /\.app-header\s*\{[\s\S]*?background:\s*var\(--window-titlebar-bg\);/m);
   assert.match(css, /\.workspace-bar\s*\{[\s\S]*?background:\s*var\(--window-titlebar-bg\);/m);
 });
