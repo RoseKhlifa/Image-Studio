@@ -15,7 +15,6 @@ test("windows Fluent titlebar tokens remain the content-side theme contract", as
   const windowsOptions = mainGo.match(/appOptions\.Windows = &wailswindows\.Options\{([\s\S]*?)\n\t\t\}/)?.[1];
   assert.ok(windowsOptions, "missing Windows app options");
   assert.match(windowsOptions, /Theme:\s+wailswindows\.SystemDefault,/);
-  assert.doesNotMatch(windowsOptions, /CustomTheme:/);
 
   const lightCss = extractCssToken(
     css,
@@ -34,22 +33,22 @@ test("windows Fluent titlebar tokens remain the content-side theme contract", as
   assert.match(css, /\.workspace-bar\s*\{[\s\S]*?background:\s*var\(--window-titlebar-bg\);/m);
 });
 
-test("windows applies Mica after creating an opaque redirected window", async () => {
+test("windows keeps Wails Mica and clears only the no-redirection style after creation", async () => {
   const mainGo = await readFile(new URL("../../main.go", import.meta.url), "utf8");
   const css = await readFile(new URL("../src/styles/fluent/_windows-theme.css", import.meta.url), "utf8");
-  const micaWindows = await readFile(new URL("../../mica_windows.go", import.meta.url), "utf8");
+  const captionRedirection = await readFile(new URL("../../caption_redirection_windows.go", import.meta.url), "utf8");
   const windowsOptions = mainGo.match(/appOptions\.Windows = &wailswindows\.Options\{([\s\S]*?)\n\t\t\}/)?.[1];
   assert.ok(windowsOptions, "missing Windows app options");
-  assert.match(windowsOptions, /BackdropType:\s+wailswindows\.None,/);
+  assert.match(windowsOptions, /BackdropType:\s+wailswindows\.Mica,/);
   assert.match(windowsOptions, /WebviewIsTransparent:\s+false,/);
-  assert.match(windowsOptions, /WindowIsTranslucent:\s+false,/);
+  assert.match(windowsOptions, /WindowIsTranslucent:\s+true,/);
   assert.match(windowsOptions, /WindowClassName:\s+"ImageStudioWindow",/);
-  assert.doesNotMatch(windowsOptions, /CustomTheme:/);
-  assert.match(mainGo, /appOptions\.OnDomReady\s*=\s*func\(context\.Context\)\s*\{\s*applyWindowsMica\(\)\s*\}/);
-  assert.match(micaWindows, /dwmwaSystemBackdropType\s*=\s*38/);
-  assert.match(micaWindows, /procFindWindowW\s*=\s*user32\.NewProc\("FindWindowW"\)/);
-  assert.match(micaWindows, /procDwmSetWindowAttr\.Call\(/);
-  assert.match(micaWindows, /swpFrameChanged/);
+  assert.match(windowsOptions, /CustomTheme:\s*&wailswindows\.ThemeSettings\{/);
+  assert.match(mainGo, /appOptions\.OnDomReady\s*=\s*func\(context\.Context\)\s*\{\s*restoreWindowsCaptionRedirection\(\)\s*\}/);
+  assert.match(captionRedirection, /windowExNoRedirectionBitmap\s+=\s+0x00200000/);
+  assert.match(captionRedirection, /style&\^windowExNoRedirectionBitmap/);
+  assert.match(captionRedirection, /procSetWindowLongPtrW\.Call\(/);
+  assert.match(captionRedirection, /swpFrameChanged/);
   assert.match(css, /body\s*\{[\s\S]*?background-color:\s*var\(--bg\);/m);
 });
 
