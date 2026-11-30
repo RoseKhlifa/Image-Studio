@@ -81,9 +81,9 @@ func main() {
 		}
 		appOptions.Windows = &wailswindows.Options{
 			Theme:                wailswindows.SystemDefault,
-			BackdropType:         wailswindows.None,
-			WebviewIsTransparent: false,
-			WindowIsTranslucent:  false,
+			BackdropType:         wailswindows.Mica,
+			WebviewIsTransparent: true,
+			WindowIsTranslucent:  true,
 			WebviewBrowserPath:   fixedWebviewBrowserPath,
 			WebviewUserDataPath:  webviewUserDataPath,
 			CustomTheme: &wailswindows.ThemeSettings{

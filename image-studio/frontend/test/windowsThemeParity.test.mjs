@@ -47,13 +47,16 @@ test("windows Fluent titlebar tokens match native Wails caption colors", async (
   assert.match(css, /\.workspace-bar\s*\{[\s\S]*?background:\s*var\(--window-titlebar-bg\);/m);
 });
 
-test("windows native caption uses opaque composition while preserving the system theme", async () => {
+test("windows Mica composition keeps the WebView background transparent", async () => {
   const mainGo = await readFile(new URL("../../main.go", import.meta.url), "utf8");
+  const css = await readFile(new URL("../src/styles/fluent/_windows-theme.css", import.meta.url), "utf8");
   const windowsOptions = mainGo.match(/appOptions\.Windows = &wailswindows\.Options\{([\s\S]*?)\n\t\t\}/)?.[1];
   assert.ok(windowsOptions, "missing Windows app options");
-  assert.match(windowsOptions, /BackdropType:\s+wailswindows\.None,/);
-  assert.match(windowsOptions, /WindowIsTranslucent:\s+false,/);
+  assert.match(windowsOptions, /BackdropType:\s+wailswindows\.Mica,/);
+  assert.match(windowsOptions, /WebviewIsTransparent:\s+true,/);
+  assert.match(windowsOptions, /WindowIsTranslucent:\s+true,/);
   assert.match(windowsOptions, /CustomTheme:\s*&wailswindows\.ThemeSettings\{/);
+  assert.match(css, /body\s*\{[\s\S]*?background-color:\s*var\(--bg\);/m);
 });
 
 test("windows appearance changes keep the native Wails titlebar in sync", async () => {
