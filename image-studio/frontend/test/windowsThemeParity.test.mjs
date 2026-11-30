@@ -33,23 +33,17 @@ test("windows Fluent titlebar tokens remain the content-side theme contract", as
   assert.match(css, /\.workspace-bar\s*\{[\s\S]*?background:\s*var\(--window-titlebar-bg\);/m);
 });
 
-test("windows keeps Wails Mica and clears only the no-redirection style after creation", async () => {
+test("windows uses an opaque native caption without a custom backdrop or caption color", async () => {
   const mainGo = await readFile(new URL("../../main.go", import.meta.url), "utf8");
-  const css = await readFile(new URL("../src/styles/fluent/_windows-theme.css", import.meta.url), "utf8");
-  const captionRedirection = await readFile(new URL("../../caption_redirection_windows.go", import.meta.url), "utf8");
   const windowsOptions = mainGo.match(/appOptions\.Windows = &wailswindows\.Options\{([\s\S]*?)\n\t\t\}/)?.[1];
   assert.ok(windowsOptions, "missing Windows app options");
-  assert.match(windowsOptions, /BackdropType:\s+wailswindows\.Mica,/);
+  assert.match(windowsOptions, /Theme:\s+wailswindows\.SystemDefault,/);
+  assert.match(windowsOptions, /BackdropType:\s+wailswindows\.None,/);
   assert.match(windowsOptions, /WebviewIsTransparent:\s+false,/);
-  assert.match(windowsOptions, /WindowIsTranslucent:\s+true,/);
-  assert.match(windowsOptions, /WindowClassName:\s+"ImageStudioWindow",/);
-  assert.match(windowsOptions, /CustomTheme:\s*&wailswindows\.ThemeSettings\{/);
-  assert.match(mainGo, /appOptions\.OnDomReady\s*=\s*func\(context\.Context\)\s*\{\s*restoreWindowsCaptionRedirection\(\)\s*\}/);
-  assert.match(captionRedirection, /windowExNoRedirectionBitmap\s+=\s+0x00200000/);
-  assert.match(captionRedirection, /style&\^windowExNoRedirectionBitmap/);
-  assert.match(captionRedirection, /procSetWindowLongPtrW\.Call\(/);
-  assert.match(captionRedirection, /swpFrameChanged/);
-  assert.match(css, /body\s*\{[\s\S]*?background-color:\s*var\(--bg\);/m);
+  assert.match(windowsOptions, /WindowIsTranslucent:\s+false,/);
+  assert.doesNotMatch(windowsOptions, /CustomTheme:/);
+  assert.doesNotMatch(windowsOptions, /WindowClassName:/);
+  assert.doesNotMatch(mainGo, /OnDomReady/);
 });
 
 test("windows appearance changes keep the native Wails titlebar in sync", async () => {
