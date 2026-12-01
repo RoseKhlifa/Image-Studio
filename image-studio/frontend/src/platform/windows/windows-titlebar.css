@@ -1,0 +1,81 @@
+.windows-titlebar {
+  --wails-draggable: no-drag;
+  display: flex;
+  flex: 0 0 32px;
+  height: 32px;
+  min-width: 0;
+  position: relative;
+  z-index: 11000;
+  color: var(--text);
+  background: var(--window-titlebar-bg);
+  user-select: none;
+}
+
+.windows-titlebar-drag {
+  --wails-draggable: drag;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.windows-titlebar-drag img {
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+
+.windows-titlebar-drag span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.windows-titlebar[data-active="false"] .windows-titlebar-drag {
+  color: var(--text-muted);
+}
+
+.windows-titlebar-buttons {
+  --wails-draggable: no-drag;
+  display: flex;
+  flex-shrink: 0;
+}
+
+.windows-titlebar-buttons button {
+  --wails-draggable: no-drag;
+  display: flex;
+  width: 46px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+}
+
+.windows-titlebar-buttons button:hover {
+  background: var(--tool-hover-bg);
+}
+
+.windows-titlebar-buttons button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.windows-titlebar-buttons button.windows-titlebar-close:hover {
+  color: white;
+  background: #c42b1c;
+}
+
+.windows-titlebar-buttons svg {
+  pointer-events: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}

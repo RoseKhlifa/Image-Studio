@@ -21,6 +21,7 @@ import { useDesktopPromptImport } from "./hooks/useDesktopPromptImport";
 import { useGlobalImageImport } from "./hooks/useGlobalImageImport";
 import { useGlobalShortcuts } from "./hooks/useGlobalShortcuts";
 import { useStudioBootstrap } from "./hooks/useStudioBootstrap";
+import { WindowsTitleBarGate } from "../platform/windows/WindowsTitleBarGate";
 
 export default function App() {
   const fullscreen = useStudioStore((state) => state.fullscreen);
@@ -41,6 +42,7 @@ export default function App() {
     <div className="app-root relative">
       <div className="liquid-ambient" aria-hidden="true" />
 
+      <WindowsTitleBarGate />
       <AppHeader onOpenSettings={openSettings} />
       <WorkspaceBar />
       <PlatformWorkspace
