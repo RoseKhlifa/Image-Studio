@@ -2,52 +2,24 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 
-function rgbToHex(r, g, b) {
-  return `#${[r, g, b].map((value) => Number(value).toString(16).padStart(2, "0")).join("")}`;
-}
-
-function extractCssToken(source, selector, tokenName) {
-  const pattern = new RegExp(`${selector}\\s*\\{[\\s\\S]*?${tokenName}:\\s*(#[0-9a-fA-F]{6})`, "m");
-  const match = source.match(pattern);
-  assert.ok(match, `missing ${tokenName} in selector ${selector}`);
-  return match[1].toLowerCase();
-}
-
-function extractGoThemeColor(source, fieldName) {
-  const pattern = new RegExp(`${fieldName}:\\s+wailswindows\\.RGB\\((\\d+),\\s*(\\d+),\\s*(\\d+)\\)`);
-  const match = source.match(pattern);
-  assert.ok(match, `missing ${fieldName} in main.go`);
-  return rgbToHex(match[1], match[2], match[3]).toLowerCase();
-}
-
-test("windows fluent titlebar token matches native Wails titlebar colors", async () => {
-  const css = await readFile(new URL("../src/styles/fluent/_windows-theme.css", import.meta.url), "utf8");
+test("Windows alone uses a frontend caption with opaque composition", async () => {
   const mainGo = await readFile(new URL("../../main.go", import.meta.url), "utf8");
-
-  const lightCss = extractCssToken(
-    css,
-    String.raw`html\[data-platform="windows"\]\[data-ui-family="fluent"\]`,
-    "--window-titlebar-bg",
-  );
-  const darkCss = extractCssToken(
-    css,
-    String.raw`html\.dark\[data-platform="windows"\]\[data-ui-family="fluent"\]`,
-    "--window-titlebar-bg",
-  );
-
-  const lightGo = extractGoThemeColor(mainGo, "LightModeTitleBar");
-  const darkGo = extractGoThemeColor(mainGo, "DarkModeTitleBar");
-
-  assert.equal(lightCss, lightGo);
-  assert.equal(darkCss, darkGo);
-  assert.match(css, /\.app-header\s*\{[\s\S]*?background:\s*var\(--window-titlebar-bg\);/m);
-  assert.match(css, /\.workspace-bar\s*\{[\s\S]*?background:\s*var\(--window-titlebar-bg\);/m);
+  const windowsBlock = mainGo.match(/if runtime.GOOS == "windows" \{([\s\S]*?)\n\t\}\n/)?.[1];
+  assert.ok(windowsBlock);
+  assert.match(windowsBlock, /appOptions\.Frameless = true/);
+  assert.equal((mainGo.match(/Frameless:/g) ?? []).length, 0, "other platforms keep their existing frame");
+  assert.match(windowsBlock, /BackdropType:\s+wailswindows\.None,/);
+  assert.match(windowsBlock, /WindowIsTranslucent:\s+false,/);
+  assert.match(windowsBlock, /WebviewIsTransparent:\s+false,/);
+  assert.doesNotMatch(windowsBlock, /CustomTheme:|OnDomReady|WindowClassName:/);
 });
 
-test("windows appearance changes keep the native Wails titlebar in sync", async () => {
-  const themeSource = await readFile(new URL("../src/state/studioStore.shared.ts", import.meta.url), "utf8");
-
-  assert.match(themeSource, /if \(theme === "system"\) WindowSetSystemDefaultTheme\(\);/);
-  assert.match(themeSource, /else if \(theme === "dark"\) WindowSetDarkTheme\(\);/);
-  assert.match(themeSource, /else WindowSetLightTheme\(\);/);
+test("caption text and background share the app theme and buttons opt out of dragging", async () => {
+  const css = await readFile(new URL("../src/platform/windows/windows-titlebar.css", import.meta.url), "utf8");
+  const theme = await readFile(new URL("../src/styles/fluent/_windows-theme.css", import.meta.url), "utf8");
+  assert.match(css, /\.windows-titlebar\s*\{[^}]*color:\s*var\(--text\);[^}]*background:\s*var\(--window-titlebar-bg\);/);
+  assert.match(theme, /html\[data-platform="windows"\]\[data-ui-family="fluent"\]\s*\{[^}]*--window-titlebar-bg:\s*#f3f3f3;/);
+  assert.match(theme, /html\.dark\[data-platform="windows"\]\[data-ui-family="fluent"\]\s*\{[^}]*--window-titlebar-bg:\s*#202020;/);
+  assert.match(css, /\.windows-titlebar-drag\s*\{[^}]*--wails-draggable:\s*drag;/);
+  assert.match(css, /\.windows-titlebar-buttons button\s*\{[^}]*--wails-draggable:\s*no-drag;/);
 });
