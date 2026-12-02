@@ -25,6 +25,12 @@ func (s *Service) BeginNativeFileDrag(path string) error {
 	if err != nil {
 		return err
 	}
+	return s.runNativeFileDrag(allowed, beginNativeFileDrag)
+}
+
+// Keep the guard held until the native runner has returned and released its
+// capture/COM resources. A cancellation request alone must not admit a new drag.
+func (s *Service) runNativeFileDrag(allowed string, run func(string) error) error {
 	s.nativeDragMu.Lock()
 	if s.nativeDragActive {
 		s.nativeDragMu.Unlock()
@@ -40,7 +46,7 @@ func (s *Service) BeginNativeFileDrag(path string) error {
 	if s.ctx != nil {
 		runtime.EventsEmit(s.ctx, "native-file-drag", allowed)
 	}
-	return beginNativeFileDrag(allowed)
+	return run(allowed)
 }
 
 // OpenImageDialog shows a file picker filtered to supported image types and

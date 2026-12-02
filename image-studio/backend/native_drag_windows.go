@@ -28,6 +28,7 @@ const (
 	virtualKeyLeftButton        uintptr = 0x01
 	virtualKeyEscape            uintptr = 0x1b
 	wmKeyDown                   uintptr = 0x0100
+	wmLeftButtonUp              uintptr = 0x0202
 	cfHDrop                     uint16  = 15
 	dvAspectContent             uint32  = 1
 	tymedHGlobal                uint32  = 1
@@ -54,8 +55,12 @@ var (
 	procSetTimer           = user32.NewProc("SetTimer")
 	procKillTimer          = user32.NewProc("KillTimer")
 	procPostMessage        = user32.NewProc("PostMessageW")
+	procDragCursorPos      = user32.NewProc("GetCursorPos")
+	procDragScreenToClient = user32.NewProc("ScreenToClient")
 	nativeDragTimers       sync.Map
 	nativeDragTimerProc    = windows.NewCallback(nativeDragTimerTick)
+	nativeDragWakeMessage  atomic.Uint32
+	nativeDragWakeSources  sync.Map
 
 	iidIUnknown = windows.GUID{Data1: 0x00000000, Data2: 0x0000, Data3: 0x0000, Data4: [8]byte{0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}}
 	iidIDataObj = windows.GUID{Data1: 0x0000010e, Data2: 0x0000, Data3: 0x0000, Data4: [8]byte{0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}}
@@ -73,7 +78,10 @@ type dropSourceVtbl struct {
 type dropSource struct {
 	lpVtbl      *dropSourceVtbl
 	refs        uint32
-	startedUnix int64
+	started     time.Time
+	ownerWindow uintptr
+	state       nativeDragState
+	wakeID      uintptr
 }
 
 var nativeDropSourceVtbl = dropSourceVtbl{
@@ -84,7 +92,7 @@ var nativeDropSourceVtbl = dropSourceVtbl{
 	giveFeedback:   windows.NewCallback(dropSourceGiveFeedback),
 }
 
-func beginNativeFileDrag(path string) error {
+func beginNativeFileDragOnUIThread(path string, ownerWindow uintptr) error {
 	cleanPath := strings.TrimSpace(path)
 	if cleanPath == "" {
 		return fmt.Errorf("drag file path is empty")
@@ -102,6 +110,9 @@ func beginNativeFileDrag(path string) error {
 	if uint16(asyncState)&0x8000 == 0 {
 		return nil
 	}
+	// We are now on the window's input thread: release WebView's original
+	// mousedown capture before OLE takes over that same input queue.
+	procReleaseCapture.Call()
 	defer procReleaseCapture.Call()
 
 	hr, _, _ := procOleInitialize.Call(0)
@@ -136,7 +147,16 @@ func beginNativeFileDrag(path string) error {
 		return err
 	}
 
-	source := &dropSource{lpVtbl: &nativeDropSourceVtbl, refs: 1, startedUnix: time.Now().UnixNano()}
+	source := &dropSource{lpVtbl: &nativeDropSourceVtbl, refs: 1, started: time.Now(), ownerWindow: ownerWindow}
+	wakeName, _ := windows.UTF16PtrFromString("ImageStudio.NativeFileDrag.Wake")
+	wakeMessage, _, wakeErr := procRegisterDragMessage.Call(uintptr(unsafe.Pointer(wakeName)))
+	if wakeMessage == 0 {
+		return fmt.Errorf("register drag watchdog message: %v", wakeErr)
+	}
+	nativeDragWakeMessage.Store(uint32(wakeMessage))
+	source.wakeID = uintptr(nativeDragUICallID.Add(1))
+	nativeDragWakeSources.Store(source.wakeID, source)
+	defer nativeDragWakeSources.Delete(source.wakeID)
 	timer, _, timerErr := procSetTimer.Call(0, 0, 100, nativeDragTimerProc)
 	if timer == 0 {
 		return fmt.Errorf("SetTimer for native drag failed: %v", timerErr)
@@ -266,13 +286,11 @@ func dropSourceRelease(this uintptr) uintptr {
 }
 
 func dropSourceQueryContinueDrag(this uintptr, escapePressed uintptr, keyState uintptr) uintptr {
-	var elapsed time.Duration
-	if this != 0 {
-		source := (*dropSource)(unsafe.Pointer(this))
-		elapsed = time.Since(time.Unix(0, source.startedUnix))
+	if this == 0 {
+		return dragDropSCancel
 	}
-	asyncState, _, _ := procGetAsyncKeyState.Call(virtualKeyLeftButton)
-	switch nativeDragNextAction(escapePressed != 0, keyState&mouseKeyStateLeftButtonDown != 0, uint16(asyncState)&0x8000 != 0, elapsed) {
+	source := (*dropSource)(unsafe.Pointer(this))
+	switch source.state.query(escapePressed != 0 || nativeDragKeyDown(virtualKeyEscape), keyState&mouseKeyStateLeftButtonDown != 0, nativeDragKeyDown(virtualKeyLeftButton), time.Since(source.started)) {
 	case nativeDragCancel:
 		return dragDropSCancel
 	case nativeDragDrop:
@@ -287,15 +305,64 @@ func nativeDragTimerTick(_ uintptr, _ uintptr, timer uintptr, _ uintptr) uintptr
 		return 0
 	}
 	source := value.(*dropSource)
-	if time.Since(time.Unix(0, source.startedUnix)) >= nativeDragMaxDuration {
-		// QueryContinueDrag is input-driven. Wake the owning OLE loop even if
-		// the user has stopped moving; never synthesize global keyboard input.
-		capture, _, _ := procGetCapture.Call()
-		if capture != 0 {
-			procPostMessage.Call(capture, wmKeyDown, virtualKeyEscape, 1)
-		}
+	// Once OLE has accepted the terminal action it may still pump messages in
+	// the target's Drop/DragLeave (e.g. an overwrite dialog). Do not inject any
+	// more input into that phase; the guard stays held until cleanup returns.
+	if source.state.acknowledged {
+		return 0
 	}
+	capture, _, _ := procGetCapture.Call()
+	leftDown := nativeDragKeyDown(virtualKeyLeftButton)
+	// Poll physical input even when no further mouse messages arrive. Losing
+	// capture also cancels the drag; the owner HWND still wakes the OLE loop.
+	action := source.state.update(nativeDragKeyDown(virtualKeyEscape) || capture == 0, leftDown, leftDown, time.Since(source.started))
+	if action == nativeDragContinue {
+		return 0
+	}
+	// Queue a private message, not an Escape/key release that could escape
+	// into normal application handling after the OLE loop finishes.
+	procPostMessage.Call(source.ownerWindow, uintptr(nativeDragWakeMessage.Load()), source.wakeID, 0)
 	return 0
+}
+
+// The UI thread's WH_GETMESSAGE hook translates the wake only while OLE still
+// needs to consume a terminal action. Late wakes become WM_NULL, including
+// wakes pumped by a target's Drop dialog or after the native call has returned.
+func translateNativeDragWake(msg *dragUIMessage) {
+	value, ok := nativeDragWakeSources.Load(msg.wParam)
+	msg.message = 0
+	if !ok {
+		return
+	}
+	source := value.(*dropSource)
+	if msg.hwnd != source.ownerWindow || source.state.acknowledged || source.state.action == nativeDragContinue {
+		return
+	}
+	if source.state.action == nativeDragDrop {
+		capture, _, _ := procGetCapture.Call()
+		var point struct{ x, y int32 }
+		ok, _, _ := procDragCursorPos.Call(uintptr(unsafe.Pointer(&point)))
+		if capture != 0 && ok != 0 {
+			ok, _, _ = procDragScreenToClient.Call(capture, uintptr(unsafe.Pointer(&point)))
+			if ok != 0 {
+				msg.hwnd = capture
+				msg.message = uint32(wmLeftButtonUp)
+				msg.wParam = 0
+				msg.lParam = uintptr(uint32(uint16(point.x)) | uint32(uint16(point.y))<<16)
+				return
+			}
+		}
+		// Cannot safely deliver the drop at the current pointer location.
+		source.state.action = nativeDragCancel
+	}
+	msg.message = uint32(wmKeyDown)
+	msg.wParam = virtualKeyEscape
+	msg.lParam = 1
+}
+
+func nativeDragKeyDown(key uintptr) bool {
+	state, _, _ := procGetAsyncKeyState.Call(key)
+	return uint16(state)&0x8000 != 0
 }
 
 func dropSourceGiveFeedback(_ uintptr, _ uintptr) uintptr {
