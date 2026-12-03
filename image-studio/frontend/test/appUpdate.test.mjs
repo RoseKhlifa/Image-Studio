@@ -81,3 +81,41 @@ test("a CI build of the latest release offers no install", () => {
   assert.equal(normalized.canInstall, false);
   assert.equal(normalized.required, false);
 });
+
+test("update status falls back to idle for unknown input", () => {
+  assert.deepEqual(appUpdate.normalizeAppUpdateStatus(null), appUpdate.IDLE_APP_UPDATE_STATUS);
+  const status = appUpdate.normalizeAppUpdateStatus({ phase: "exploding", received: -5, total: "10" });
+  assert.equal(status.phase, "idle");
+  assert.equal(status.received, 0);
+  assert.equal(status.total, 0);
+});
+
+test("download progress and busy phases", () => {
+  const downloading = appUpdate.normalizeAppUpdateStatus({ phase: "downloading", version: "1.4.0", received: 512, total: 2048 });
+  assert.equal(appUpdate.isAppUpdateBusy(downloading), true);
+  assert.equal(appUpdate.appUpdateProgressPercent(downloading), 25);
+  assert.equal(appUpdate.appUpdateProgressPercent({ ...downloading, total: 0 }), null);
+  assert.equal(appUpdate.appUpdateProgressPercent({ ...downloading, received: 4096 }), 100);
+  assert.equal(appUpdate.isAppUpdateBusy({ ...downloading, phase: "installing" }), true);
+  assert.equal(appUpdate.isAppUpdateBusy({ ...downloading, phase: "ready" }), false);
+  assert.equal(appUpdate.isAppUpdateBusy({ ...downloading, phase: "error" }), false);
+});
+
+test("update sizes read naturally", () => {
+  assert.equal(appUpdate.formatUpdateSize(0), "");
+  assert.equal(appUpdate.formatUpdateSize(900), "900 B");
+  assert.equal(appUpdate.formatUpdateSize(1536), "1.5 KB");
+  assert.equal(appUpdate.formatUpdateSize(18_206_208), "17.4 MB");
+});
+
+test("update outcome becomes a toast once there is a result", () => {
+  assert.equal(appUpdate.appUpdateOutcomeToast(appUpdate.normalizeAppUpdateOutcome(null)), null);
+  assert.equal(appUpdate.appUpdateOutcomeToast(appUpdate.normalizeAppUpdateOutcome({ result: "updated" })), null);
+  assert.deepEqual(
+    appUpdate.appUpdateOutcomeToast(appUpdate.normalizeAppUpdateOutcome({ result: "updated", fromVersion: "1.3.6", toVersion: "1.4.0", currentVersion: "1.4.0" })),
+    { text: "已更新到 v1.4.0", kind: "success" },
+  );
+  const failed = appUpdate.appUpdateOutcomeToast(appUpdate.normalizeAppUpdateOutcome({ result: "failed", fromVersion: "1.3.6", toVersion: "1.4.0", currentVersion: "1.3.6" }));
+  assert.equal(failed.kind, "warn");
+  assert.match(failed.text, /v1\.4\.0 没有完成，当前仍是 v1\.3\.6/);
+});
