@@ -33,6 +33,7 @@ Unicode true
 ## Include the wails tools
 ####
 !include "wails_tools.nsh"
+!include "update_mode.nsh"
 
 # The version information for this two must consist of 4 parts
 VIProductVersion "${INFO_PRODUCTVERSION}.0"
@@ -104,7 +105,11 @@ FunctionEnd
 
 Function .onInit
    !insertmacro wails.checkArchitecture
-   Call ReuseExistingInstallDir
+   !insertmacro imagestudio.detectUpdateMode
+   # Updates always pass the folder of the running app.
+   ${If} $IsUpdate != "1"
+       Call ReuseExistingInstallDir
+   ${EndIf}
 FunctionEnd
 
 Section
@@ -114,10 +119,18 @@ Section
 
     SetOutPath $INSTDIR
 
+    ${If} $IsUpdate == "1"
+        Call WaitForAppExit
+    ${EndIf}
+
     !insertmacro wails.files
 
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
-    CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
+    # Updates keep a removed desktop shortcut removed.
+    ${If} $IsUpdate != "1"
+    ${OrIf} ${FileExists} "$DESKTOP\${INFO_PRODUCTNAME}.lnk"
+        CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
+    ${EndIf}
 
     !insertmacro wails.associateFiles
     # Quote the exe path explicitly so protocol launch still works under Program Files.
@@ -127,6 +140,11 @@ Section
     # Lets reinstalls find this folder (see ReuseExistingInstallDir).
     SetRegView 64
     WriteRegStr HKLM "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
+
+    ${If} $IsUpdate == "1"
+        # Start the new version as the signed-in user, not elevated.
+        Exec '"$WINDIR\explorer.exe" "$INSTDIR\${PRODUCT_EXECUTABLE}"'
+    ${EndIf}
 SectionEnd
 
 Section "uninstall"
