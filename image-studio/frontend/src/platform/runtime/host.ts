@@ -624,11 +624,23 @@ export function ReadImageAsBase64(path: string): Promise<string> {
   return invokeService<string>(unsupportedMessage, "ReadImageAsBase64", path);
 }
 
+// 导出文件名与桌面端一致，例如 image-studio-history-20261203-153000.json。
+export function exportFileName(prefix: string, now = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const date = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+  const time = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return `${prefix}-${date}-${time}.json`;
+}
+
+// Android 由用户在系统文件选择器里决定保存位置；取消时返回空字符串。
 export function ExportHistoryToFile(jsonContent: string): Promise<string> {
   if (hasServiceMethod("ExportHistoryToFile")) {
     return invokeService<string>(unsupportedMessage, "ExportHistoryToFile", jsonContent);
   }
-  return Promise.resolve(saveByDownload(new Blob([jsonContent], { type: "application/json" }), `image-studio-history-${Date.now()}.json`));
+  if (canInvokeAndroidMethod("ExportHistoryToFile")) {
+    return invokeAndroid<string>(unsupportedMessage, "ExportHistoryToFile", jsonContent, exportFileName("image-studio-history"));
+  }
+  return Promise.resolve(saveByDownload(new Blob([jsonContent], { type: "application/json" }), exportFileName("image-studio-history")));
 }
 
 export function ImportHistoryFromFile(): Promise<string> {
@@ -641,16 +653,24 @@ export function ImportHistoryFromFile(): Promise<string> {
   return importHistoryFallback();
 }
 
+// Android WebView 不处理 blob 下载，以前这里什么都没保存却提示导出成功。
 export function ExportUpstreamConfigToFile(jsonContent: string): Promise<string> {
   if (hasServiceMethod("ExportUpstreamConfigToFile")) {
     return invokeService<string>(unsupportedMessage, "ExportUpstreamConfigToFile", jsonContent);
   }
-  return Promise.resolve(saveByDownload(new Blob([jsonContent], { type: "application/json" }), `image-studio-upstream-config-${Date.now()}.json`));
+  if (canInvokeAndroidMethod("ExportUpstreamConfigToFile")) {
+    return invokeAndroid<string>(unsupportedMessage, "ExportUpstreamConfigToFile", jsonContent, exportFileName("image-studio-upstream-config"));
+  }
+  return Promise.resolve(saveByDownload(new Blob([jsonContent], { type: "application/json" }), exportFileName("image-studio-upstream-config")));
 }
 
+// Android WebView 没有处理 <input type="file">，隐藏输入框点了没有反应。
 export function ImportUpstreamConfigFromFile(): Promise<string> {
   if (hasServiceMethod("ImportUpstreamConfigFromFile")) {
     return invokeService<string>(unsupportedMessage, "ImportUpstreamConfigFromFile");
+  }
+  if (canInvokeAndroidMethod("ImportUpstreamConfigFromFile")) {
+    return invokeAndroid<string>(unsupportedMessage, "ImportUpstreamConfigFromFile");
   }
   return importHistoryFallback();
 }

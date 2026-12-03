@@ -8,7 +8,6 @@ import {
   ReadImageAsBase64,
   RotateImage,
 } from "../platform/runtime/host";
-import { exportHistoryForPlatform } from "../platform/android/bridge";
 import {
   sanitizeHistoryForExport,
   sanitizeImportedHistoryItem,
@@ -326,7 +325,7 @@ export function createMediaActions(store: StateAdapter) {
           count: items.length,
           items: items.map(sanitizeHistoryForExport),
         };
-        const dst = await exportHistoryForPlatform(JSON.stringify(payload, null, 2), ExportHistoryToFile);
+        const dst = await ExportHistoryToFile(JSON.stringify(payload, null, 2));
         if (dst) state.pushToast(`已导出 ${items.length} 条 → ${dst.split(/[\\/]/).pop()}`, "success");
       } catch (e: any) {
         state.pushToast(`导出失败:${e?.message ?? e}`, "error");
