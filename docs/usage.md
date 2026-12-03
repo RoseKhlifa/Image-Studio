@@ -56,8 +56,8 @@
 
 限制:
 
-- 一次性 JSON 响应，没有 SSE 保活。
-- 长推理在 Cloudflare 后面仍有 524/504 风险。
+- 默认请求流式返回(`stream` + `partial_images`)，上游支持时同样有数据持续到达；打开 profile 里的 NewAPI 兼容开关，或输出 GIF / SVG 时，改为一次性 JSON 响应。
+- 上游不支持流式返回时，长推理在 Cloudflare 后面仍有 524/504 风险。
 - 多参考图、seed、negative prompt 是否生效取决于上游兼容实现。
 
 ## 参数策略
