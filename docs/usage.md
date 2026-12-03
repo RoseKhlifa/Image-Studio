@@ -6,11 +6,18 @@
 
 需要填写:
 
-1. API 形态:Responses API 或 Images API。
-2. BASE_URL:你自己的 OpenAI 兼容中转站地址。
-3. API Key。
-4. 请求模型 ID:Responses API 直接把它写入请求的 `model` 字段，支持上游允许的文本或图像模型；Images API 也把它作为请求的 `model` 字段。
-5. 测试连接:保存前建议先点一次，确认当前 profile 能真正走通。
+1. 服务商请求方式:「OpenAI / 兼容中转」「Google Gemini」或「Grok / xAI」。
+2. API 形态:只有「OpenAI / 兼容中转」需要选，Responses API 或 Images API。
+3. BASE_URL:OpenAI 兼容中转填站点根地址，应用会按 API 形态自动拼接 `/v1` 路径；Google 官方填 `https://generativelanguage.googleapis.com`；xAI 官方填 `https://api.x.ai`。
+4. API Key。
+5. 请求模型 ID:作为请求的 `model` 字段发送。Responses API 支持上游允许的文本或图像模型；选 Google 或 Grok 时会自动填入 `gemini-3.1-flash-image` 或 `grok-imagine-image`。
+6. 测试连接:保存前建议先点一次，确认当前 profile 能真正走通。
+
+可选设置:
+
+- Responses API 的传输方式:`HTTP SSE`(默认)或 `WebSocket`。
+- 并发数量限制:限制这个 profile 同时运行的任务数。
+- 备用上游:当前上游自动重试仍失败后，切到选定的备用 profile 再试一次，默认关闭。
 
 本应用不内置任何默认上游，也不会向除你配置的 BASE_URL 以外的生成服务发请求。
 
