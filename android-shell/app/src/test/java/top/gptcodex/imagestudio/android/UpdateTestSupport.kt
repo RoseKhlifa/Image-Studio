@@ -15,6 +15,7 @@ import java.security.spec.ECGenParameterSpec
 import java.util.Base64
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 /** Signs manifests with a key made for the test run, the way update-manifest sign does. */
 internal class TestManifestSigner {
@@ -69,19 +70,27 @@ internal fun testManifestJson(
 internal class TestUpdateServer {
     private val server = MockWebServer()
     private val bodies = ConcurrentHashMap<String, ByteArray>()
+    private val slowPaths = ConcurrentHashMap.newKeySet<String>()
     val requests: MutableList<RecordedRequest> = Collections.synchronizedList(mutableListOf())
 
     init {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request
-                val body = bodies[request.path.orEmpty()] ?: return MockResponse().setResponseCode(404)
-                val range = request.getHeader("Range") ?: return MockResponse().setBody(Buffer().write(body))
-                val start = range.removePrefix("bytes=").removeSuffix("-").toInt()
-                return MockResponse()
-                    .setResponseCode(206)
-                    .addHeader("Content-Range", "bytes $start-${body.size - 1}/${body.size}")
-                    .setBody(Buffer().write(body, start, body.size - start))
+                val path = request.path.orEmpty()
+                val body = bodies[path] ?: return MockResponse().setResponseCode(404)
+                val range = request.getHeader("Range")
+                val response = if (range == null) {
+                    MockResponse().setBody(Buffer().write(body))
+                } else {
+                    val start = range.removePrefix("bytes=").removeSuffix("-").toInt()
+                    MockResponse()
+                        .setResponseCode(206)
+                        .addHeader("Content-Range", "bytes $start-${body.size - 1}/${body.size}")
+                        .setBody(Buffer().write(body, start, body.size - start))
+                }
+                if (path in slowPaths) response.throttleBody(8 * 1024, 50, TimeUnit.MILLISECONDS)
+                return response
             }
         }
         // Bind and address the server by IP: manifests only allow plain http
@@ -97,6 +106,11 @@ internal class TestUpdateServer {
 
     fun remove(path: String) {
         bodies.remove(path)
+    }
+
+    /** Sends path at about 160 KB/s so a download can be caught halfway. */
+    fun setSlow(path: String, slow: Boolean) {
+        if (slow) slowPaths += path else slowPaths -= path
     }
 
     /** Publishes a signed manifest at path and its signature at path.sig. */
