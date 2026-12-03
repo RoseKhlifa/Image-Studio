@@ -63,6 +63,9 @@ type appUpdateManager struct {
 
 // appUpdateDownloadsDir is replaced in tests.
 var appUpdateDownloadsDir = func() (string, error) {
+	if root := dataRootOverride(); root != "" {
+		return filepath.Join(root, appUpdateDownloadsDirName), nil
+	}
 	cache, err := os.UserCacheDir()
 	if err != nil {
 		if cache, err = configDataRoot(); err != nil {

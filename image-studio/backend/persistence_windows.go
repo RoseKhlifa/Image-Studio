@@ -45,6 +45,9 @@ func platformStableDataRoot() (string, error) {
 }
 
 func platformLegacyOutputRoots() []string {
+	if dataRootOverride() != "" {
+		return nil
+	}
 	root, err := configDataRoot()
 	if err != nil {
 		return nil
@@ -53,6 +56,9 @@ func platformLegacyOutputRoots() []string {
 }
 
 func platformLegacyImportDirs() []string {
+	if dataRootOverride() != "" {
+		return nil
+	}
 	root, err := configDataRoot()
 	if err != nil {
 		return nil
@@ -71,6 +77,10 @@ func WindowsWebviewUserDataPath() (string, error) {
 func WindowsLegacyWebviewUserDataPaths() ([]string, error) {
 	if override := strings.TrimSpace(os.Getenv(windowsLegacyWebviewDirEnvName)); override != "" {
 		return []string{override}, nil
+	}
+	// An isolated data root must not pull in the real legacy WebView2 profiles.
+	if dataRootOverride() != "" {
+		return nil, nil
 	}
 	cfg, err := os.UserConfigDir()
 	if err != nil {
@@ -115,6 +125,12 @@ func appendUniquePath(paths []string, path string) []string {
 }
 
 func windowsPersistentDataRoot() (string, error) {
+	if root := dataRootOverride(); root != "" {
+		if err := os.MkdirAll(root, secureDirMode); err != nil {
+			return "", err
+		}
+		return root, nil
+	}
 	if root, err := readWindowsRegistryDataRoot(); err == nil && strings.TrimSpace(root) != "" {
 		if err := os.MkdirAll(root, secureDirMode); err != nil {
 			return "", err
