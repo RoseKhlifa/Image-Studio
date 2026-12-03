@@ -28,7 +28,14 @@ import {
   SetKeepLogsEnabled,
   SetCleanupPreviewCacheOnExitEnabled,
   SetOutputDir,
+  CancelAppUpdate,
   CheckForAppUpdate,
+  CheckForAppUpdateManually,
+  ConsumeAppUpdateOutcome,
+  GetAppUpdateStatus,
+  InstallAppUpdate,
+  OnAppUpdateStatus,
+  StartAppUpdate,
   WriteAppUpdateProbe,
   probeCurrentUpstream,
   setKernelRuntimeMode,
@@ -78,9 +85,10 @@ import {
   readAutoCheckAppUpdates,
   readIgnoredReleaseTag,
   scheduleCompatibilityExport,
+  writeAutoCheckAppUpdates,
   writeIgnoredReleaseTag,
 } from "../lib/compatState";
-import { IDLE_APP_UPDATE_STATUS, normalizeAppUpdateInfo } from "../lib/appUpdate.ts";
+import { IDLE_APP_UPDATE_STATUS } from "../lib/appUpdate.ts";
 import { appVersion } from "../lib/version.ts";
 import { normalizeSavePromptRequest, type SavePromptRequest } from "../lib/savePromptState";
 import { detectImageMimeTypeFromBase64, prioritizeImageSource } from "../lib/images";
@@ -200,6 +208,7 @@ import {
 } from "./studioStore.runtime";
 import { createMediaActions } from "./studioStore.media";
 import { createProfileActions } from "./studioStore.profiles";
+import { createAppUpdateActions } from "./studioStore.appUpdate";
 import { createWorkspaceActions } from "./studioStore.workspaces";
 import { createImageActions } from "./studioStore.images";
 import { saveHistoryItemToDirectory, saveHistoryItemToDirectoryAs } from "../lib/saveResultImage";
@@ -641,6 +650,29 @@ const imageActions = createImageActions({
   },
 });
 
+const appUpdateActions = createAppUpdateActions(
+  {
+    getState: () => useStudioStore.getState(),
+    setState: (patch) => {
+      if (typeof patch === "function") {
+        useStudioStore.setState((state) => patch(state));
+        return;
+      }
+      useStudioStore.setState(patch);
+    },
+  },
+  {
+    checkForAppUpdate: CheckForAppUpdate,
+    checkForAppUpdateManually: CheckForAppUpdateManually,
+    startAppUpdate: StartAppUpdate,
+    cancelAppUpdate: CancelAppUpdate,
+    getAppUpdateStatus: GetAppUpdateStatus,
+    installAppUpdate: InstallAppUpdate,
+    consumeAppUpdateOutcome: ConsumeAppUpdateOutcome,
+    onAppUpdateStatus: OnAppUpdateStatus,
+  },
+);
+
 export const useStudioStore = create<StudioState>((set, get) => ({
   apiKey: "",
   mode: "generate",
@@ -906,6 +938,17 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   },
   dismissAppUpdateModal: () => {
     set({ appUpdateModalOpen: false });
+  },
+  checkForAppUpdatesManually: async () => {
+    await appUpdateActions.checkForAppUpdates("manual");
+  },
+  openAppUpdateModal: () => appUpdateActions.openAppUpdateModal(),
+  startAppUpdate: () => appUpdateActions.startAppUpdate(),
+  cancelAppUpdate: () => appUpdateActions.cancelAppUpdate(),
+  installAppUpdate: () => appUpdateActions.installAppUpdate(),
+  setAutoCheckAppUpdates: (value) => {
+    writeAutoCheckAppUpdates(value);
+    set({ autoCheckAppUpdates: value });
   },
   setCompletionSoundEnabled: (value) => {
     const next = normalizeCompletionSoundConfig({ ...get().completionSound, enabled: value });
@@ -3095,26 +3138,30 @@ function enableCompatibilityExport() {
 }
 
 // 更新检查走网络（桌面端最长 8 秒超时），不能挡在 bootstrap 里拖慢启动：
-// 首屏渲染完成后再在后台检查，有新版本时再弹窗。
+// 首屏渲染完成后再在后台检查，有新版本时再弹窗。之后每 6 小时检查一次，
+// 发现新版本只用提示条告知，不打断正在进行的工作。
 const STARTUP_APP_UPDATE_CHECK_DELAY_MS = 1500;
+const PERIODIC_APP_UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 let startupAppUpdateCheckScheduled = false;
 
 function scheduleStartupAppUpdateCheck() {
   if (startupAppUpdateCheckScheduled) return;
   startupAppUpdateCheckScheduled = true;
+  // 下载 / 安装进度由后端推送；上次应用内更新的结果启动后提示一次。
+  appUpdateActions.watchAppUpdateStatus();
+  void appUpdateActions.reportAppUpdateOutcome();
   setTimeout(() => {
     void runStartupAppUpdateCheck();
+    setInterval(() => {
+      void appUpdateActions.checkForAppUpdates("periodic");
+    }, PERIODIC_APP_UPDATE_CHECK_INTERVAL_MS);
   }, STARTUP_APP_UPDATE_CHECK_DELAY_MS);
 }
 
 async function runStartupAppUpdateCheck() {
-  const updateInfo = normalizeAppUpdateInfo(await CheckForAppUpdate().catch(() => null));
-  // 已跳过的版本以 store 里的当前值为准（bootstrap 已从本地存储读入）。
-  const { ignoredReleaseTag } = useStudioStore.getState();
-  const shouldShowUpdate = !!updateInfo?.hasUpdate && updateInfo.releaseTag !== ignoredReleaseTag;
-  if (shouldShowUpdate) {
-    useStudioStore.setState({ appUpdate: updateInfo, appUpdateModalOpen: true });
-  }
+  // 已跳过的版本和自动检查开关以 store 里的当前值为准（bootstrap 已从本地存储读入）。
+  const { info: updateInfo, shown } = await appUpdateActions.checkForAppUpdates("startup");
+  const { ignoredReleaseTag, appUpdateModalOpen } = useStudioStore.getState();
   await WriteAppUpdateProbe({
     appVersion,
     currentVersion: updateInfo?.currentVersion ?? appVersion,
@@ -3124,8 +3171,8 @@ async function runStartupAppUpdateCheck() {
     ignoredReleaseTag,
     updateInfoAvailable: !!updateInfo,
     hasUpdate: updateInfo?.hasUpdate === true,
-    shouldShowUpdate,
-    appUpdateModalOpen: shouldShowUpdate,
+    shouldShowUpdate: shown,
+    appUpdateModalOpen,
   }).catch(() => undefined);
 }
 

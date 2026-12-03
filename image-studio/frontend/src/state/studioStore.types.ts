@@ -270,6 +270,13 @@ export interface StudioState {
   setCleanupPreviewCacheOnExit: (value: boolean) => Promise<void>;
   ignoreAppUpdate: (releaseTag: string) => void;
   dismissAppUpdateModal: () => void;
+  // 设置里的“检查更新”：不受分批推送和“跳过此版本”限制，并提示检查结果。
+  checkForAppUpdatesManually: () => Promise<void>;
+  openAppUpdateModal: () => void;
+  startAppUpdate: () => Promise<void>;
+  cancelAppUpdate: () => Promise<void>;
+  installAppUpdate: () => Promise<void>;
+  setAutoCheckAppUpdates: (value: boolean) => void;
   setCompletionSoundEnabled: (value: boolean) => void;
   setCompletionSoundMode: (value: CompletionSoundConfig["mode"]) => void;
   setCompletionSoundCustom: (input: { name: string; dataURL: string }) => void;
