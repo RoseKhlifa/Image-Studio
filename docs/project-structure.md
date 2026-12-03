@@ -93,7 +93,19 @@ go-cli/
 
 ## `shared/`
 
-跨运行时共享逻辑。当前 `shared/kernel/` 存放请求模型相关的 JavaScript 与 TypeScript 类型，供前端远程内核、Cloudflare Worker 和测试复用。
+跨运行时共享逻辑。
+
+```text
+shared/
+├── kernel/
+├── compat-go/
+└── updater-go/
+    └── cmd/update-manifest/
+```
+
+- `kernel/`:请求模型相关的 JavaScript 与 TypeScript 类型，供前端远程内核、Cloudflare Worker 和测试复用。
+- `compat-go/`:Wails 桌面端与 Gio 客户端共用的状态格式(设置、上游配置、历史)，保存在数据根目录的 `compat/state.json`。`image-studio/go.mod` 和 `gio-client/go.mod` 都通过 `replace` 引用它。
+- `updater-go/`:应用内更新的公共逻辑：拉取更新清单、校验签名、比较版本、下载安装包，由 `image-studio/backend/app_update*.go` 使用。`cmd/update-manifest/` 是发版时生成、签名和校验更新清单的命令行工具，由 `mirror-release-r2.yml` 调用。
 
 ## `cloudflare-worker/`
 
