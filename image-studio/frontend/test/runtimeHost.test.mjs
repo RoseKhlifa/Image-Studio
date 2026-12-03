@@ -1088,3 +1088,57 @@ test("runtimeHost Android update failures stay quiet unless the user is waiting"
     await assert.rejects(runtimeHost.InstallAppUpdate(), /unexpected InstallAppUpdate/);
   });
 });
+
+test("runtimeHost routes config backups to the Android shell", async () => {
+  const calls = [];
+  await withPatchedGlobals(async () => {
+    installAndroidInvoke(calls, {
+      GetConfigBackupInfo: { supported: true, location: "Documents/ImageStudio/image-studio-config.json", lastWrittenAt: 0 },
+      WriteConfigBackup: "Documents/ImageStudio/image-studio-config.json",
+      ReadOwnConfigBackup: "",
+      PickConfigBackup: { name: "image-studio-config.json", text: "{}" },
+      UsePickedConfigBackup: null,
+      ChooseConfigBackupFile: true,
+    });
+  }, async () => {
+    const runtimeHost = await loadRuntimeHost();
+    assert.equal(runtimeHost.canBackupConfigToDevice(), true);
+    assert.equal((await runtimeHost.GetConfigBackupInfo()).supported, true);
+    assert.equal(await runtimeHost.WriteConfigBackup('{"kind":"x"}'), "Documents/ImageStudio/image-studio-config.json");
+    assert.equal(await runtimeHost.ReadOwnConfigBackup(), "");
+    assert.deepEqual(await runtimeHost.PickConfigBackup(), { name: "image-studio-config.json", text: "{}" });
+    assert.equal(await runtimeHost.UsePickedConfigBackup(), null);
+    assert.equal(await runtimeHost.ChooseConfigBackupFile(), true);
+    assert.deepEqual(calls, [
+      { method: "GetConfigBackupInfo", args: [] },
+      { method: "WriteConfigBackup", args: ['{"kind":"x"}'] },
+      { method: "ReadOwnConfigBackup", args: [] },
+      { method: "PickConfigBackup", args: [] },
+      { method: "UsePickedConfigBackup", args: [] },
+      { method: "ChooseConfigBackupFile", args: [] },
+    ]);
+  });
+});
+
+test("runtimeHost Android config backup reads fail quietly and a cancelled pick is null", async () => {
+  const calls = [];
+  await withPatchedGlobals(async () => {
+    installAndroidInvoke(calls, { PickConfigBackup: null, ChooseConfigBackupFile: null });
+  }, async () => {
+    const runtimeHost = await loadRuntimeHost();
+    assert.equal(await runtimeHost.GetConfigBackupInfo(), null);
+    assert.equal(await runtimeHost.ReadOwnConfigBackup(), "");
+    assert.equal(await runtimeHost.PickConfigBackup(), null);
+    assert.equal(await runtimeHost.ChooseConfigBackupFile(), null);
+    await assert.rejects(runtimeHost.WriteConfigBackup("{}"), /unexpected WriteConfigBackup/);
+  });
+});
+
+test("runtimeHost has no device config backups outside Android", async () => {
+  await withPatchedGlobals(async () => {}, async () => {
+    const runtimeHost = await loadRuntimeHost();
+    assert.equal(runtimeHost.canBackupConfigToDevice(), false);
+    assert.equal(await runtimeHost.GetConfigBackupInfo(), null);
+    assert.equal(await runtimeHost.ReadOwnConfigBackup(), "");
+  });
+});

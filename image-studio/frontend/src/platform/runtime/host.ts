@@ -53,11 +53,13 @@ import type {
   AppUpdateOutcomeLike,
   AppUpdateProbeResultLike,
   AppUpdateStatusLike,
+  ConfigBackupInfoLike,
   ImageTransformResultLike,
   ImportedImageLike,
   JobStartedLike,
   KernelRuntimeMode,
   MediaAssetRefLike,
+  PickedConfigBackupLike,
   ProbeUpstreamOptionsLike,
   ProbeUpstreamResultLike,
   PromptImportActivationLike,
@@ -673,6 +675,47 @@ export function ImportUpstreamConfigFromFile(): Promise<string> {
     return invokeAndroid<string>(unsupportedMessage, "ImportUpstreamConfigFromFile");
   }
   return importHistoryFallback();
+}
+
+// Android 把配置备份写到 Documents/ImageStudio，卸载重装后还在；
+// 桌面端的配置本来就保存在用户目录里，不需要这一项。
+export function canBackupConfigToDevice(): boolean {
+  return canInvokeAndroidMethod("WriteConfigBackup");
+}
+
+export function GetConfigBackupInfo(): Promise<ConfigBackupInfoLike | null> {
+  if (!canBackupConfigToDevice()) return Promise.resolve(null);
+  return invokeAndroid<ConfigBackupInfoLike>(unsupportedMessage, "GetConfigBackupInfo").catch(() => null);
+}
+
+// 覆盖写入备份，返回它所在的位置（用于显示）。
+export function WriteConfigBackup(text: string): Promise<string> {
+  return invokeAndroid<string>(unsupportedMessage, "WriteConfigBackup", text);
+}
+
+// 本次安装写过的备份，例如清除应用数据之后；重装前留下的备份读不到，没有时返回空字符串。
+export function ReadOwnConfigBackup(): Promise<string> {
+  if (!canBackupConfigToDevice()) return Promise.resolve("");
+  return invokeAndroid<string | null>(unsupportedMessage, "ReadOwnConfigBackup")
+    .then((text) => (typeof text === "string" ? text : ""))
+    .catch(() => "");
+}
+
+// 在 Documents/ImageStudio 打开系统文件选择器；用户取消时返回 null。
+export function PickConfigBackup(): Promise<PickedConfigBackupLike | null> {
+  return invokeAndroid<PickedConfigBackupLike | null>(unsupportedMessage, "PickConfigBackup").then((picked) => picked ?? null);
+}
+
+// 从选中的文件恢复后，之后的备份继续写到这个文件，不再新建一份。
+export function UsePickedConfigBackup(): Promise<void> {
+  return invokeAndroid<void>(unsupportedMessage, "UsePickedConfigBackup");
+}
+
+// Android 9 不能自己在 Documents 里建文件：用系统保存对话框选一次位置。
+// 取消时返回 null，否则返回所选文件能不能用来保存备份。
+export function ChooseConfigBackupFile(): Promise<boolean | null> {
+  return invokeAndroid<boolean | null>(unsupportedMessage, "ChooseConfigBackupFile")
+    .then((chosen) => (typeof chosen === "boolean" ? chosen : null));
 }
 
 export function LoadCompatibilityState(): Promise<CompatibilityStateLike | null> {

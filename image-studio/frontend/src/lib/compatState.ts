@@ -262,6 +262,61 @@ export function compatibilityExportFingerprint(input: CompatibilityExportInput):
   });
 }
 
+// 配置备份只带设置和上游配置：不含历史记录和最近使用的提示词，也不含 API Key（它们不在快照里）。
+export type ConfigSnapshot = Omit<CompatibilityState, "history" | "historyFull">;
+
+export function buildConfigSnapshot(input: CompatibilityExportInput): ConfigSnapshot {
+  const state = buildCompatibilityState({ ...input, history: [] });
+  const settings = { ...state.settings };
+  delete settings.promptHistory;
+  return {
+    schemaVersion: state.schemaVersion,
+    client: "config-backup",
+    updatedAt: state.updatedAt,
+    settings,
+    profiles: state.profiles,
+    activeProfileId: state.activeProfileId,
+    aiProfileId: state.aiProfileId,
+  };
+}
+
+// 用快照覆盖本机的设置和上游配置；历史记录和最近使用的提示词保持不变。无法识别时返回 null。
+export function applyConfigSnapshot(raw: unknown): ConfigSnapshot | null {
+  const state = normalizeCompatibilityState(raw);
+  if (!state) return null;
+  state.settings.promptHistory = readStoredPromptHistory();
+  applyCompatibilityLocalStorage(state);
+  return {
+    schemaVersion: state.schemaVersion,
+    client: state.client,
+    updatedAt: state.updatedAt,
+    settings: state.settings,
+    profiles: state.profiles,
+    activeProfileId: state.activeProfileId,
+    aiProfileId: state.aiProfileId,
+  };
+}
+
+// 只在设置或上游配置变化时才变；历史和最近使用的提示词不影响它。
+export function configSnapshotFingerprint(input: CompatibilityExportInput): string {
+  return compatibilityExportFingerprint({ ...input, history: [], promptHistory: [] });
+}
+
+const configSnapshotKeys = exportKeys.filter((key) => key !== "history" && key !== "promptHistory");
+
+// store 更新时会替换整个数组或对象，先比较引用，免得每次变化都计算指纹。
+export function configSnapshotInputChanged(next: CompatibilityExportInput, previous: CompatibilityExportInput): boolean {
+  return configSnapshotKeys.some((key) => !Object.is(next[key], previous[key]));
+}
+
+function readStoredPromptHistory(): string[] {
+  try {
+    return cleanStringList(JSON.parse(readLocalStorageString("gptcodex.promptHistory") || "[]"), 50);
+  } catch {
+    return [];
+  }
+}
+
 function buildCompatibilityState(input: CompatibilityExportInput): CompatibilityState {
   const history = input.history.map(toSerializableHistoryItem).filter((item): item is HistoryItem => item !== null);
   return {

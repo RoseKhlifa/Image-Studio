@@ -37,6 +37,13 @@ import {
   OnAppUpdateStatus,
   StartAppUpdate,
   WriteAppUpdateProbe,
+  GetConfigBackupInfo,
+  PickConfigBackup,
+  ReadOwnConfigBackup,
+  UsePickedConfigBackup,
+  WriteConfigBackup,
+  ChooseConfigBackupFile,
+  canBackupConfigToDevice,
   probeCurrentUpstream,
   setKernelRuntimeMode,
 } from "../platform/runtime/host";
@@ -80,6 +87,7 @@ import {
   loadHistoryPage,
 } from "../lib/storage";
 import {
+  configSnapshotInputChanged,
   createCompatibilityExportChangeDetector,
   importCompatibilityStateIfNewer,
   readAutoCheckAppUpdates,
@@ -89,6 +97,7 @@ import {
   writeIgnoredReleaseTag,
 } from "../lib/compatState";
 import { IDLE_APP_UPDATE_STATUS } from "../lib/appUpdate.ts";
+import { INITIAL_CONFIG_BACKUP_STATE, readAutoBackupConfig } from "../lib/configBackup.ts";
 import { appVersion } from "../lib/version.ts";
 import { normalizeSavePromptRequest, type SavePromptRequest } from "../lib/savePromptState";
 import { detectImageMimeTypeFromBase64, prioritizeImageSource } from "../lib/images";
@@ -209,6 +218,7 @@ import {
 import { createMediaActions } from "./studioStore.media";
 import { createProfileActions } from "./studioStore.profiles";
 import { createAppUpdateActions } from "./studioStore.appUpdate";
+import { createConfigBackupActions } from "./studioStore.configBackup";
 import { createWorkspaceActions } from "./studioStore.workspaces";
 import { createImageActions } from "./studioStore.images";
 import { saveHistoryItemToDirectory, saveHistoryItemToDirectoryAs } from "../lib/saveResultImage";
@@ -673,6 +683,30 @@ const appUpdateActions = createAppUpdateActions(
   },
 );
 
+const configBackupActions = createConfigBackupActions(
+  {
+    getState: () => useStudioStore.getState(),
+    setState: (patch) => {
+      if (typeof patch === "function") {
+        useStudioStore.setState((state) => patch(state));
+        return;
+      }
+      useStudioStore.setState(patch);
+    },
+  },
+  {
+    getInfo: GetConfigBackupInfo,
+    write: WriteConfigBackup,
+    readOwn: ReadOwnConfigBackup,
+    pick: PickConfigBackup,
+    usePicked: UsePickedConfigBackup,
+    chooseFile: ChooseConfigBackupFile,
+    confirm: (message) => window.confirm(message),
+    reload: () => window.location.reload(),
+    appVersion,
+  },
+);
+
 export const useStudioStore = create<StudioState>((set, get) => ({
   apiKey: "",
   mode: "generate",
@@ -775,6 +809,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   appUpdateStatus: { ...IDLE_APP_UPDATE_STATUS },
   appUpdateChecking: false,
   autoCheckAppUpdates: readAutoCheckAppUpdates(),
+  configBackup: { ...INITIAL_CONFIG_BACKUP_STATE },
+  autoBackupConfig: readAutoBackupConfig(),
   promptHistory: [],
   promptTemplates: [],
   batchCount: 1,
@@ -950,6 +986,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     writeAutoCheckAppUpdates(value);
     set({ autoCheckAppUpdates: value });
   },
+  backupConfigNow: () => configBackupActions.backupConfigNow(),
+  restoreConfigBackup: () => configBackupActions.restoreConfigBackup(),
+  setAutoBackupConfig: (value) => configBackupActions.setAutoBackupConfig(value),
   setCompletionSoundEnabled: (value) => {
     const next = normalizeCompletionSoundConfig({ ...get().completionSound, enabled: value });
     persistCompletionSoundConfig(next);
@@ -2162,6 +2201,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     enableCompatibilityExport();
     void backfillHistoryPreviewRefs(items);
     scheduleStartupAppUpdateCheck();
+    startConfigBackup();
   },
 
   activateMaskTool: async () => {
@@ -3158,6 +3198,12 @@ function scheduleStartupAppUpdateCheck() {
   }, STARTUP_APP_UPDATE_CHECK_DELAY_MS);
 }
 
+// Android 的配置备份：启动后读取备份状态、写一次当前配置，之后设置变化时自动备份。
+// 都是本地文件读写，不用像检查更新那样等首屏之后。
+function startConfigBackup() {
+  if (canBackupConfigToDevice()) void configBackupActions.start();
+}
+
 async function runStartupAppUpdateCheck() {
   // 已跳过的版本和自动检查开关以 store 里的当前值为准（bootstrap 已从本地存储读入）。
   const { info: updateInfo, shown } = await appUpdateActions.checkForAppUpdates("startup");
@@ -3183,6 +3229,7 @@ useStudioStore.subscribe((state, previous) => {
       localStorage.setItem("gptcodex.frameDurationMs", String(normalizeGIFFrameDurationMs(state.frameDurationMs)));
     } catch {}
   }
+  if (configSnapshotInputChanged(state, previous)) configBackupActions.scheduleAutoBackup();
   if (!compatibilityExportEnabled) return;
   if (!compatibilityExportChanged(state)) return;
   scheduleCompatibilityExport(state);

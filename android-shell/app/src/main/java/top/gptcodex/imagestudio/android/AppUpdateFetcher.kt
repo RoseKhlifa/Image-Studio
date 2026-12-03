@@ -87,7 +87,7 @@ internal class ManifestFetcher(
 }
 
 // Returns null when the stream holds more than limit bytes.
-private fun readAtMost(input: InputStream, limit: Int): ByteArray? {
+internal fun readAtMost(input: InputStream, limit: Int): ByteArray? {
     val output = ByteArrayOutputStream()
     val buffer = ByteArray(16 * 1024)
     var total = 0

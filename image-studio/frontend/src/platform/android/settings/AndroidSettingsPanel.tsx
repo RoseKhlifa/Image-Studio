@@ -3,9 +3,11 @@ import {
   MAX_AUTO_RETRY_COUNT,
 } from "../../../../../../shared/kernel/requestModel.js";
 import {
+  ArchiveRestore,
   Bell,
   ChevronRight,
   Database,
+  DatabaseBackup,
   Download,
   Folder,
   Github,
@@ -28,6 +30,19 @@ import type { CompletionSoundConfig, KernelRuntimeMode, ProxyMode, ThemeMode, Up
 import { androidSaveHint } from "../bridge";
 
 export type AndroidSettingsSurface = "phone" | "pad";
+
+export type AndroidConfigBackupSettings = {
+  // “上次备份 2026-12-03 18:20”之类的状态。
+  summary: string;
+  // 备份位置，或上次自动备份失败的原因。
+  detail: string;
+  failed: boolean;
+  busy: "" | "backup" | "restore";
+  autoBackup: boolean;
+  onBackup: () => void;
+  onRestore: () => void;
+  onSetAutoBackup: (value: boolean) => void;
+};
 
 export type AndroidAppUpdateSettings = {
   // 当前版本号，不带 v。
@@ -52,6 +67,8 @@ export type AndroidSettingsPanelProps = {
   clearAPIKey: () => void;
   clearHistory: () => void;
   completionSound: CompletionSoundConfig;
+  // 宿主不能备份配置时为 null。
+  configBackup: AndroidConfigBackupSettings | null;
   exportHistory: () => void;
   fontScale: number;
   historyCount: number;
@@ -126,6 +143,7 @@ export function AndroidSettingsPanel({
   clearAPIKey,
   clearHistory,
   completionSound,
+  configBackup,
   exportHistory,
   fontScale,
   historyCount,
@@ -568,6 +586,47 @@ export function AndroidSettingsPanel({
     </section>
   );
 
+  const backupSection = configBackup ? (
+    <section className="android-settings-card android-settings-card-backup">
+      <div className="android-settings-section-title">配置备份</div>
+      <div className="android-settings-field android-settings-field-stacked">
+        <div>
+          <span className="android-settings-field-title">{configBackup.summary}</span>
+          <span className={`android-settings-field-subtitle android-settings-path ${configBackup.failed ? "android-settings-error" : ""}`}>
+            {configBackup.detail}
+          </span>
+        </div>
+        <div className="android-settings-action-grid">
+          <button type="button" onClick={configBackup.onBackup} disabled={!!configBackup.busy}>
+            <DatabaseBackup className="h-4 w-4" /> {configBackup.busy === "backup" ? "正在备份…" : "立即备份"}
+          </button>
+          <button type="button" onClick={configBackup.onRestore} disabled={!!configBackup.busy}>
+            <ArchiveRestore className="h-4 w-4" /> {configBackup.busy === "restore" ? "正在恢复…" : "从备份恢复"}
+          </button>
+        </div>
+        <div className="android-settings-segmented" role="group" aria-label="自动备份配置">
+          <button
+            type="button"
+            className={configBackup.autoBackup ? "active" : ""}
+            onClick={() => configBackup.onSetAutoBackup(true)}
+          >
+            自动备份
+          </button>
+          <button
+            type="button"
+            className={!configBackup.autoBackup ? "active" : ""}
+            onClick={() => configBackup.onSetAutoBackup(false)}
+          >
+            仅手动备份
+          </button>
+        </div>
+      </div>
+      <p className="android-settings-note">
+        备份上游配置和设置，不含 API Key 和历史记录。卸载后备份文件仍在 Documents/ImageStudio，重装后点“从备份恢复”选中它即可。
+      </p>
+    </section>
+  ) : null;
+
   const dangerSection = (
     <section className="android-settings-card android-settings-danger-card">
       <div className="android-settings-section-title">安全与清理</div>
@@ -607,6 +666,7 @@ export function AndroidSettingsPanel({
         <div className="android-settings-pad-column android-settings-pad-column-primary">
           {heroSection}
           {appearanceSection}
+          {backupSection}
           {updateSection}
         </div>
         <div className="android-settings-pad-column android-settings-pad-column-secondary">
@@ -627,6 +687,7 @@ export function AndroidSettingsPanel({
       {runtimeSection}
       {appearanceSection}
       {historySection}
+      {backupSection}
       {dangerSection}
       {updateSection}
       {supportSection}

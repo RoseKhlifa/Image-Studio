@@ -57,6 +57,8 @@
 - 参数编辑:桌面端与 Android 端都共用同一套比例 / 分辨率 / 质量语义，差异只体现在展示形态与触控交互。
 - 输出目录选择、打开输出目录、历史导入 / 导出、清除 API Key、清空历史。
 - 关于窗口:版本号、AGPLv3 协议、GitHub、Issues。
+- 检查更新:启动时和运行期间每 6 小时自动检查(可改为仅手动检查)，桌面端和 Android 都能在应用内下载、校验并安装新版本。
+- 配置备份(Android):自动把上游配置和设置写到 `Documents/ImageStudio`，卸载后仍保留；重装后在首页引导卡片或设置里点“从备份恢复”。备份不含 API Key 和历史记录。
 
 ## 平台能力
 
@@ -65,7 +67,7 @@
 | macOS | Apple 风格主题 | Wails + Go 本地内核；图像变换优先 Core Image / Metal；本地自签 universal app。 |
 | Windows | Fluent 风格主题 | Wails + Go 本地内核；WebView2；图像变换走 WebGL/canvas 或本地持久化回退。 |
 | Linux | 通用桌面主题 | Wails + Go 本地内核；依赖 GTK/WebKitGTK；图像变换走 WebGL/canvas 或本地持久化回退。 |
-| Android | Material 3 phone/pad 自适应 | WebView 壳层 + 前端远程内核；壳层提供 native HTTP、图片选择、MediaStore 保存、历史导入导出、震动与全屏。 |
+| Android | Material 3 phone/pad 自适应 | WebView 壳层 + 前端远程内核；壳层提供 native HTTP、图片选择、MediaStore 保存、历史导入导出、应用内更新、配置备份、震动与全屏。 |
 | 浏览器预览 | 按目标平台预览 | 主要用于前端调试；文件、保存和 raw 响应通过浏览器能力或内存虚拟路径回退。 |
 
 Android APK 统一构建 `android` 前端目标，运行时根据窗口尺寸和方向切换 phone / pad 壳层，不再分别维护 phone/pad 两套 APK。

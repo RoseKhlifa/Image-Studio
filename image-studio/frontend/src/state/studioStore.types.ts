@@ -1,6 +1,7 @@
 import type { HistoryPageCursor } from "../lib/storage";
 import type { GenerateOptionsLike } from "../platform/runtime/hostTypes";
 import type { SavePromptRequest } from "../lib/savePromptState";
+import type { ConfigBackupState } from "../lib/configBackup";
 import type {
   Annotation,
   AppUpdateInfo,
@@ -263,6 +264,10 @@ export interface StudioState {
   appUpdateChecking: boolean;
   // 启动时和运行期间是否自动检查更新；关闭后只能在设置里手动检查。
   autoCheckAppUpdates: boolean;
+  // Android 的配置备份（Documents/ImageStudio），卸载重装后可以从这里恢复。
+  configBackup: ConfigBackupState;
+  // 设置变化后自动写备份；关闭后只在点“立即备份”时写。
+  autoBackupConfig: boolean;
   enqueueSavePrompt: (request: SavePromptRequest) => void;
   closeSavePrompt: () => void;
   setSavePromptSuppressed: (value: boolean) => void;
@@ -277,6 +282,10 @@ export interface StudioState {
   cancelAppUpdate: () => Promise<void>;
   installAppUpdate: () => Promise<void>;
   setAutoCheckAppUpdates: (value: boolean) => void;
+  backupConfigNow: () => Promise<void>;
+  // 打开系统文件选择器，确认后用选中的备份替换设置和上游配置，并重新加载页面。
+  restoreConfigBackup: () => Promise<void>;
+  setAutoBackupConfig: (value: boolean) => void;
   setCompletionSoundEnabled: (value: boolean) => void;
   setCompletionSoundMode: (value: CompletionSoundConfig["mode"]) => void;
   setCompletionSoundCustom: (input: { name: string; dataURL: string }) => void;

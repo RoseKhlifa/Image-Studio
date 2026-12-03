@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  FileText, ListPlus, RotateCw, ScanSearch, Settings, Sparkles, X,
+  ArchiveRestore, FileText, ListPlus, RotateCw, ScanSearch, Settings, Sparkles, X,
 } from "lucide-react";
 import { useStudioStore } from "../../state/studioStore";
 import { useStudioFields } from "../../state/useStudioFields";
@@ -71,8 +71,13 @@ export function AndroidPhoneComposePanel({
   const [parametersOpen, setParametersOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const promptTemplates = useStudioStore((s) => s.promptTemplates);
+  const configBackupAvailable = useStudioStore((s) => s.configBackup.available);
+  const configBackupBusy = useStudioStore((s) => s.configBackup.busy);
+  const restoreConfigBackup = useStudioStore((s) => s.restoreConfigBackup);
   const promptLen = prompt.length;
   const needsUpstreamSetup = !apiKey.trim() || !baseURL.trim();
+  // 重装后还没有上游配置时，可以直接从卸载前留下的配置备份恢复。
+  const canRestoreConfig = configBackupAvailable && profiles.length === 0;
   const aiProfile = profiles.find((profile) => profile.id === aiProfileId && profile.apiMode === "responses");
   const aiReady = !!aiProfile?.baseURL.trim();
   const optimizeReady = !!(
@@ -247,22 +252,37 @@ export function AndroidPhoneComposePanel({
               </h2>
               <p className="mt-2 text-[12px] leading-6 text-zinc-600 dark:text-zinc-300">
                 保存中转站地址和 API Key 后，这里会切换成完整的移动端创作页。
+                {canRestoreConfig ? "重装过的话，可以从备份恢复之前的上游配置和设置。" : null}
               </p>
               <div className="mt-3 flex gap-2">
                 <button
                   type="button"
                   onClick={() => openUpstreamConfig("app")}
-                  className="liquid-primary-button inline-flex min-h-[42px] items-center gap-1.5 px-4 py-2 text-[12px] font-semibold text-white"
+                  className="liquid-primary-button inline-flex min-h-[42px] items-center"
                 >
-                  <Settings className="h-3.5 w-3.5" /> 配置上游
+                  {/* 全局按钮样式会清掉 <button> 上的内边距和字号，放在里面的 span 上。 */}
+                  <span className="inline-flex items-center gap-1.5 px-4 py-2 text-[12px] font-semibold text-white">
+                    <Settings className="h-3.5 w-3.5" /> 配置上游
+                  </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => openUpstreamConfig("app")}
-                  className="platform-action-btn inline-flex min-h-[42px] items-center gap-1.5 border border-[color:var(--accent)]/20 bg-white/70 px-3 py-2 text-[12px] text-[var(--accent)] dark:bg-white/[0.05]"
-                >
-                  <Sparkles className="h-3.5 w-3.5" /> 去配置
-                </button>
+                {canRestoreConfig ? (
+                  <button
+                    type="button"
+                    onClick={() => void restoreConfigBackup()}
+                    disabled={!!configBackupBusy}
+                    className="platform-action-btn inline-flex min-h-[42px] items-center gap-1.5 border border-[color:var(--accent)]/20 bg-white/70 px-3 py-2 text-[12px] text-[var(--accent)] disabled:opacity-60 dark:bg-white/[0.05]"
+                  >
+                    <ArchiveRestore className="h-3.5 w-3.5" /> 从备份恢复
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => openUpstreamConfig("app")}
+                    className="platform-action-btn inline-flex min-h-[42px] items-center gap-1.5 border border-[color:var(--accent)]/20 bg-white/70 px-3 py-2 text-[12px] text-[var(--accent)] dark:bg-white/[0.05]"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" /> 去配置
+                  </button>
+                )}
               </div>
             </div>
           </div>

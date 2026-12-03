@@ -544,6 +544,28 @@ html[data-target-platform="android-pad"] .android-settings-action-grid .android-
   grid-column: 1 / -1;
 }
 
+html[data-target-platform="android"] .android-settings-card-backup .android-settings-action-grid button:disabled,
+html[data-target-platform="android-pad"] .android-settings-card-backup .android-settings-action-grid button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* 备份位置是一整段路径，允许在任意位置换行。 */
+html[data-target-platform="android"] .android-settings-field-subtitle.android-settings-path,
+html[data-target-platform="android-pad"] .android-settings-field-subtitle.android-settings-path {
+  overflow-wrap: anywhere;
+}
+
+html[data-target-platform="android"] .android-settings-field-subtitle.android-settings-error,
+html[data-target-platform="android-pad"] .android-settings-field-subtitle.android-settings-error {
+  color: rgb(220 38 38);
+}
+
+html.dark[data-target-platform="android"] .android-settings-field-subtitle.android-settings-error,
+html.dark[data-target-platform="android-pad"] .android-settings-field-subtitle.android-settings-error {
+  color: rgb(248 113 113);
+}
+
 html[data-target-platform="android"] .android-settings-card-update .android-settings-action-grid button:disabled,
 html[data-target-platform="android-pad"] .android-settings-card-update .android-settings-action-grid button:disabled {
   cursor: default;
