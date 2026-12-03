@@ -30,6 +30,11 @@ Image Studio 是一个开源的 AI 生图客户端，不绑定任何服务商。
 
 API Key、历史记录和图片都保存在本机，生成请求只会发往你自己配置的上游，详见[隐私政策](./docs/privacy-policy.md)。
 
+> [!TIP]
+> **配套项目 [Image-Prompts](https://github.com/RoseKhlifa/Image-Prompts)**：开源的中英双语提示词库，看中的提示词一键送进 Image Studio。
+>
+> **QQ 交流群 `443136349`**：日常交流、经验分享、问题排查和测试版反馈，二维码见[社区与反馈](#社区与反馈)。
+
 ## 核心特性
 
 - **一个客户端，接入主流图像接口**：OpenAI 官方与兼容中转可选 Responses API 或 Images API；Google Gemini 使用原生 Interactions API，Grok / xAI 使用原生 Imagine API。提供 OpenAI 兼容图像接口的 Gemini、Imagen 等第三方中转同样可以接入。多套上游配置随时切换，每套可以单独设置并发上限和备用上游。
