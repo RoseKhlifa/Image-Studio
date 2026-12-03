@@ -10,9 +10,9 @@
 先做这组最短排查:
 
 1. 在当前 profile 里点一次「测试连接」，确认 `BASE_URL`、`API Key`、请求模型 ID 至少能通过基础校验。
-2. 确认自己选对了 API 形态:
-   - `Responses API` 需要所填请求模型可用，并且上游真正实现了 `/v1/responses` 与 SSE。
-   - `Images API` 需要上游真正实现 `/v1/images/generations` 或 `/v1/images/edits`。
+2. 确认上游类型和 API 形态选对了:
+   - 「OpenAI / 兼容中转」还要选 API 形态：`Responses API` 需要所填请求模型可用，并且上游真正实现了 `/v1/responses` 与 SSE；`Images API` 需要上游真正实现 `/v1/images/generations` 或 `/v1/images/edits`。
+   - 「Google Gemini」走官方 Interactions 接口，「Grok / xAI」走官方 Imagine 接口，BASE_URL 分别填 `https://generativelanguage.googleapis.com` 和 `https://api.x.ai`，排查时不要拿 OpenAI 的接口路径去对照。
 3. 打开历史详情或 raw 响应，先看真实 `HTTP status` 和上游错误 message，不要只看页面上的 toast。
 4. 如果同样的 `BASE_URL + Key + 模型 ID` 在 curl、Postman 或上游自带调试页里也失败，优先联系上游服务商。
 5. 如果你换一个已知正常的上游后问题立即消失，通常也不是本项目的软件 bug。
@@ -52,7 +52,8 @@
 
 - 平台: `Windows / macOS / Linux / Android`
 - 应用版本: release 版本号或 Actions artifact 对应 commit / 构建日期
-- API 形态: `Responses API` 或 `Images API`
+- 上游类型: `OpenAI / 兼容中转`、`Google Gemini` 或 `Grok / xAI`
+- API 形态: `Responses API`(注明传输是 `HTTP SSE` 还是 `WebSocket`)或 `Images API`
 - `BASE_URL` 类型: 官方 / OpenAI 兼容中转 / 自建网关
 - 请求模型 ID
 - 最短复现步骤
