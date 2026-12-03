@@ -75,8 +75,36 @@ OutFile "..\..\bin\${INFO_PROJECTNAME}-${ARCH}-installer.exe" # Name of the inst
 InstallDir "$PROGRAMFILES64\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}" # Default installing folder ($PROGRAMFILES is Program Files folder).
 ShowInstDetails show # This will always show the installation details.
 
+## Without /D=, reinstall over an existing install instead of putting a second
+## copy into the default folder.
+Function ReuseExistingInstallDir
+    ${If} $INSTDIR != "$PROGRAMFILES64\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}"
+        Return
+    ${EndIf}
+    SetRegView 64
+    ReadRegStr $R2 HKLM "${UNINST_KEY}" "InstallLocation"
+    ${If} $R2 == ""
+        ; Older installs only recorded the quoted path of uninstall.exe.
+        ReadRegStr $R2 HKLM "${UNINST_KEY}" "UninstallString"
+        ${If} $R2 != ""
+            StrCpy $R3 $R2 1
+            ${If} $R3 == '"'
+                StrCpy $R2 $R2 "" 1
+                StrCpy $R2 $R2 -1
+            ${EndIf}
+            ${GetParent} $R2 $R2
+        ${EndIf}
+    ${EndIf}
+    SetRegView lastused
+    ${If} $R2 != ""
+    ${AndIf} ${FileExists} "$R2\${PRODUCT_EXECUTABLE}"
+        StrCpy $INSTDIR $R2
+    ${EndIf}
+FunctionEnd
+
 Function .onInit
    !insertmacro wails.checkArchitecture
+   Call ReuseExistingInstallDir
 FunctionEnd
 
 Section
@@ -96,6 +124,9 @@ Section
     !insertmacro CUSTOM_PROTOCOL_ASSOCIATE "image-studio" "Image-Prompts import" "$INSTDIR\${PRODUCT_EXECUTABLE},0" "$\"$INSTDIR\${PRODUCT_EXECUTABLE}$\" $\"%1$\""
 
     !insertmacro wails.writeUninstaller
+    # Lets reinstalls find this folder (see ReuseExistingInstallDir).
+    SetRegView 64
+    WriteRegStr HKLM "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
 SectionEnd
 
 Section "uninstall"
