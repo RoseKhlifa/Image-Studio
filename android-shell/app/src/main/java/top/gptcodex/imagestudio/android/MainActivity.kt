@@ -13,6 +13,7 @@ import android.provider.MediaStore
 import android.util.Log
 import android.view.View
 import android.webkit.ConsoleMessage
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -48,6 +49,12 @@ class MainActivity : AppCompatActivity() {
     }
     private val createJsonDocumentLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
         if (::bridge.isInitialized) bridge.onCreateJsonDocumentResult(uri)
+    }
+    private var pageFileChooserCallback: ValueCallback<Array<Uri>>? = null
+    private val pageFileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val callback = pageFileChooserCallback ?: return@registerForActivityResult
+        pageFileChooserCallback = null
+        callback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
     }
 
     private fun ensureBackgroundTaskNotificationPermission() {
@@ -181,6 +188,24 @@ class MainActivity : AppCompatActivity() {
                     "${consoleMessage.messageLevel()}: ${consoleMessage.message()} @ ${consoleMessage.sourceId()}:${consoleMessage.lineNumber()}",
                 )
                 return super.onConsoleMessage(consoleMessage)
+            }
+
+            // Without this, <input type="file"> in the page (for example the
+            // custom completion sound) does nothing on Android.
+            override fun onShowFileChooser(
+                view: WebView,
+                filePathCallback: ValueCallback<Array<Uri>>,
+                fileChooserParams: FileChooserParams,
+            ): Boolean {
+                pageFileChooserCallback?.onReceiveValue(null)
+                pageFileChooserCallback = filePathCallback
+                return try {
+                    pageFileChooserLauncher.launch(fileChooserParams.createIntent())
+                    true
+                } catch (_: ActivityNotFoundException) {
+                    pageFileChooserCallback = null
+                    false
+                }
             }
         }
         webView.webViewClient = object : WebViewClientCompat() {
