@@ -194,6 +194,20 @@ export type AppUpdateOutcomeLike = {
   currentVersion?: string;
 };
 
+export type ConfigBackupInfoLike = {
+  // 现在能不能写备份（Android 9 要先从备份文件恢复一次）。
+  supported?: boolean;
+  // “Documents/ImageStudio/image-studio-config.json”这样的位置，用于显示。
+  location?: string;
+  // 上次写入的时间（毫秒），没写过为 0。
+  lastWrittenAt?: number;
+};
+
+export type PickedConfigBackupLike = {
+  name?: string;
+  text?: string;
+};
+
 export type AppUpdateProbeResultLike = {
   appVersion?: string;
   currentVersion?: string;
