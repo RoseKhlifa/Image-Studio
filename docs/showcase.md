@@ -16,7 +16,7 @@
 
 ## 产品定位
 
-Image Studio 面向 OpenAI 兼容图像上游，重点覆盖三类使用场景：
+Image Studio 是一个轻量、跨平台的 AI 生图工作台，可以接入 OpenAI 官方与兼容中转、Google Gemini 和 Grok / xAI，重点覆盖三类使用场景：
 
 - 上游推理时间长，普通请求容易在 Cloudflare / Nginx 后面被 524/504 中断。
 - 需要把图像生成、图生图、蒙版编辑、历史复用放在同一个本地工作台里完成。
@@ -26,16 +26,19 @@ Image Studio 面向 OpenAI 兼容图像上游，重点覆盖三类使用场景�
 
 | 模块 | 当前能力 |
 |---|---|
-| Responses API | 使用 `/v1/responses` 和 `image_generation` 工具，SSE 持续回流事件，适合长推理和抗空闲断连场景。 |
-| Images API | 支持 `/v1/images/generations` 与 `/v1/images/edits`，兼容只开放 image 分组的中转站。 |
+| Responses API | 使用 `/v1/responses` 和 `image_generation` 工具，通过 HTTP SSE 或 WebSocket 持续回流事件，适合长推理和抗空闲断连场景。 |
+| Images API | 支持 `/v1/images/generations` 与 `/v1/images/edits`，默认请求流式返回，兼容只开放 image 分组的中转站。 |
+| Google Gemini / Grok | Google Gemini 走原生 Interactions API，Grok / xAI 走原生 Imagine API；两者不支持蒙版。 |
 | 参数系统 | 支持比例、分辨率、质量、风格、seed、negative prompt、输出格式；参数策略可在 OpenAI 标准与兼容中转扩展之间切换。 |
 | 自定义比例 | 可在比例面板打开弹窗，添加多个自定义宽高比并持久化保存；新增比例会立即出现在按钮区，并按当前 1K / 2K / 4K 档位自动换算像素尺寸。 |
 | 图像编辑 | 多参考图、蒙版、标注、旋转、翻转、裁剪、历史对比、复制粘贴、撤销重做。 |
+| 批处理与循环出图 | 桌面端图生图批处理按目录逐张处理；循环出图按设定的张数和并发持续生成，可以自动另存为。 |
 | Workspace | 多标签工作区；每个 workspace 独立保存 prompt、参数、源图、当前画板状态和运行进度。 |
 | 平台 UI | macOS Apple 风格、Windows Fluent 风格、Linux 通用桌面风格、Android Material 3 phone/pad 自适应壳层。 |
 | 双端内核 | 桌面端优先走 Go/Wails 本地内核；Android / 浏览器预览可走前端远程内核，Android 壳层提供 native HTTP、文件和保存桥接。 |
-| 本地数据 | API Key、历史、图片和日志默认保存在本机；外部请求只发往你配置的上游 BASE_URL。 |
-| Gio 测试客户端 | Windows / Linux 可单独构建 Gio 原生 GUI 测试版，不影响当前 Wails / WebView2 主实现。 |
+| 本地数据 | API Key、历史、图片和日志默认保存在本机；生成请求只发往你配置的上游 BASE_URL，检查更新会访问 update.imagestudio.ink 和 GitHub。 |
+| 更新与备份 | 全平台应用内更新，安装前校验清单签名和 SHA-256；Android 自动备份上游配置和设置到 `Documents/ImageStudio`。 |
+| Gio 测试客户端 | Windows / macOS / Linux 可单独构建 Gio 原生 GUI 测试版，不影响当前 Wails / WebView2 主实现；Windows / Linux 上还负责接收网页提示词导入。 |
 
 ## 界面分工
 
