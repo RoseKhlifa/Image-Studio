@@ -81,3 +81,84 @@ export function formatConfigBackupTime(value: string | number): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
+
+// 设置里显示的配置备份状态。
+export type ConfigBackupState = {
+  // 宿主能写配置备份（目前只有 Android）。
+  available: boolean;
+  // 现在能写：Android 9 要先选一次备份文件。
+  supported: boolean;
+  // 备份所在位置，例如 Documents/ImageStudio/image-studio-config.json。
+  location: string;
+  // 上次写入的时间（毫秒），没写过为 0。
+  lastWrittenAt: number;
+  busy: "" | "backup" | "restore";
+  // 上次自动备份失败的原因，成功后清空。
+  error: string;
+};
+
+export const INITIAL_CONFIG_BACKUP_STATE: ConfigBackupState = {
+  available: false,
+  supported: false,
+  location: "",
+  lastWrittenAt: 0,
+  busy: "",
+  error: "",
+};
+
+export function normalizeConfigBackupInfo(raw: unknown): Pick<ConfigBackupState, "supported" | "location" | "lastWrittenAt"> {
+  const source = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+  const lastWrittenAt = typeof source.lastWrittenAt === "number" && Number.isFinite(source.lastWrittenAt) ? source.lastWrittenAt : 0;
+  return {
+    supported: source.supported === true,
+    location: typeof source.location === "string" ? source.location : "",
+    lastWrittenAt: Math.max(0, lastWrittenAt),
+  };
+}
+
+const AUTO_BACKUP_KEY = "gptcodex.autoBackupConfig";
+const RESTORED_KEY = "gptcodex.configBackupRestored";
+
+// 默认开启；只记录关闭。
+export function readAutoBackupConfig(): boolean {
+  try {
+    return localStorage.getItem(AUTO_BACKUP_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export function writeAutoBackupConfig(enabled: boolean): void {
+  try {
+    if (enabled) localStorage.removeItem(AUTO_BACKUP_KEY);
+    else localStorage.setItem(AUTO_BACKUP_KEY, "0");
+  } catch {
+    // 存储不可用时只在本次运行中生效。
+  }
+}
+
+// 恢复后页面会重新加载，用这个标记在重新加载后提示一次。
+export function markConfigBackupRestored(): void {
+  try {
+    localStorage.setItem(RESTORED_KEY, "1");
+  } catch {
+    // 只是少一次提示。
+  }
+}
+
+export function takeConfigBackupRestored(): boolean {
+  try {
+    const restored = localStorage.getItem(RESTORED_KEY) === "1";
+    if (restored) localStorage.removeItem(RESTORED_KEY);
+    return restored;
+  } catch {
+    return false;
+  }
+}
+
+// 确认框和提示里用的摘要：“2026-12-03 18:20 · 2 个上游配置”。
+export function describeConfigBackup(backup: ConfigBackupFile): string {
+  const count = Array.isArray(backup.config?.profiles) ? backup.config.profiles.length : 0;
+  const time = formatConfigBackupTime(backup.createdAt);
+  return [time, `${count} 个上游配置`].filter(Boolean).join(" · ");
+}
