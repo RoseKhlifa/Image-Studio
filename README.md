@@ -152,6 +152,10 @@ Image Studio 会继续朝「轻量的生图工作台」打磨，接下来的重�
 
 确认是客户端的问题，请按[反馈渠道](./docs/feedback.md)准备复现信息，提交到 [GitHub Issues](https://github.com/RoseKhlifa/Image-Studio/issues)。日常交流可以加 QQ 群 `443136349`。
 
+## 参与贡献
+
+欢迎提交 Issue 和 Pull Request。桌面端基于 Wails（Go + React / TypeScript），Android 端是 Kotlin 编写的 WebView 壳层。动手之前建议先读[源码构建](./docs/build.md)和[项目结构](./docs/project-structure.md)。
+
 ## License
 
 [GNU AGPL v3.0](./LICENSE) © 2026
