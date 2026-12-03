@@ -1,10 +1,13 @@
-import { BellRing, Download, X } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { Modal } from "./Modal";
+import { ReleaseNotes } from "./ReleaseNotes";
 import { OpenExternalURL } from "../../platform/runtime/host";
 import { useStudioStore } from "../../state/studioStore";
 import { usePlatform } from "../../platform/context";
 import { openExternalURLForPlatform } from "../../platform/android/bridge";
 import { scheduleCompatibilityExport } from "../../lib/compatState";
+import { formatReleaseDate, formatUpdateSize } from "../../lib/appUpdate";
+import { parseReleaseNotes } from "../../lib/releaseNotes";
 
 export function AppUpdateModal() {
   const update = useStudioStore((state) => state.appUpdate);
@@ -16,63 +19,69 @@ export function AppUpdateModal() {
 
   if (!open || !update) return null;
 
-  const summary = update.body?.trim()
-    ? update.body.trim().slice(0, 140)
-    : "GitHub Releases 已发布新版本。";
+  const openURL = (url: string) => {
+    openExternalURLForPlatform(url, OpenExternalURL).catch(() => pushToast("无法打开链接", "error"));
+  };
+  const skipVersion = () => {
+    ignore(update.releaseTag);
+    scheduleCompatibilityExport(useStudioStore.getState());
+    pushToast(`已跳过 v${update.latestVersion}，有更新的版本时会再提醒`, "success");
+  };
+
+  const shape = usesFluentUI ? "rounded-[8px]" : "rounded-full";
+  const secondaryButton = `inline-flex min-h-[36px] items-center justify-center gap-1.5 border border-black/[0.08] px-4 text-[13px] text-zinc-700 transition-colors hover:bg-black/[0.04] dark:border-white/[0.08] dark:text-zinc-200 dark:hover:bg-white/[0.06] ${shape}`;
+  const primaryButton = `liquid-primary-button inline-flex min-h-[36px] items-center justify-center gap-1.5 bg-[var(--accent)] px-4 text-[13px] font-medium text-white transition-colors hover:bg-[var(--accent-2)] disabled:cursor-default disabled:opacity-60 ${shape}`;
+  const releaseDate = formatReleaseDate(update.publishedAt);
+  const packageSize = formatUpdateSize(update.downloadSize);
+  const details = [releaseDate && `发布于 ${releaseDate}`, packageSize && `安装包 ${packageSize}`].filter(Boolean).join(" · ");
+  const hasNotes = parseReleaseNotes(update.body ?? "").length > 0;
 
   return (
-    <Modal open={open} onClose={dismiss} title="发现新版本" width={460}>
+    <Modal open={open} onClose={dismiss} title="发现新版本" width={500}>
       <div className="flex flex-col gap-4">
-        <div className="flex items-start gap-3 rounded-[18px] border border-[var(--accent)]/15 bg-[var(--accent-soft)]/60 px-4 py-3">
-          <div className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center bg-[var(--accent)] text-white ${usesFluentUI ? "rounded-[10px]" : "rounded-2xl"}`}>
-            <BellRing className="h-5 w-5" />
+        <div>
+          <div className="text-[22px] font-semibold leading-tight tracking-[-0.01em] text-[var(--accent)]">
+            v{update.latestVersion}
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              v{update.latestVersion} 已发布
-            </div>
-            <div className="mt-1 text-[12px] leading-6 text-zinc-600 dark:text-zinc-300">
-              当前版本 v{update.currentVersion}
-              {update.releaseName ? ` · ${update.releaseName}` : ""}
-            </div>
+          <p className="m-0 mt-1.5 text-[13px] text-zinc-600 dark:text-zinc-300">
+            当前版本 v{update.currentVersion}，新版本已可用。
+          </p>
+          {details && <p className="m-0 mt-0.5 text-[11.5px] text-zinc-500 dark:text-zinc-400">{details}</p>}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">更新内容</div>
+            {update.releaseURL && (
+              <button
+                type="button"
+                onClick={() => openURL(update.releaseURL)}
+                className="inline-flex items-center gap-1 text-[12px] text-[var(--accent)] underline-offset-2 hover:underline"
+              >
+                发布页 <ExternalLink className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+          <div className={`max-h-[min(320px,45vh)] overflow-y-auto border border-black/[0.06] bg-black/[0.02] px-4 py-3 dark:border-white/[0.08] dark:bg-white/[0.04] ${usesFluentUI ? "rounded-[8px]" : "rounded-[14px]"}`}>
+            {hasNotes ? (
+              <ReleaseNotes markdown={update.body ?? ""} onOpenLink={openURL} />
+            ) : (
+              <p className="m-0 text-[13px] text-zinc-500 dark:text-zinc-400">这个版本没有附带更新说明，可以在发布页查看详情。</p>
+            )}
           </div>
         </div>
 
-        <div className="rounded-[18px] border border-black/[0.06] bg-black/[0.02] px-4 py-3 text-[13px] leading-6 text-zinc-700 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-200">
-          {summary}
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              openExternalURLForPlatform(update.releaseURL, OpenExternalURL)
-                .catch(() => pushToast("无法打开发布页", "error"));
-            }}
-            className={`liquid-primary-button inline-flex flex-1 items-center justify-center gap-1.5 bg-[var(--accent)] px-3 py-2.5 text-sm font-medium text-white hover:bg-[var(--accent-2)] ${usesFluentUI ? "rounded-[8px]" : "rounded-full"}`}
-          >
-            <Download className="h-4 w-4" /> 立即查看更新
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button type="button" onClick={dismiss} className={secondaryButton}>
+            取消
           </button>
-          <button
-            type="button"
-            onClick={dismiss}
-            className={`inline-flex items-center justify-center gap-1.5 border border-black/[0.08] px-3 py-2.5 text-sm text-zinc-700 hover:bg-black/[0.04] dark:border-white/[0.08] dark:text-zinc-200 dark:hover:bg-white/[0.06] ${usesFluentUI ? "rounded-[8px]" : "rounded-full"}`}
-          >
-            <X className="h-4 w-4" /> 稍后再说
+          <button type="button" onClick={skipVersion} className={secondaryButton}>
+            跳过此版本
+          </button>
+          <button type="button" onClick={() => openURL(update.releaseURL)} className={primaryButton}>
+            <ExternalLink className="h-4 w-4" /> 前往下载
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            ignore(update.releaseTag);
-            scheduleCompatibilityExport(useStudioStore.getState());
-            pushToast(`后续不再提醒 ${update.releaseTag} 版本更新`, "success");
-          }}
-          className="self-start text-[12px] text-zinc-500 underline-offset-4 hover:text-zinc-700 hover:underline dark:text-zinc-400 dark:hover:text-zinc-200"
-        >
-          不再提示这个版本
-        </button>
       </div>
     </Modal>
   );
