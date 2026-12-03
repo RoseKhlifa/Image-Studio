@@ -33,6 +33,8 @@ export function AppUpdateModal() {
   // 进度只属于对应的版本；其他版本留下的状态按空闲处理。
   const progress = update.canInstall && status.version === update.latestVersion ? status : IDLE_APP_UPDATE_STATUS;
   const phase = progress.phase;
+  // Android 交给系统安装界面，应用不会自己重启。
+  const android = update.installKind === "android";
 
   const openURL = (url: string) => {
     openExternalURLForPlatform(url, OpenExternalURL).catch(() => pushToast("无法打开链接", "error"));
@@ -73,7 +75,7 @@ export function AppUpdateModal() {
         <DialogButton onClick={dismiss}>稍后</DialogButton>
         <DialogButton primary onClick={() => void installUpdate()}>
           {progress.error ? <RotateCw className="h-4 w-4" /> : <CircleCheck className="h-4 w-4" />}
-          {progress.error ? "重试安装" : "立即安装并重启"}
+          {progress.error ? "重试安装" : android ? "立即安装" : "立即安装并重启"}
         </DialogButton>
       </>
     );
@@ -87,7 +89,10 @@ export function AppUpdateModal() {
         </DialogButton>
       </>
     );
-  } else if (phase !== "installing") {
+  } else if (phase === "installing") {
+    // 系统安装界面关掉后会回到“已下载”；这里只留一个关闭窗口的按钮。
+    if (android) actions = <DialogButton onClick={dismiss}>关闭</DialogButton>;
+  } else {
     actions = (
       <>
         <DialogButton onClick={dismiss}>取消</DialogButton>
@@ -222,9 +227,7 @@ function UpdateProgress({ update, progress }: { update: AppUpdateInfo; progress:
           <CircleCheck className="h-4 w-4" /> 更新已下载完成
         </p>
         <p className="m-0 text-[12px] leading-5 text-zinc-500 dark:text-zinc-400">
-          {update.installKind === "windows-installer"
-            ? "安装时会请求管理员权限，完成后自动重新打开 Image Studio。"
-            : "安装时 Image Studio 会自动关闭，更新完成后重新打开。"}
+          {readyHint(update.installKind)}
         </p>
         {progress.error && <UpdateError status={progress} />}
       </div>
@@ -233,7 +236,8 @@ function UpdateProgress({ update, progress }: { update: AppUpdateInfo; progress:
   if (progress.phase === "installing") {
     return (
       <p className="m-0 flex items-center gap-1.5 text-[12.5px] text-zinc-600 dark:text-zinc-300">
-        <LoaderCircle className="h-4 w-4 animate-spin" /> 正在安装更新，Image Studio 即将关闭…
+        <LoaderCircle className="h-4 w-4 animate-spin" />
+        {update.installKind === "android" ? "请在系统界面中完成安装…" : "正在安装更新，Image Studio 即将关闭…"}
       </p>
     );
   }
@@ -241,6 +245,14 @@ function UpdateProgress({ update, progress }: { update: AppUpdateInfo; progress:
     return <UpdateError status={progress} />;
   }
   return null;
+}
+
+function readyHint(installKind: string | undefined): string {
+  if (installKind === "windows-installer") return "安装时会请求管理员权限，完成后自动重新打开 Image Studio。";
+  if (installKind === "android") {
+    return "点击安装后会打开系统安装界面，第一次需要允许 Image Studio 安装应用；装好后点「打开」即可使用新版本。";
+  }
+  return "安装时 Image Studio 会自动关闭，更新完成后重新打开。";
 }
 
 function UpdateError({ status }: { status: AppUpdateStatus }) {
