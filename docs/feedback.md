@@ -57,4 +57,4 @@
 
 - Issues 地址: [https://github.com/RoseKhlifa/Image-Studio/issues](https://github.com/RoseKhlifa/Image-Studio/issues)
 - 建议附上系统平台、应用版本、API 形态、上游 BASE_URL 类型、错误日志或截图。
-- 如果是生成失败，请尽量说明使用的是 Responses API 还是 Images API，以及对应模型 ID。
+- 如果是生成失败，请说明上游类型(OpenAI / 兼容中转、Google Gemini 或 Grok / xAI)、API 形态(Responses API 或 Images API)和对应的模型 ID。
