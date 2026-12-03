@@ -431,7 +431,7 @@ worker 端口等环境指纹，并列出每条 parity check 的通过/失败情�
 - Windows 额外产出 `image-studio-<version>-windows-x64.msix`、`image-studio-<version>-windows-arm64.msix` 与 `image-studio-<version>-windows.msixbundle`，供 Microsoft Store / 企业分发使用。
 - 单独构建一个 Android release APK；配置永久 keystore 后会校验签名证书指纹。
 - tag 为 `v*` 时将所有产物和自动生成的 `SHA256SUMS.txt` 附加到 GitHub Release。新版本先创建为草稿，写好更新说明后手动 Publish。
-- release 发布后，`.github/workflows/mirror-release-r2.yml` 会把安装包同步到 Cloudflare R2（`update.imagestudio.ink`）。
+- release 发布后，`.github/workflows/mirror-release-r2.yml` 会把安装包镜像到 Cloudflare R2（`image-studio/releases/<tag>/`，公网域名 `update.imagestudio.ink`），再用 `shared/updater-go/cmd/update-manifest` 生成并签名应用内更新清单，发布到 R2 的 `image-studio/stable/manifest.json`，同时作为 `update-manifest.json` 附加到 Release 作为备用来源。预发布版本不会覆盖 stable 清单。
 
 发版步骤、Android 永久签名和 R2 的配置见 [release.md](./release.md)。
 
