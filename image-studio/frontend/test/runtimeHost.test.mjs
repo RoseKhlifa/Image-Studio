@@ -919,6 +919,7 @@ test("runtimeHost exposes the desktop in-app update service", async () => {
     globalThis.__updateListeners = listeners;
   }, async () => {
     const runtimeHost = await loadRuntimeHost();
+    assert.equal(runtimeHost.canCheckForAppUpdates(), true);
     assert.equal(runtimeHost.canInstallAppUpdatesInApp(), true);
     await assert.rejects(runtimeHost.CheckForAppUpdateManually(), /检查失败/);
     assert.equal((await runtimeHost.StartAppUpdate()).phase, "downloading");
@@ -946,8 +947,20 @@ test("runtimeHost without an update service falls back to the plain check", asyn
     globalThis.window.go = { backend: { Service: { CheckForAppUpdate: async () => ({ hasUpdate: false }) } } };
   }, async () => {
     const runtimeHost = await loadRuntimeHost();
+    assert.equal(runtimeHost.canCheckForAppUpdates(), true);
     assert.equal(runtimeHost.canInstallAppUpdatesInApp(), false);
     assert.deepEqual(await runtimeHost.CheckForAppUpdateManually(), { hasUpdate: false });
     assert.equal(await runtimeHost.ConsumeAppUpdateOutcome(), null);
+  });
+});
+
+test("runtimeHost without any update support cannot check for updates", async () => {
+  await withPatchedGlobals(async () => {
+    globalThis.window.go = { backend: { Service: {} } };
+  }, async () => {
+    const runtimeHost = await loadRuntimeHost();
+    assert.equal(runtimeHost.canCheckForAppUpdates(), false);
+    assert.equal(runtimeHost.canInstallAppUpdatesInApp(), false);
+    assert.equal(await runtimeHost.CheckForAppUpdateManually(), null);
   });
 });

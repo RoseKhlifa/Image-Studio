@@ -686,6 +686,11 @@ export function CheckForAppUpdateManually(): Promise<AppUpdateInfoLike | null> {
   return CheckForAppUpdate();
 }
 
+// 宿主能检查更新（目前只有桌面端）。
+export function canCheckForAppUpdates(): boolean {
+  return hasServiceMethod("CheckForAppUpdate");
+}
+
 // 宿主能在应用内下载并安装更新（目前只有桌面端）。
 export function canInstallAppUpdatesInApp(): boolean {
   return hasServiceMethod("StartAppUpdate") && hasServiceMethod("InstallAppUpdate");
