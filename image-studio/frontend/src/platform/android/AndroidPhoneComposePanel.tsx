@@ -252,9 +252,12 @@ export function AndroidPhoneComposePanel({
                 <button
                   type="button"
                   onClick={() => openUpstreamConfig("app")}
-                  className="liquid-primary-button inline-flex min-h-[42px] items-center gap-1.5 px-4 py-2 text-[12px] font-semibold text-white"
+                  className="liquid-primary-button inline-flex min-h-[42px] items-center"
                 >
-                  <Settings className="h-3.5 w-3.5" /> 配置上游
+                  {/* 全局按钮样式会清掉 <button> 上的内边距和字号，放在里面的 span 上。 */}
+                  <span className="inline-flex items-center gap-1.5 px-4 py-2 text-[12px] font-semibold text-white">
+                    <Settings className="h-3.5 w-3.5" /> 配置上游
+                  </span>
                 </button>
                 <button
                   type="button"
