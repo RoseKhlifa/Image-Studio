@@ -263,4 +263,39 @@ There is no hosted web version. The browser preview in this repository is only f
 4. Click 测试连接 (Test connection) to check the settings, then save.
 5. Enter a prompt, choose the aspect ratio, quality and output format, then click 生成 (Generate) or press `Ctrl + Enter` (`Cmd + Enter` on macOS).
 
+### Companion project: Image-Prompts
+
+[Image-Prompts](https://github.com/RoseKhlifa/Image-Prompts) is the open-source companion to Image Studio: a library of AI image prompts in Chinese and English, collecting community submissions and curated public prompts that you can browse by category and tag or search. Click "Send to Image-Studio" on a prompt's page to send it to the Image Studio desktop app, where it goes into the prompt editor after you confirm.
+
+- Repository: [RoseKhlifa/Image-Prompts](https://github.com/RoseKhlifa/Image-Prompts)
+- Live demo: [prompts.sorry.ink](https://prompts.sorry.ink/)
+
+### Community and feedback
+
+Report bugs and suggest features in [GitHub Issues](https://github.com/RoseKhlifa/Image-Studio/issues). Many failed generations come from the upstream settings, key permissions, gateway timeouts or model capabilities rather than from the client. Before you open an issue, click 测试连接 (Test connection) in the upstream settings and check the real status code and error in the history details or the raw response. If the same settings also fail with curl or the provider's own console, contact the provider first.
+
+Chinese-speaking users are welcome in the QQ group **443136349**; the QR code is under [社区与反馈](#社区与反馈).
+
+### Docs
+
+The documentation is in Chinese:
+
+- [Usage](./docs/usage.md): first-time setup, choosing an API type, parameters
+- [Features](./docs/features.md): the full feature list, platform differences, shortcuts
+- [Packages](./docs/packages.md): every package and which one to choose
+- [Troubleshooting](./docs/troubleshooting.md): where data is stored, 524 / 504, permission and compatibility problems
+- [Privacy policy](./docs/privacy-policy.md): what is stored where, and when the app goes online
+
+### Contributing
+
+Issues and pull requests are welcome. The desktop app is built with Wails (Go + React / TypeScript), and the Android app is a WebView shell written in Kotlin. Start with [building from source](./docs/build.md) and the [project structure](./docs/project-structure.md).
+
+### License
+
+[GNU AGPL v3.0](./LICENSE). If you distribute a modified version, or offer one to others as a network service, you must release its source code under the same license.
+
+### Acknowledgements
+
+Thanks to the [linux.do](https://linux.do/) community for its support and inspiration.
+
 [![Star History Chart](https://star-history.dera.page/svg?repos=RoseKhlifa/Image-Studio&type=Date)](https://star-history.dera.page/#RoseKhlifa/Image-Studio&Date)
