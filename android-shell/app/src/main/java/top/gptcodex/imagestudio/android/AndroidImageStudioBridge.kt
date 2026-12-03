@@ -87,6 +87,7 @@ class AndroidImageStudioBridge internal constructor(
     private val ensureBackgroundTaskNotificationPermission: () -> Unit,
     private val appUpdateInstallUi: AppUpdateInstallUi,
     private val launchPickConfigBackup: () -> Unit,
+    private val launchCreateConfigBackup: (suggestedName: String) -> Unit,
 ) {
     private val prefs = context.getSharedPreferences("image_studio_android", Context.MODE_PRIVATE)
     private val outputDirKey = "output_dir"
@@ -94,6 +95,7 @@ class AndroidImageStudioBridge internal constructor(
     private var pendingImportTextRequestId: String? = null
     private var pendingExport: PendingExport? = null
     private var pendingConfigBackupPickRequestId: String? = null
+    private var pendingConfigBackupCreateRequestId: String? = null
     // The backup file the user last picked; kept for UsePickedConfigBackup.
     @Volatile private var pickedConfigBackup: Uri? = null
     private val configBackups = ConfigBackupStore(context)
@@ -166,6 +168,21 @@ class AndroidImageStudioBridge internal constructor(
                         launchPickConfigBackup()
                     } catch (error: Exception) {
                         pendingConfigBackupPickRequestId = null
+                        throw error
+                    }
+                    return
+                }
+                // Android 9 cannot create the backup file itself, so the user
+                // picks where it goes once; resolves whether a file was chosen.
+                "ChooseConfigBackupFile" -> {
+                    if (pendingConfigBackupCreateRequestId != null) {
+                        throw IllegalStateException("文件选择已在进行中")
+                    }
+                    pendingConfigBackupCreateRequestId = requestId
+                    try {
+                        launchCreateConfigBackup(ConfigBackupStore.FILE_NAME)
+                    } catch (error: Exception) {
+                        pendingConfigBackupCreateRequestId = null
                         throw error
                     }
                     return
@@ -1387,6 +1404,18 @@ class AndroidImageStudioBridge internal constructor(
             } catch (error: Exception) {
                 reject(requestId, error.message ?: error.javaClass.simpleName)
             }
+        }
+    }
+
+    fun onConfigBackupFileCreated(uri: Uri?) {
+        val requestId = pendingConfigBackupCreateRequestId ?: return
+        pendingConfigBackupCreateRequestId = null
+        if (uri == null) {
+            resolve(requestId, false)
+            return
+        }
+        thread(name = "image-studio-config-backup") {
+            resolve(requestId, configBackups.adopt(uri))
         }
     }
 
