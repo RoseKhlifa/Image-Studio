@@ -173,7 +173,8 @@ class AndroidImageStudioBridge internal constructor(
                     return
                 }
                 // Android 9 cannot create the backup file itself, so the user
-                // picks where it goes once; resolves whether a file was chosen.
+                // picks where it goes once. Resolves null when cancelled, else
+                // whether the chosen file can be kept for backups.
                 "ChooseConfigBackupFile" -> {
                     if (pendingConfigBackupCreateRequestId != null) {
                         throw IllegalStateException("文件选择已在进行中")
@@ -1411,7 +1412,7 @@ class AndroidImageStudioBridge internal constructor(
         val requestId = pendingConfigBackupCreateRequestId ?: return
         pendingConfigBackupCreateRequestId = null
         if (uri == null) {
-            resolve(requestId, false)
+            resolve(requestId, null)
             return
         }
         thread(name = "image-studio-config-backup") {
