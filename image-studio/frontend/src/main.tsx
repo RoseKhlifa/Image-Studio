@@ -1,31 +1,39 @@
 import React from 'react'
 import {createRoot} from 'react-dom/client'
 import './styles/index.css'
-import App from './app/App'
 import { applyPlatformAttributes } from './platform'
-import { PlatformProvider } from './platform/context'
-import { applyMacWorkspacePreviewToStore, applyWindowsRightRailPreviewToStore, readPreviewScenario } from './app/dev/previewScenario'
 import './platform/android/wailsShim'
-import { useStudioStore } from './state/studioStore'
+import { startSettingsMirror } from './lib/settingsMirror'
 
-const container = document.getElementById('root')
-applyPlatformAttributes()
+// 设置先从本地数据库恢复到 localStorage，再加载界面：状态仓库在模块加载时就会读取设置。
+async function mount() {
+    await startSettingsMirror().catch((error) => {
+        if (typeof console !== "undefined") console.warn("settings restore failed", error)
+    })
+    const [{ default: App }, { PlatformProvider }, previewScenario, { useStudioStore }] = await Promise.all([
+        import('./app/App'),
+        import('./platform/context'),
+        import('./app/dev/previewScenario'),
+        import('./state/studioStore'),
+    ])
 
-const root = createRoot(container!)
-
-if (import.meta.env.DEV && typeof window !== "undefined") {
-    ;(window as Window & { __imageStudioDebug?: unknown }).__imageStudioDebug = {
-        readPreviewScenario,
-        applyMacWorkspacePreviewToStore,
-        applyWindowsRightRailPreviewToStore,
-        getState: () => useStudioStore.getState(),
+    if (import.meta.env.DEV && typeof window !== "undefined") {
+        ;(window as Window & { __imageStudioDebug?: unknown }).__imageStudioDebug = {
+            readPreviewScenario: previewScenario.readPreviewScenario,
+            applyMacWorkspacePreviewToStore: previewScenario.applyMacWorkspacePreviewToStore,
+            applyWindowsRightRailPreviewToStore: previewScenario.applyWindowsRightRailPreviewToStore,
+            getState: () => useStudioStore.getState(),
+        }
     }
+
+    createRoot(document.getElementById('root')!).render(
+        <React.StrictMode>
+            <PlatformProvider>
+                <App/>
+            </PlatformProvider>
+        </React.StrictMode>
+    )
 }
 
-root.render(
-    <React.StrictMode>
-        <PlatformProvider>
-            <App/>
-        </PlatformProvider>
-    </React.StrictMode>
-)
+applyPlatformAttributes()
+void mount()
