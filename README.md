@@ -156,6 +156,7 @@ Bug 和功能建议请提交到 [GitHub Issues](https://github.com/RoseKhlifa/Im
 |---|---|
 | [源码构建](./docs/build.md) | 构建、验证脚本、CI 产物 |
 | [项目结构](./docs/project-structure.md) | 仓库结构、前端分层、内核、Worker 与 Android 的关系 |
+| [本地数据格式](./docs/local-data.md) | 历史和设置的数据库结构、目录布局、兼容规则 |
 | [发版流程](./docs/release.md) | 发版步骤、签名、R2 镜像与应用内更新 |
 | [Android 壳层](./android-shell/README.md) | Android 壳层维护说明 |
 | [MuMu 模拟器调试](./docs/mumu-android-debug.md) | 在 MuMu 模拟器里构建、安装和排错 |
