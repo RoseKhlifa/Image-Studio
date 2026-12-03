@@ -33,6 +33,14 @@ wails dev
 
 前端脚本会按宿主平台自动选择 `macos` / `windows` / `linux` 对应主题，不需要手动改环境变量。
 
+调试时如果不想碰真实数据，可以把数据目录整体指到别处：
+
+```bash
+IMAGE_STUDIO_DATA_ROOT="$PWD/.tmp/data" wails dev
+```
+
+设置后，输出、导入、兼容状态和更新缓存都放在这个目录里（Windows 上还包括 WebView2 的数据），不读写注册表，也不迁移旧版目录。后端的 Go 测试会自动使用一个临时目录。
+
 ## 前端独立预览
 
 ```bash
