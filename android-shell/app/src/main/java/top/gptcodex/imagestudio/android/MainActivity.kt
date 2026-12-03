@@ -46,6 +46,9 @@ class MainActivity : AppCompatActivity() {
     private val importHistoryLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (::bridge.isInitialized) bridge.onImportHistoryResult(uri)
     }
+    private val createJsonDocumentLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (::bridge.isInitialized) bridge.onCreateJsonDocumentResult(uri)
+    }
 
     private fun ensureBackgroundTaskNotificationPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
@@ -123,6 +126,9 @@ class MainActivity : AppCompatActivity() {
             },
             launchImportHistory = {
                 importHistoryLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            },
+            launchCreateJsonDocument = { suggestedName ->
+                createJsonDocumentLauncher.launch(suggestedName)
             },
             ensureBackgroundTaskNotificationPermission = {
                 ensureBackgroundTaskNotificationPermission()

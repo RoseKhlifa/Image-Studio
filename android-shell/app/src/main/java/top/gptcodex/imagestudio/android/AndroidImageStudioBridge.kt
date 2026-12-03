@@ -83,12 +83,14 @@ class AndroidImageStudioBridge(
     private val webView: WebView,
     private val launchOpenImageDialog: () -> Unit,
     private val launchImportHistory: () -> Unit,
+    private val launchCreateJsonDocument: (suggestedName: String) -> Unit,
     private val ensureBackgroundTaskNotificationPermission: () -> Unit,
 ) {
     private val prefs = context.getSharedPreferences("image_studio_android", Context.MODE_PRIVATE)
     private val outputDirKey = "output_dir"
     private var pendingOpenImageRequestId: String? = null
     private var pendingImportHistoryRequestId: String? = null
+    private var pendingExport: PendingExport? = null
     private val httpRequests = ConcurrentHashMap<String, HttpURLConnection>()
     private val webSocketRequests = ConcurrentHashMap<String, WebSocket>()
     @Volatile private var fullscreen = false
@@ -133,6 +135,26 @@ class AndroidImageStudioBridge(
                     launchImportHistory()
                     return
                 }
+                // The user picks where the file goes; the app's own folders are
+                // hidden from file managers and removed on uninstall.
+                "ExportHistoryToFile", "ExportUpstreamConfigToFile" -> {
+                    if (pendingExport != null) {
+                        throw IllegalStateException("导出已在进行中")
+                    }
+                    val fallbackName = if (method == "ExportHistoryToFile") {
+                        "image-studio-history-${timestamp()}.json"
+                    } else {
+                        "image-studio-upstream-config-${timestamp()}.json"
+                    }
+                    pendingExport = PendingExport(requestId, args.optString(0, ""))
+                    try {
+                        launchCreateJsonDocument(jsonFileName(args.optString(1, ""), fallbackName))
+                    } catch (error: Exception) {
+                        pendingExport = null
+                        throw error
+                    }
+                    return
+                }
             }
             val result: Any? = when (method) {
                 "GetOutputDir" -> getOutputDir()
@@ -165,7 +187,6 @@ class AndroidImageStudioBridge(
                     openFile(args.optString(0))
                     null
                 }
-                "ExportHistoryToFile" -> exportHistory(args.optString(0))
                 "SaveImageAs" -> saveImage(args.optString(0), args.optString(1))
                 "SaveImagePathAs" -> saveImagePathAs(args.optString(0), args.optString(1))
                 "SaveImageToDir" -> saveImageToDir(args.optString(0), args.optString(1), args.optString(2))
@@ -296,14 +317,6 @@ class AndroidImageStudioBridge(
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
-    }
-
-    @JavascriptInterface
-    fun exportHistory(jsonContent: String): String {
-        val file = File(getOutputDir(), "image-studio-history-${timestamp()}.json")
-        file.parentFile?.mkdirs()
-        file.writeText(jsonContent)
-        return file.absolutePath
     }
 
     @JavascriptInterface
@@ -1053,6 +1066,36 @@ class AndroidImageStudioBridge(
         }
     }
 
+    fun onCreateJsonDocumentResult(uri: Uri?) {
+        val export = pendingExport ?: return
+        pendingExport = null
+        if (uri == null) {
+            // Cancelled; the page shows nothing.
+            resolve(export.requestId, "")
+            return
+        }
+        thread(name = "image-studio-export") {
+            try {
+                openNewDocumentOutputStream(uri).use { it.write(export.content.toByteArray(Charsets.UTF_8)) }
+                resolve(export.requestId, queryDisplayName(uri) ?: uri.lastPathSegment.orEmpty())
+            } catch (error: Exception) {
+                reject(export.requestId, error.message ?: error.javaClass.simpleName)
+            }
+        }
+    }
+
+    // Some document providers reject the truncating "wt" mode; a new document
+    // is empty anyway, so plain "w" is a safe fallback.
+    private fun openNewDocumentOutputStream(uri: Uri): OutputStream {
+        val resolver = context.contentResolver
+        val truncating = try {
+            resolver.openOutputStream(uri, "wt")
+        } catch (_: Exception) {
+            null
+        }
+        return truncating ?: resolver.openOutputStream(uri, "w") ?: throw IllegalStateException("无法写入所选文件")
+    }
+
     fun onImportHistoryResult(uri: Uri?) {
         val requestId = pendingImportHistoryRequestId ?: return
         pendingImportHistoryRequestId = null
@@ -1081,6 +1124,11 @@ class AndroidImageStudioBridge(
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return fallback
         return trimmed.replace(Regex("[^A-Za-z0-9._\\-\\u4E00-\\u9FFF]+"), "-")
+    }
+
+    private fun jsonFileName(name: String, fallback: String): String {
+        val safe = sanitizeFileName(name, fallback)
+        return if (safe.endsWith(".json", ignoreCase = true)) safe else "$safe.json"
     }
 
     private fun ensureImageFileName(name: String, fallback: String): String {
@@ -1251,4 +1299,6 @@ class AndroidImageStudioBridge(
     }
 
     private class EarlyResolve : RuntimeException()
+
+    private class PendingExport(val requestId: String, val content: String)
 }
