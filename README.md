@@ -182,4 +182,42 @@ Bug 和功能建议请提交到 [GitHub Issues](https://github.com/RoseKhlifa/Im
 
 - <a href="https://linux.do/"><img src="./docs/picture/linuxdo.png" alt="linux.do" height="20" align="absmiddle" /></a> [**linux.do**](https://linux.do/) —— 感谢 L 站及其社区为项目开发与交流提供的支持与启发。
 
+## English
+
+**A lightweight, cross-platform AI image generation workbench.**
+
+Image Studio is an open-source AI image generation client that isn't tied to any provider. Connect OpenAI or an OpenAI-compatible relay, Google Gemini, or Grok / xAI, fill in the base URL, API key and model, and start generating: text to image, image to image, masked edits and batch runs. It runs on Windows, macOS and Linux, and on Android phones and tablets, with an interface that follows each platform's design.
+
+Behind Cloudflare or Nginx, long image generations are often cut off halfway by a 524 / 504. Image Studio guards against this at every step, from the transport and connection keepalive to keeping finished images, automatic retries and a backup upstream. See [anti-timeout keepalive](#anti-timeout-keepalive).
+
+API keys, history and images stay on your device, and generation requests go only to the upstreams you configure. See the [privacy policy](./docs/privacy-policy.md) (in Chinese).
+
+### Features
+
+- **One client for the major image APIs**: OpenAI and compatible relays through the Responses API or the Images API, Google Gemini through its native Interactions API, and Grok / xAI through its native Imagine API. Third-party Gemini, Imagen and other relays that offer an OpenAI-compatible image endpoint work too. Keep several upstream profiles and switch between them at any time; each one has its own concurrency limit and backup upstream.
+- **Anti-timeout keepalive**: the Responses API runs over HTTP SSE or WebSocket, and the Images API asks for streamed output by default. With finished images kept after a disconnect, automatic retries and a backup upstream, long generations rarely end in a 524 / 504.
+- **Canvas and editing**: a Konva-based canvas with masked inpainting (when the upstream supports it), rectangle, arrow, brush and text annotations, and rotate, flip and crop. Shift-click a history image to compare it side by side, and undo or redo any canvas edit.
+- **Parameters and presets**: aspect ratio, resolution, quality and output format in one place. Output PNG, JPEG or WebP, or animated GIF and SVG when the model supports them. Save common combinations as presets, and add your own aspect ratios.
+- **Batch and automation**: on desktop, batch image-to-image works through a folder one image at a time. Loop generation keeps generating up to the total you set, at the concurrency you set, and can save every result to a folder automatically. A sound or a system notification tells you when a task finishes.
+- **Prompt tools**: built-in templates and prompt history, one-click AI prompt optimization, and prompts inferred from the image on the canvas (both use a Responses API profile). With [Image-Prompts](https://github.com/RoseKhlifa/Image-Prompts), send a prompt from the web to the desktop app in one click.
+- **Workspaces and history**: workspace tabs that keep their own state. History is grouped by date; search and filter it, regenerate with the original parameters, or export it to JSON to move to another device.
+- **Every platform, kept up to date**: Windows, macOS and Linux, and Android phones and tablets, styled after Fluent, macOS and Material 3. Every platform updates in the app: update information is signed, and each package is checked against its SHA-256 before it installs. The Android app also backs up upstream profiles and settings automatically.
+- **Your data stays local**: no bundled upstream and no analytics. On desktop, API keys are kept in the system's secure storage (Keychain, Credential Manager, Secret Service).
+
+### Anti-timeout keepalive
+
+Gateways such as Cloudflare and Nginx close connections that carry no data for too long (about 100 seconds by default on Cloudflare), and a high-quality image often takes longer than that. Image Studio handles it at every step:
+
+| Step | What it does |
+|---|---|
+| Streaming | The Responses API receives events over HTTP SSE, so data keeps flowing and the gateway never sees an idle connection |
+| WebSocket keepalive | WebSocket mode sends a ping every 25 seconds, reconnects once and replays the generation if the connection drops, and switches to HTTP SSE when the upstream doesn't support WebSocket |
+| Streamed Images output | The Images API asks for streamed output (`stream` + `partial_images`) by default, so data flows during generation when the upstream supports it |
+| Keep finished images | If the final image has arrived and the connection drops afterwards, the image is still saved |
+| Automatic retries | Retryable errors are retried 5 times by default (up to 10), 15 seconds apart |
+| Backup upstream | If the retries still fail, one more attempt goes to the backup upstream you chose (off by default) |
+| Concurrency limit | Each upstream profile has its own concurrency limit, so a burst of tasks doesn't overload the upstream |
+
+Upstreams that only offer the standard image endpoint, without streaming, can still time out on long generations. See [troubleshooting](./docs/troubleshooting.md#一直-524--504) (in Chinese).
+
 [![Star History Chart](https://star-history.dera.page/svg?repos=RoseKhlifa/Image-Studio&type=Date)](https://star-history.dera.page/#RoseKhlifa/Image-Studio&Date)
