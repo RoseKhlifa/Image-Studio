@@ -16,6 +16,7 @@ import {
   Moon,
   Network,
   PlugZap,
+  RotateCw,
   Save,
   Shield,
   SlidersHorizontal,
@@ -28,10 +29,26 @@ import { androidSaveHint } from "../bridge";
 
 export type AndroidSettingsSurface = "phone" | "pad";
 
+export type AndroidAppUpdateSettings = {
+  // 当前版本号，不带 v。
+  version: string;
+  // 下载进度或已发现的新版本；没有时为空。
+  summary: string;
+  // 有新版本可以打开更新窗口。
+  available: boolean;
+  checking: boolean;
+  autoCheck: boolean;
+  onCheck: () => void;
+  onOpen: () => void;
+  onSetAutoCheck: (value: boolean) => void;
+};
+
 export type AndroidSettingsPanelProps = {
   activeProfile: UpstreamProfile | undefined;
   activeProfileId: string;
   apiMode: "responses" | "images";
+  // 宿主不能检查更新时为 null。
+  appUpdate: AndroidAppUpdateSettings | null;
   clearAPIKey: () => void;
   clearHistory: () => void;
   completionSound: CompletionSoundConfig;
@@ -105,6 +122,7 @@ export function AndroidSettingsPanel({
   activeProfile,
   activeProfileId,
   apiMode,
+  appUpdate,
   clearAPIKey,
   clearHistory,
   completionSound,
@@ -490,6 +508,50 @@ export function AndroidSettingsPanel({
     </section>
   );
 
+  const updateSection = appUpdate ? (
+    <section className="android-settings-card android-settings-card-update">
+      <div className="android-settings-section-title">应用更新</div>
+      <div className="android-settings-field android-settings-field-stacked">
+        <div>
+          <span className="android-settings-field-title">当前版本 v{appUpdate.version}</span>
+          <span className="android-settings-field-subtitle">
+            {appUpdate.summary || (appUpdate.autoCheck ? "启动时和之后每 6 小时自动检查一次。" : "只在点“检查更新”时检查。")}
+          </span>
+        </div>
+        <div className="android-settings-action-grid">
+          <button
+            type="button"
+            className={appUpdate.available ? "" : "android-settings-action-wide"}
+            onClick={appUpdate.onCheck}
+            disabled={appUpdate.checking}
+          >
+            <RotateCw className={`h-4 w-4 ${appUpdate.checking ? "animate-spin" : ""}`} />
+            {appUpdate.checking ? "正在检查…" : "检查更新"}
+          </button>
+          {appUpdate.available ? (
+            <button type="button" onClick={appUpdate.onOpen}><Download className="h-4 w-4" /> 查看更新</button>
+          ) : null}
+        </div>
+        <div className="android-settings-segmented" role="group" aria-label="自动检查更新">
+          <button
+            type="button"
+            className={appUpdate.autoCheck ? "active" : ""}
+            onClick={() => appUpdate.onSetAutoCheck(true)}
+          >
+            自动检查
+          </button>
+          <button
+            type="button"
+            className={!appUpdate.autoCheck ? "active" : ""}
+            onClick={() => appUpdate.onSetAutoCheck(false)}
+          >
+            仅手动检查
+          </button>
+        </div>
+      </div>
+    </section>
+  ) : null;
+
   const historySection = (
     <section className="android-settings-card android-settings-card-history">
       <div className="android-settings-section-title">历史数据</div>
@@ -545,6 +607,7 @@ export function AndroidSettingsPanel({
         <div className="android-settings-pad-column android-settings-pad-column-primary">
           {heroSection}
           {appearanceSection}
+          {updateSection}
         </div>
         <div className="android-settings-pad-column android-settings-pad-column-secondary">
           {runtimeSection}
@@ -565,6 +628,7 @@ export function AndroidSettingsPanel({
       {appearanceSection}
       {historySection}
       {dangerSection}
+      {updateSection}
       {supportSection}
     </div>
   );
