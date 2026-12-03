@@ -1,16 +1,21 @@
 name: Mirror release to R2
 
-# 把已发布 release 的全部安装包镜像到 Cloudflare R2（自定义域名 update.imagestudio.ink），
-# 给应用内更新和国内用户下载提供快速源；GitHub Release 仍是兜底源。
+# release 发布后：
+#   1. 把全部安装包镜像到 Cloudflare R2（自定义域名 update.imagestudio.ink），给应用内更新
+#      和国内用户下载提供快速源；GitHub Release 仍是兜底源。
+#   2. 生成并签名应用内更新清单，发布到 R2 的 image-studio/stable/manifest.json，
+#      同时作为 update-manifest.json 附加到 GitHub Release（兜底源）。
 #
-# 需要的配置（未配置时本工作流只给出提示、不报错）：
+# 需要的配置（缺哪项就跳过对应步骤，不让发版失败）：
 #   secrets.R2_ACCOUNT_ID / secrets.R2_ACCESS_KEY_ID / secrets.R2_SECRET_ACCESS_KEY
+#   secrets.IMAGE_STUDIO_UPDATE_SIGNING_KEY   更新清单签名私钥（PEM）
+#   vars.IMAGE_STUDIO_ANDROID_CERT_SHA256     APK 签名证书指纹，写进清单供 Android 端核对
 #   vars.R2_BUCKET            默认 image-studio（bucket 名不是机密，请放在 Variables，
 #                             放进 Secrets 会让日志里所有同名字符串都被打码成 ***）
 #   vars.R2_PUBLIC_BASE_URL   默认 https://update.imagestudio.ink
 #   vars.R2_KEEP_RELEASES     R2 里保留最近几个版本，默认 5，设为 0 表示不清理
 #
-# 对象路径：image-studio/releases/<tag>/<文件名>
+# 对象路径：image-studio/releases/<tag>/<文件名>，image-studio/stable/manifest.json(.sig)
 
 on:
   release:
@@ -21,9 +26,14 @@ on:
         description: "要同步的 release tag，例如 v1.3.6"
         required: true
         type: string
+      publish_manifest:
+        description: "同时发布应用内更新清单（旧版本不会覆盖更新的清单）"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: mirror-release-r2
@@ -39,20 +49,18 @@ jobs:
       R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL || 'https://update.imagestudio.ink' }}
       R2_KEEP_RELEASES: ${{ vars.R2_KEEP_RELEASES || '5' }}
       R2_RELEASES_PREFIX: image-studio/releases
+      R2_MANIFEST_PREFIX: image-studio/stable
     steps:
-      - name: Check R2 configuration
+      - name: Check configuration
         id: config
         shell: bash
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          SIGNING_KEY: ${{ secrets.IMAGE_STUDIO_UPDATE_SIGNING_KEY }}
+          PUBLISH_REQUESTED: ${{ github.event_name == 'release' || inputs.publish_manifest == true }}
         run: |
-          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ]; then
-            echo "::notice::R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY are not all configured; skipping the R2 mirror."
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           if ! printf '%s' "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$'; then
             echo "::error::Unexpected release tag: '${RELEASE_TAG}'"
             exit 1
@@ -61,16 +69,32 @@ jobs:
             echo "::error::R2_KEEP_RELEASES must be a non-negative integer, got '${R2_KEEP_RELEASES}'."
             exit 1
           fi
-          echo "available=true" >> "$GITHUB_OUTPUT"
+          r2=true
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ]; then
+            echo "::notice::R2 credentials are not all configured; skipping the R2 mirror."
+            r2=false
+          fi
+          signing=true
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::notice::IMAGE_STUDIO_UPDATE_SIGNING_KEY is not configured; skipping the update manifest."
+            signing=false
+          fi
+          {
+            echo "r2=${r2}"
+            echo "signing=${signing}"
+            echo "publish_requested=${PUBLISH_REQUESTED}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Download release assets
-        if: steps.config.outputs.available == 'true'
+        if: steps.config.outputs.r2 == 'true' || steps.config.outputs.signing == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p assets
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir assets
+          # 清单文件本身不再镜像，避免把旧清单当安装包上传
+          rm -f assets/update-manifest.json assets/update-manifest.json.sig
           ls -la assets
           if [ -z "$(ls -A assets)" ]; then
             echo "::error::Release ${RELEASE_TAG} has no assets."
@@ -85,7 +109,7 @@ jobs:
           fi
 
       - name: Upload to R2
-        if: steps.config.outputs.available == 'true'
+        if: steps.config.outputs.r2 == 'true'
         shell: bash
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
@@ -117,7 +141,7 @@ jobs:
           done
 
       - name: Verify public URLs
-        if: steps.config.outputs.available == 'true'
+        if: steps.config.outputs.r2 == 'true'
         shell: bash
         run: |
           # 只把“大小不一致”当成错误；HTTP 层面的失败（例如 Cloudflare 对机房 IP 的拦截）
@@ -148,8 +172,155 @@ jobs:
           done
           exit "$status"
 
+      - name: Checkout manifest tool
+        if: steps.config.outputs.signing == 'true'
+        uses: actions/checkout@v4
+        with:
+          path: src
+          sparse-checkout: shared/updater-go
+
+      - name: Set up Go
+        if: steps.config.outputs.signing == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          check-latest: true
+          cache: false
+
+      # 单独编译，签名私钥只交给下一步运行的这个二进制
+      - name: Build manifest tool
+        id: tool
+        if: steps.config.outputs.signing == 'true'
+        shell: bash
+        env:
+          GOWORK: "off"
+        run: |
+          if [ ! -f src/shared/updater-go/cmd/update-manifest/main.go ]; then
+            echo "::warning::The checked-out revision has no update-manifest tool; skipping the update manifest."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          (cd src/shared/updater-go && go build -o "$RUNNER_TEMP/update-manifest" ./cmd/update-manifest)
+          echo "available=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build and sign update manifest
+        id: manifest
+        if: steps.tool.outputs.available == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_ENABLED: ${{ steps.config.outputs.r2 }}
+          PUBLISH_REQUESTED: ${{ steps.config.outputs.publish_requested }}
+          ANDROID_CERT_SHA256: ${{ vars.IMAGE_STUDIO_ANDROID_CERT_SHA256 }}
+          IMAGE_STUDIO_UPDATE_SIGNING_KEY: ${{ secrets.IMAGE_STUDIO_UPDATE_SIGNING_KEY }}
+        run: |
+          release_json="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json body,publishedAt,isPrerelease,url)"
+          printf '%s' "$release_json" | jq -r '.body // ""' > "$RUNNER_TEMP/notes.md"
+          published_at="$(printf '%s' "$release_json" | jq -r '.publishedAt')"
+          is_prerelease="$(printf '%s' "$release_json" | jq -r '.isPrerelease')"
+          release_page="$(printf '%s' "$release_json" | jq -r '.url')"
+          version="${RELEASE_TAG#v}"
+
+          mirror_args=()
+          if [ "$R2_ENABLED" = "true" ]; then
+            mirror_args+=(--mirror "${R2_PUBLIC_BASE_URL%/}/${R2_RELEASES_PREFIX}/${RELEASE_TAG}/")
+          fi
+          mirror_args+=(--mirror "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/")
+
+          mkdir -p manifest
+          "$RUNNER_TEMP/update-manifest" build \
+            --assets assets \
+            --version "$version" \
+            --pub-date "$published_at" \
+            --release-page "$release_page" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --android-cert-sha256 "$ANDROID_CERT_SHA256" \
+            "${mirror_args[@]}" \
+            --out manifest/update-manifest.json
+          "$RUNNER_TEMP/update-manifest" sign \
+            --in manifest/update-manifest.json \
+            --out manifest/update-manifest.json.sig \
+            --key-env IMAGE_STUDIO_UPDATE_SIGNING_KEY
+          # 用客户端内置的公钥验签，保证签名和客户端一致
+          "$RUNNER_TEMP/update-manifest" verify \
+            --in manifest/update-manifest.json \
+            --sig manifest/update-manifest.json.sig
+
+          publish="$PUBLISH_REQUESTED"
+          if [ "$is_prerelease" = "true" ]; then
+            echo "::notice::${RELEASE_TAG} is a prerelease; the stable update manifest is not published."
+            publish=false
+          fi
+          echo "publish=${publish}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Update manifest for ${RELEASE_TAG}"
+            echo
+            echo "Published: ${publish}"
+            echo
+            echo '```json'
+            jq 'del(.notes)' manifest/update-manifest.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload manifest artifact
+        if: steps.manifest.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-manifest-${{ env.RELEASE_TAG }}
+          path: manifest/
+          retention-days: 30
+
+      - name: Publish manifest to R2
+        if: steps.config.outputs.r2 == 'true' && steps.manifest.outputs.publish == 'true'
+        shell: bash
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          live="$RUNNER_TEMP/live"
+          mkdir -p "$live"
+          # 直接从 bucket 取当前清单（不走 CDN），旧版本不会覆盖更新的清单
+          for name in manifest.json manifest.json.sig; do
+            if ! aws s3api get-object --endpoint-url "$endpoint" --bucket "$R2_BUCKET" \
+                --key "${R2_MANIFEST_PREFIX}/${name}" "$live/${name}" > /dev/null 2> "$live/${name}.err"; then
+              if grep -q "NoSuchKey" "$live/${name}.err"; then
+                rm -f "$live/${name}"
+              else
+                cat "$live/${name}.err" >&2
+                exit 1
+              fi
+            fi
+          done
+          decision="$("$RUNNER_TEMP/update-manifest" compare --version "${RELEASE_TAG#v}" \
+            --manifest "$live/manifest.json" --sig "$live/manifest.json.sig")"
+          if [ "$decision" != "publish" ]; then
+            echo "::notice::The published stable manifest already announces a newer release; keeping it."
+            exit 0
+          fi
+          # 安装包已经先上传完，最后才替换清单，客户端不会看到指向缺失文件的清单
+          aws s3 cp manifest/update-manifest.json.sig "s3://${R2_BUCKET}/${R2_MANIFEST_PREFIX}/manifest.json.sig" \
+            --endpoint-url "$endpoint" --content-type "text/plain; charset=utf-8" --cache-control "no-cache" --no-progress
+          aws s3 cp manifest/update-manifest.json "s3://${R2_BUCKET}/${R2_MANIFEST_PREFIX}/manifest.json" \
+            --endpoint-url "$endpoint" --content-type "application/json; charset=utf-8" --cache-control "no-cache" --no-progress
+          echo "Published ${R2_PUBLIC_BASE_URL%/}/${R2_MANIFEST_PREFIX}/manifest.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attach manifest to GitHub release
+        if: steps.manifest.outputs.publish == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$RELEASE_TAG" \
+            manifest/update-manifest.json manifest/update-manifest.json.sig \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
       - name: Prune old releases
-        if: steps.config.outputs.available == 'true' && env.R2_KEEP_RELEASES != '0'
+        if: steps.config.outputs.r2 == 'true' && env.R2_KEEP_RELEASES != '0'
         shell: bash
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}

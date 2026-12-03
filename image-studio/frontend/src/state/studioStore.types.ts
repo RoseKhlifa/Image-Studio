@@ -4,6 +4,7 @@ import type { SavePromptRequest } from "../lib/savePromptState";
 import type {
   Annotation,
   AppUpdateInfo,
+  AppUpdateStatus,
   APIMode,
   AutoAspectResolutionPreset,
   BatchProcessConfig,
@@ -256,6 +257,12 @@ export interface StudioState {
   ignoredReleaseTag: string;
   appUpdate: AppUpdateInfo | null;
   appUpdateModalOpen: boolean;
+  // 应用内更新的下载 / 安装进度。
+  appUpdateStatus: AppUpdateStatus;
+  // 用户手动检查更新时为 true，用于按钮的加载状态。
+  appUpdateChecking: boolean;
+  // 启动时和运行期间是否自动检查更新；关闭后只能在设置里手动检查。
+  autoCheckAppUpdates: boolean;
   enqueueSavePrompt: (request: SavePromptRequest) => void;
   closeSavePrompt: () => void;
   setSavePromptSuppressed: (value: boolean) => void;
@@ -263,6 +270,13 @@ export interface StudioState {
   setCleanupPreviewCacheOnExit: (value: boolean) => Promise<void>;
   ignoreAppUpdate: (releaseTag: string) => void;
   dismissAppUpdateModal: () => void;
+  // 设置里的“检查更新”：不受分批推送和“跳过此版本”限制，并提示检查结果。
+  checkForAppUpdatesManually: () => Promise<void>;
+  openAppUpdateModal: () => void;
+  startAppUpdate: () => Promise<void>;
+  cancelAppUpdate: () => Promise<void>;
+  installAppUpdate: () => Promise<void>;
+  setAutoCheckAppUpdates: (value: boolean) => void;
   setCompletionSoundEnabled: (value: boolean) => void;
   setCompletionSoundMode: (value: CompletionSoundConfig["mode"]) => void;
   setCompletionSoundCustom: (input: { name: string; dataURL: string }) => void;

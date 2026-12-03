@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { useStudioStore } from "../../state/studioStore";
 import {
-  GetOutputDir, OpenOutputDir, OpenExternalURL, ChooseOutputDir, SetOutputDir,
+  GetOutputDir, OpenOutputDir, OpenExternalURL, ChooseOutputDir, SetOutputDir, canCheckForAppUpdates,
 } from "../../platform/runtime/host";
 import type { KernelRuntimeMode, ProxyMode, SystemNotificationPermissionState } from "../../types/domain";
 import { DEFAULT_AUTO_RETRY_COUNT, MAX_AUTO_RETRY_COUNT } from "../../../../../shared/kernel/requestModel.js";
@@ -24,6 +24,8 @@ import {
   SettingsSegButton,
 } from "./settingsPrimitives";
 import { importCompletionSoundFile } from "../../lib/completionSound";
+import { appUpdateProgressPercent } from "../../lib/appUpdate";
+import { appVersion } from "../../lib/version";
 
 const REPO_URL = "https://github.com/RoseKhlifa/Image-Studio";
 const RELEASES_URL = "https://github.com/RoseKhlifa/Image-Studio/releases";
@@ -106,6 +108,13 @@ export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () =>
     previewCompletionSound,
     setCompletionNotificationEnabled,
     requestCompletionNotificationPermission,
+    appUpdate,
+    appUpdateStatus,
+    appUpdateChecking,
+    autoCheckAppUpdates,
+    checkForAppUpdatesManually,
+    openAppUpdateModal,
+    setAutoCheckAppUpdates,
   } = useStudioStore();
 
   const [outputDir, setOutputDir] = useState("");
@@ -191,6 +200,24 @@ export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () =>
 
   function openExternal(url: string) {
     openExternalURLForPlatform(url, OpenExternalURL).catch(() => undefined);
+  }
+
+  function updateAutoCheckAppUpdates(value: boolean) {
+    setAutoCheckAppUpdates(value);
+    pushToast(value ? "已开启自动检查更新" : "已关闭自动检查更新", "success");
+  }
+
+  // 设置里显示的更新状态：下载进度优先，其次是已发现的新版本。
+  function appUpdateSummary(): string {
+    const pendingVersion = appUpdate?.hasUpdate ? appUpdate.latestVersion : "";
+    if (appUpdateStatus.phase === "downloading") {
+      const percent = appUpdateProgressPercent(appUpdateStatus);
+      return `正在下载 v${appUpdateStatus.version}${percent === null ? "" : `（${percent}%）`}`;
+    }
+    if (appUpdateStatus.phase === "ready") return `v${appUpdateStatus.version} 已下载，等待安装`;
+    if (appUpdateStatus.phase === "installing") return `正在安装 v${appUpdateStatus.version}`;
+    if (pendingVersion) return `发现新版本 v${pendingVersion}`;
+    return "";
   }
 
   function updateSavePromptSuppressed(value: boolean) {
@@ -782,10 +809,45 @@ export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () =>
             </p>
           </SettingsRow>
 
+          {canCheckForAppUpdates() && (
+            <SettingsRow label="检查更新">
+              <p className="m-0 text-[12px] text-zinc-600 dark:text-zinc-300">
+                当前版本 v{appVersion}
+                {appUpdateSummary() && <span className="text-[var(--accent)]"> · {appUpdateSummary()}</span>}
+              </p>
+              <div className="mt-2 flex gap-1.5">
+                <button
+                  onClick={() => void checkForAppUpdatesManually()}
+                  disabled={appUpdateChecking}
+                  className={`flex-1 disabled:cursor-default disabled:opacity-60 ${actionButtonPrimaryClassName}`}
+                >
+                  <RotateCw className={`w-3 h-3 ${appUpdateChecking ? "animate-spin" : ""}`} />
+                  {appUpdateChecking ? "正在检查…" : "检查更新"}
+                </button>
+                {appUpdate?.hasUpdate && (
+                  <button onClick={openAppUpdateModal} className={`flex-1 ${actionButtonPrimaryClassName}`}>
+                    <Download className="w-3 h-3" /> 查看更新
+                  </button>
+                )}
+              </div>
+              <div className={`mt-2 ${segmentedControlClassName}`}>
+                <SettingsSegButton active={autoCheckAppUpdates} onClick={() => updateAutoCheckAppUpdates(true)}>
+                  自动检查
+                </SettingsSegButton>
+                <SettingsSegButton active={!autoCheckAppUpdates} onClick={() => updateAutoCheckAppUpdates(false)}>
+                  仅手动检查
+                </SettingsSegButton>
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-300">
+                自动检查会在启动时和之后每 6 小时进行一次，发现新版本时提醒你。手动检查也会显示已跳过的版本。
+              </p>
+            </SettingsRow>
+          )}
+
           <SettingsRow label="支持与反馈">
             <div className="flex gap-1.5">
               <button onClick={() => openExternal(RELEASES_URL)} className={`flex-1 ${actionButtonPrimaryClassName}`}>
-                <Github className="w-3 h-3" /> 更新
+                <Github className="w-3 h-3" /> 发布页
               </button>
               <button onClick={() => openExternal(ISSUES_URL)} className={`flex-1 ${actionButtonPrimaryClassName}`}>
                 <MessageSquare className="w-3 h-3" /> 反馈

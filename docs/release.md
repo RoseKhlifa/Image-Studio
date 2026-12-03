@@ -105,3 +105,53 @@ openssl pkey -in update-signing-backup.pem -pubout -out update-signing-backup.pu
 - `update-signing-backup.pem`：备用私钥，只离线保存，不放进 GitHub。
 - 两个 `.pub.pem`：公钥，可以公开，会内置进客户端。
 - 两个私钥的保管要求与 Android keystore 相同。
+
+## 应用内更新
+
+### 发布时自动完成的事
+
+release 发布后，`Mirror release to R2` 会在同步安装包之后：
+
+1. 根据这个 release 的安装包和更新说明生成 `update-manifest.json`，用 `IMAGE_STUDIO_UPDATE_SIGNING_KEY` 签名，并用客户端内置的公钥验签一遍。
+2. 上传到 `https://update.imagestudio.ink/image-studio/stable/manifest.json`（及 `.sig`），同时附加到 GitHub Release 作为兜底源。安装包先上传，清单最后替换。
+3. 已发布的清单版本更高时不会被覆盖，所以给旧版本重跑同步是安全的；预发布版（prerelease）不会发布清单。
+
+手动运行 `Mirror release to R2` 时，勾选 **publish_manifest** 才会发布清单。
+
+release 正文就是应用内“更新内容”的来源。支持标题、列表、粗体 / 斜体、行内代码、代码块和链接；HTML 会原样显示为文字，图片只显示为链接。
+
+### 客户端的行为
+
+- 启动 1.5 秒后检查一次，之后每 6 小时检查一次。用户可以在 **设置 → 关于与反馈 → 检查更新** 里关闭自动检查，或手动检查。
+- 自动检查遵守分批推送和“跳过此版本”；手动检查不受这两项限制。
+- 清单不可用时回退到 GitHub API，只能引导用户去发布页下载。
+- 能在应用内安装的方式：Windows 安装版（弹出管理员权限确认后静默安装）、Windows 便携版、macOS `.app`、Linux 压缩包。MSIX 等其他方式会引导用户去发布页下载。Android 暂不支持应用内安装。
+- 安装后应用自动重启，下次启动时提示更新成功或失败。
+
+### 分批推送、强制更新与紧急关闭
+
+`update-manifest build` 支持以下参数，workflow 目前都使用默认值（全量推送、不强制、不关闭）：
+
+- `--rollout 20`：只有约 20% 的安装会在自动检查时收到更新。
+- `--minimum-version 1.4.0`：低于这个版本的客户端必须更新，弹窗不提供“跳过此版本”。
+- `--disable windows-installer`：某种安装方式不再应用内安装，改为引导到发布页；`--disable '*'` 关闭全部应用内安装。
+
+需要调整时，在本地用同一批安装包重新生成清单，用主私钥签名（`sign --key-file`），再上传覆盖 R2 上的 `stable/manifest.json` 和 `.sig`。
+
+### 本地测试
+
+客户端只信任内置公钥，所以测试清单也要用主私钥签名；私钥不要放进仓库目录。下面以 Windows 便携版为例：
+
+1. 用比测试版本低的版本号构建客户端，例如在 `image-studio/` 下运行 `wails build -ldflags "-X github.com/yuanhua/image-gptcodex/pkg/client.Version=1.3.9"`。
+2. 再用 `1.4.0` 构建一份，作为“新版本”放进一个空目录，按 release 资产命名，例如 `image-studio-1.4.0-windows-amd64.exe`。
+3. 在 `shared/updater-go/` 下生成并签名清单，然后在该目录启动本地服务：
+
+   ```bash
+   go run ./cmd/update-manifest build --assets <目录> --version 1.4.0 \
+     --pub-date 2026-12-01T00:00:00Z --release-page https://github.com/RoseKhlifa/Image-Studio/releases \
+     --notes-file notes.md --mirror http://127.0.0.1:8000/ --out <目录>/manifest.json
+   go run ./cmd/update-manifest sign --in <目录>/manifest.json --out <目录>/manifest.json.sig --key-file <主私钥>
+   python -m http.server 8000 --directory <目录>
+   ```
+
+4. 设置环境变量 `IMAGE_STUDIO_UPDATE_MANIFEST_URL=http://127.0.0.1:8000/manifest.json` 后启动第 1 步的客户端（签名文件会从同一地址加 `.sig` 读取）。清单里的下载地址和发布页只允许 https，本机地址除外，所以 `--mirror` 可以用 `http://127.0.0.1`。

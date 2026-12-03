@@ -194,7 +194,8 @@ function exportInput(overrides = {}) {
     outputFormat: "png", background: "auto", outputCompression: 100, inputFidelity: "auto", imageStyle: "default", moderation: "low",
     userIdentifier: "", partialImages: 1, protectStreamPreview: true, autoRetryEnabled: true, autoRetryCount: 5,
     promptTemplates: [], promptHistory: [], presets: [], customAspectRatios: [], kernelRuntimeMode: "auto", keepLogs: false,
-    cleanupPreviewCacheOnExit: false, ignoredReleaseTag: "", completionSound: { enabled: true, mode: "default", customName: "", customDataURL: "" },
+    cleanupPreviewCacheOnExit: false, ignoredReleaseTag: "", autoCheckAppUpdates: true,
+    completionSound: { enabled: true, mode: "default", customName: "", customDataURL: "" },
     completionNotification: { enabled: true }, ...overrides,
   };
 }
@@ -259,4 +260,37 @@ test("scheduled exports clone only the latest snapshot and serialize writes with
   assert.equal(peak, 1);
   assert.deepEqual(saved.map((state) => state.settings.theme), ["light", "dark"]);
   assert.equal(saved[1].history[0].id, "scheduled");
+});
+
+test("the automatic update check setting is exported and restored", async () => {
+  installStorage();
+  let savedState = null;
+  installService({
+    SaveCompatibilityState(state) {
+      savedState = state;
+    },
+  });
+  const exporter = await import(`../src/lib/compatState.ts?auto-check-export=${Date.now()}`);
+  await exporter.exportCompatibilityStateNow(exportInput({ autoCheckAppUpdates: false }));
+  assert.equal(savedState.settings.autoCheckAppUpdates, false);
+
+  const storage = installStorage();
+  const snapshot = (updatedAt, settings) => ({ updatedAt, settings, profiles: [], activeProfileId: "", history: [] });
+  const importer = await import(`../src/lib/compatState.ts?auto-check-import=${Date.now()}`);
+  assert.equal(importer.readAutoCheckAppUpdates(), true);
+
+  installService({ LoadCompatibilityState: () => snapshot(1000, { autoCheckAppUpdates: false }) });
+  assert.equal(await importer.importCompatibilityStateIfNewer(), true);
+  assert.equal(storage.get("gptcodex.autoCheckAppUpdates"), "0");
+  assert.equal(importer.readAutoCheckAppUpdates(), false);
+
+  // Snapshots written before the setting existed leave the local choice alone.
+  installService({ LoadCompatibilityState: () => snapshot(2000, {}) });
+  assert.equal(await importer.importCompatibilityStateIfNewer(), true);
+  assert.equal(importer.readAutoCheckAppUpdates(), false);
+
+  installService({ LoadCompatibilityState: () => snapshot(3000, { autoCheckAppUpdates: true }) });
+  assert.equal(await importer.importCompatibilityStateIfNewer(), true);
+  assert.equal(storage.has("gptcodex.autoCheckAppUpdates"), false);
+  assert.equal(importer.readAutoCheckAppUpdates(), true);
 });

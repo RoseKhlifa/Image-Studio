@@ -33,6 +33,7 @@ Unicode true
 ## Include the wails tools
 ####
 !include "wails_tools.nsh"
+!include "update_mode.nsh"
 
 # The version information for this two must consist of 4 parts
 VIProductVersion "${INFO_PRODUCTVERSION}.0"
@@ -75,8 +76,40 @@ OutFile "..\..\bin\${INFO_PROJECTNAME}-${ARCH}-installer.exe" # Name of the inst
 InstallDir "$PROGRAMFILES64\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}" # Default installing folder ($PROGRAMFILES is Program Files folder).
 ShowInstDetails show # This will always show the installation details.
 
+## Without /D=, reinstall over an existing install instead of putting a second
+## copy into the default folder.
+Function ReuseExistingInstallDir
+    ${If} $INSTDIR != "$PROGRAMFILES64\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}"
+        Return
+    ${EndIf}
+    SetRegView 64
+    ReadRegStr $R2 HKLM "${UNINST_KEY}" "InstallLocation"
+    ${If} $R2 == ""
+        ; Older installs only recorded the quoted path of uninstall.exe.
+        ReadRegStr $R2 HKLM "${UNINST_KEY}" "UninstallString"
+        ${If} $R2 != ""
+            StrCpy $R3 $R2 1
+            ${If} $R3 == '"'
+                StrCpy $R2 $R2 "" 1
+                StrCpy $R2 $R2 -1
+            ${EndIf}
+            ${GetParent} $R2 $R2
+        ${EndIf}
+    ${EndIf}
+    SetRegView lastused
+    ${If} $R2 != ""
+    ${AndIf} ${FileExists} "$R2\${PRODUCT_EXECUTABLE}"
+        StrCpy $INSTDIR $R2
+    ${EndIf}
+FunctionEnd
+
 Function .onInit
    !insertmacro wails.checkArchitecture
+   !insertmacro imagestudio.detectUpdateMode
+   # Updates always pass the folder of the running app.
+   ${If} $IsUpdate != "1"
+       Call ReuseExistingInstallDir
+   ${EndIf}
 FunctionEnd
 
 Section
@@ -86,16 +119,32 @@ Section
 
     SetOutPath $INSTDIR
 
+    ${If} $IsUpdate == "1"
+        Call WaitForAppExit
+    ${EndIf}
+
     !insertmacro wails.files
 
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
-    CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
+    # Updates keep a removed desktop shortcut removed.
+    ${If} $IsUpdate != "1"
+    ${OrIf} ${FileExists} "$DESKTOP\${INFO_PRODUCTNAME}.lnk"
+        CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
+    ${EndIf}
 
     !insertmacro wails.associateFiles
     # Quote the exe path explicitly so protocol launch still works under Program Files.
     !insertmacro CUSTOM_PROTOCOL_ASSOCIATE "image-studio" "Image-Prompts import" "$INSTDIR\${PRODUCT_EXECUTABLE},0" "$\"$INSTDIR\${PRODUCT_EXECUTABLE}$\" $\"%1$\""
 
     !insertmacro wails.writeUninstaller
+    # Lets reinstalls find this folder (see ReuseExistingInstallDir).
+    SetRegView 64
+    WriteRegStr HKLM "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
+
+    ${If} $IsUpdate == "1"
+        # Start the new version as the signed-in user, not elevated.
+        Exec '"$WINDIR\explorer.exe" "$INSTDIR\${PRODUCT_EXECUTABLE}"'
+    ${EndIf}
 SectionEnd
 
 Section "uninstall"

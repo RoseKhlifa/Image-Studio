@@ -47,6 +47,7 @@ import { normalizeAutoRetryCount } from "../../../../shared/kernel/requestModel.
 
 const SCHEMA_VERSION = 1;
 const MARKER_KEY = "gptcodex.compatStateUpdatedAt";
+const AUTO_CHECK_APP_UPDATES_KEY = "gptcodex.autoCheckAppUpdates";
 
 type AdvancedFloatingPanelPrefs = {
   x?: number;
@@ -87,6 +88,7 @@ export type CompatibilityState = {
     keepLogs?: boolean;
     cleanupPreviewCacheOnExit?: boolean;
     ignoredReleaseTag?: string;
+    autoCheckAppUpdates?: boolean;
     completionSound?: CompletionSoundConfig;
     completionNotification?: CompletionNotificationConfig;
     advancedFloatingPanel?: AdvancedFloatingPanelPrefs;
@@ -128,6 +130,7 @@ export type CompatibilityExportInput = {
   keepLogs: boolean;
   cleanupPreviewCacheOnExit: boolean;
   ignoredReleaseTag: string;
+  autoCheckAppUpdates: boolean;
   completionSound: CompletionSoundConfig;
   completionNotification: CompletionNotificationConfig;
 };
@@ -143,8 +146,8 @@ const exportFields: Record<keyof CompatibilityExportInput, true> = {
   moderation: true, userIdentifier: true, partialImages: true, protectStreamPreview: true,
   autoRetryEnabled: true, autoRetryCount: true, promptTemplates: true, promptHistory: true,
   presets: true, customAspectRatios: true, kernelRuntimeMode: true, keepLogs: true,
-  cleanupPreviewCacheOnExit: true, ignoredReleaseTag: true, completionSound: true,
-  completionNotification: true,
+  cleanupPreviewCacheOnExit: true, ignoredReleaseTag: true, autoCheckAppUpdates: true,
+  completionSound: true, completionNotification: true,
 };
 const exportKeys = Object.keys(exportFields) as Array<keyof CompatibilityExportInput>;
 
@@ -248,6 +251,7 @@ export function compatibilityExportFingerprint(input: CompatibilityExportInput):
     keepLogs: input.keepLogs,
     cleanupPreviewCacheOnExit: input.cleanupPreviewCacheOnExit,
     ignoredReleaseTag: input.ignoredReleaseTag,
+    autoCheckAppUpdates: input.autoCheckAppUpdates,
     completionSound: input.completionSound,
     completionNotification: input.completionNotification,
     advancedFloatingPanel: readAdvancedFloatingPanelPrefs(),
@@ -293,6 +297,7 @@ function buildCompatibilityState(input: CompatibilityExportInput): Compatibility
       keepLogs: input.keepLogs === true,
       cleanupPreviewCacheOnExit: input.cleanupPreviewCacheOnExit === true,
       ignoredReleaseTag: readLocalStorageString("gptcodex.ignoredReleaseTag"),
+      autoCheckAppUpdates: input.autoCheckAppUpdates !== false,
       completionSound: normalizeCompletionSoundConfig(input.completionSound),
       completionNotification: normalizeCompletionNotificationConfig(input.completionNotification),
       advancedFloatingPanel: readAdvancedFloatingPanelPrefs(),
@@ -353,6 +358,8 @@ function applyCompatibilityLocalStorage(state: CompatibilityState): void {
   } else {
     removeLocalStorage("gptcodex.ignoredReleaseTag");
   }
+  // 旧版本导出的快照没有这一项，不改动本机的选择。
+  if (typeof settings.autoCheckAppUpdates === "boolean") writeAutoCheckAppUpdates(settings.autoCheckAppUpdates);
   persistCompletionSoundConfig(normalizeCompletionSoundConfig(settings.completionSound));
   persistCompletionNotificationConfig(normalizeCompletionNotificationConfig(settings.completionNotification));
   if (settings.advancedFloatingPanel) {
@@ -428,6 +435,7 @@ function normalizeSettings(raw: unknown): CompatibilityState["settings"] {
     keepLogs: source.keepLogs === true,
     cleanupPreviewCacheOnExit: source.cleanupPreviewCacheOnExit === true,
     ignoredReleaseTag: typeof source.ignoredReleaseTag === "string" ? source.ignoredReleaseTag.trim() : "",
+    autoCheckAppUpdates: typeof source.autoCheckAppUpdates === "boolean" ? source.autoCheckAppUpdates : undefined,
     completionSound: normalizeCompletionSoundConfig(source.completionSound),
     completionNotification: normalizeCompletionNotificationConfig(source.completionNotification),
     advancedFloatingPanel: normalizeAdvancedFloatingPanelPrefs(source.advancedFloatingPanel),
@@ -549,6 +557,7 @@ function cloneExportInput(input: CompatibilityExportInput): CompatibilityExportI
     keepLogs: input.keepLogs,
     cleanupPreviewCacheOnExit: input.cleanupPreviewCacheOnExit,
     ignoredReleaseTag: input.ignoredReleaseTag,
+    autoCheckAppUpdates: input.autoCheckAppUpdates,
     completionSound: normalizeCompletionSoundConfig(input.completionSound),
     completionNotification: normalizeCompletionNotificationConfig(input.completionNotification),
   };
@@ -562,6 +571,16 @@ export function writeIgnoredReleaseTag(value: string): void {
   const trimmed = value.trim();
   if (trimmed) writeLocalStorageString("gptcodex.ignoredReleaseTag", trimmed);
   else removeLocalStorage("gptcodex.ignoredReleaseTag");
+}
+
+// 自动检查更新默认开启，只在关闭时记录 "0"。
+export function readAutoCheckAppUpdates(): boolean {
+  return readLocalStorageString(AUTO_CHECK_APP_UPDATES_KEY) !== "0";
+}
+
+export function writeAutoCheckAppUpdates(value: boolean): void {
+  if (value) removeLocalStorage(AUTO_CHECK_APP_UPDATES_KEY);
+  else writeLocalStorageString(AUTO_CHECK_APP_UPDATES_KEY, "0");
 }
 
 function advancedFloatingPanelStorageKey(): string {
