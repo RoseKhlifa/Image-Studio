@@ -85,6 +85,8 @@ import {
   rememberTrustedOutputRoot,
   loadAllHistory,
   loadHistoryPage,
+  webHistoryImportState,
+  type HistoryPageResult,
 } from "../lib/storage";
 import { requestPersistentStorage, warnIfStorageLow } from "../lib/storageHealth.ts";
 import {
@@ -392,6 +394,7 @@ const AUTO_RETRY_ENABLED_KEY = "gptcodex.autoRetryEnabled";
 const AUTO_RETRY_COUNT_KEY = "gptcodex.autoRetryCount";
 const PROTECT_STREAM_PREVIEW_KEY = "gptcodex.protectStreamPreview";
 const INITIAL_HISTORY_LOAD = 18;
+const HISTORY_IMPORT_NOTICE = "正在把旧版的历史记录迁移到本地数据库，第一次启动会慢一些…";
 const HISTORY_MEDIA_HYDRATE_CONCURRENCY = 4;
 
 let deferredHistoryLoadPromise: Promise<void> | null = null;
@@ -1878,16 +1881,38 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       return;
     }
 
-    await importCompatibilityStateIfNewer().catch((error) => {
-      if (typeof console !== "undefined") console.warn("compat import failed", error);
-      return false;
-    });
+    // 第一次用上本地数据库时要导入旧版留在 WebView 里的历史，图多的话要等一会儿，告诉用户在做什么。
+    let historyImportNoticeShown = false;
+    const historyImportNoticeTimer = setInterval(() => {
+      if (historyImportNoticeShown || !webHistoryImportState().running) return;
+      historyImportNoticeShown = true;
+      get().pushToast(HISTORY_IMPORT_NOTICE, "info", 0);
+    }, 1000);
     let historyLoadError: unknown = null;
-    const initialHistoryPage = await loadHistoryPage({ limit: INITIAL_HISTORY_LOAD }).catch((error) => {
-      if (typeof console !== "undefined") console.warn("history load failed", error);
-      historyLoadError = error;
-      return { items: [] as HistoryItem[], nextCursor: null };
-    });
+    let initialHistoryPage: HistoryPageResult;
+    try {
+      await importCompatibilityStateIfNewer().catch((error) => {
+        if (typeof console !== "undefined") console.warn("compat import failed", error);
+        return false;
+      });
+      initialHistoryPage = await loadHistoryPage({ limit: INITIAL_HISTORY_LOAD }).catch((error) => {
+        if (typeof console !== "undefined") console.warn("history load failed", error);
+        historyLoadError = error;
+        return { items: [] as HistoryItem[], nextCursor: null };
+      });
+    } finally {
+      clearInterval(historyImportNoticeTimer);
+    }
+    if (historyImportNoticeShown) {
+      const notice = get().toasts.find((toast) => toast.text === HISTORY_IMPORT_NOTICE);
+      if (notice) get().dismissToast(notice.id);
+      const result = webHistoryImportState();
+      if (result.failed) {
+        get().pushToast("历史记录迁移没有完成，这次先沿用 WebView 里的记录，下次启动会再试。", "warn", 10000);
+      } else {
+        get().pushToast(`历史记录已迁移到本地数据库，共 ${result.imported} 条。`, "success", 6000);
+      }
+    }
     const items = mergeHistoryItems(initialHistoryPage.items);
     const historyHasMore = !!initialHistoryPage.nextCursor;
     let promptHistory: string[] = [];
