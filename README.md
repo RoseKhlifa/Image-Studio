@@ -220,4 +220,47 @@ Gateways such as Cloudflare and Nginx close connections that carry no data for t
 
 Upstreams that only offer the standard image endpoint, without streaming, can still time out on long generations. See [troubleshooting](./docs/troubleshooting.md#一直-524--504) (in Chinese).
 
+### Download
+
+Get the latest version from [Releases](https://github.com/RoseKhlifa/Image-Studio/releases/latest):
+
+| Platform | Package | Notes |
+|---|---|---|
+| Windows | `image-studio-<version>-windows-installer.exe` | Recommended. Contains both x64 and ARM64 and installs the right one |
+| macOS | `image-studio-<version>-macos-universal.zip` | Apple silicon and Intel |
+| Linux | `image-studio-<version>-linux-amd64.tar.gz`<br />`image-studio-<version>-linux-arm64.tar.gz` | Needs GTK and WebKitGTK |
+| Android | `image-studio-<version>-android-release.apk` | One APK for phones and tablets; the layout adapts to the screen |
+
+For the Windows portable build, MSIX, the native Gio build that doesn't need a WebView, and preview CI builds, see the [package guide](./docs/packages.md) (in Chinese).
+
+> [!NOTE]
+> If Gatekeeper blocks the app the first time you open it on macOS, right-click it in Finder and choose Open, or run:
+>
+> ```bash
+> xattr -dr com.apple.quarantine "Image Studio.app"
+> ```
+
+> [!IMPORTANT]
+> From 1.4.0, the Android app is signed with a permanent certificate. To upgrade from 1.3.6 or earlier, uninstall the old version first; later versions update in the app. Read the [v1.4.0 release notes](https://github.com/RoseKhlifa/Image-Studio/releases/tag/v1.4.0) before you uninstall.
+
+There is no hosted web version. The browser preview in this repository is only for frontend debugging.
+
+### Quick start
+
+> [!NOTE]
+> The interface is currently in Chinese only.
+
+1. On first launch, the upstream settings (上游配置) open automatically.
+2. Choose a provider and fill in the base URL, API key and model ID:
+
+   | Provider | API | Base URL |
+   |---|---|---|
+   | OpenAI and compatible relays | Responses API or Images API | `https://api.openai.com` or the relay's root URL |
+   | Google Gemini | Native Interactions API | `https://generativelanguage.googleapis.com` |
+   | Grok / xAI | Native Imagine API | `https://api.x.ai` |
+
+3. For OpenAI and compatible upstreams, also choose the API type. Use the Responses API when the upstream supports it, since it handles long generations best; choose the Images API when the upstream only offers the standard image endpoints.
+4. Click 测试连接 (Test connection) to check the settings, then save.
+5. Enter a prompt, choose the aspect ratio, quality and output format, then click 生成 (Generate) or press `Ctrl + Enter` (`Cmd + Enter` on macOS).
+
 [![Star History Chart](https://star-history.dera.page/svg?repos=RoseKhlifa/Image-Studio&type=Date)](https://star-history.dera.page/#RoseKhlifa/Image-Studio&Date)
