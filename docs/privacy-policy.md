@@ -1,6 +1,6 @@
 # 隐私政策
 
-最后更新：2026-06-06
+最后更新：2026-12-03
 
 本隐私政策适用于本仓库当前提供的 Image Studio 客户端，包括桌面版（Windows、macOS、Linux）与 Android 壳层版本。若你使用仓库中的浏览器预览/调试环境，部分本地存储行为会与正式客户端不同，本文也会一并说明。
 
@@ -75,13 +75,19 @@ Image Studio 在本地可能处理以下数据：
 
 这些请求是直接发往你配置的上游，或按你的代理设置经代理转发。上游服务与代理服务如何处理这些数据，不受 Image Studio 控制，你应自行评估其隐私与合规政策。
 
-### 4.2 桌面版更新检查
+### 4.2 检查和下载更新
 
-桌面版当前版本支持检查新版本。检查更新时，会向 GitHub 请求：
+桌面版和 Android 版会检查新版本：默认在启动时和运行期间每 6 小时检查一次，可以在设置里改为“仅手动检查”。检查时会先请求签名的更新清单：
 
-- `https://api.github.com/repos/RoseKhlifa/Image-Studio/releases/latest`
+- `https://update.imagestudio.ink/image-studio/stable/manifest.json` 和它的签名文件（存放在 Cloudflare R2）
+- 无法访问时，改为请求 GitHub Releases 上的同一份清单：`https://github.com/RoseKhlifa/Image-Studio/releases/latest/download/update-manifest.json`
+- 两处都无法访问时，桌面版还会请求 `https://api.github.com/repos/RoseKhlifa/Image-Studio/releases/latest`，只用来提示有新版本
 
-这会使 GitHub 获取你的网络请求元数据，例如 IP 地址、请求时间、User-Agent 或其他标准 HTTP 信息。
+你选择“立即更新”后，应用会从清单里列出的地址（Cloudflare R2 或 GitHub Releases）下载安装包，安装前会校验文件大小、SHA-256 和清单签名。
+
+这些请求的 User-Agent 只有应用版本号（例如 `ImageStudio/1.4.0`），不包含 API Key、提示词、图片或设备信息。分批推送用到的安装 ID 在本机随机生成，只在本机判断是否进入当前批次，不会发送出去。
+
+Cloudflare 和 GitHub 会获取这些请求的网络元数据，例如 IP 地址、请求时间、User-Agent 或其他标准 HTTP 信息，并按各自的政策处理。
 
 ### 4.3 外部链接
 
