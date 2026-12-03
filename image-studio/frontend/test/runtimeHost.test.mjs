@@ -1027,3 +1027,14 @@ test("runtimeHost Android ExportUpstreamConfigToFile saves through the system fi
     assert.match(calls[0].args[1], /^image-studio-upstream-config-\d{8}-\d{6}\.json$/);
   });
 });
+
+test("runtimeHost Android ImportUpstreamConfigFromFile reads through the system file picker", async () => {
+  const calls = [];
+  await withPatchedGlobals(async () => {
+    installAndroidInvoke(calls, { ImportUpstreamConfigFromFile: '{"profiles":[]}' });
+  }, async () => {
+    const runtimeHost = await loadRuntimeHost();
+    assert.equal(await runtimeHost.ImportUpstreamConfigFromFile(), '{"profiles":[]}');
+    assert.deepEqual(calls, [{ method: "ImportUpstreamConfigFromFile", args: [] }]);
+  });
+});

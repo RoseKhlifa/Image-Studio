@@ -664,9 +664,13 @@ export function ExportUpstreamConfigToFile(jsonContent: string): Promise<string>
   return Promise.resolve(saveByDownload(new Blob([jsonContent], { type: "application/json" }), exportFileName("image-studio-upstream-config")));
 }
 
+// Android WebView 没有处理 <input type="file">，隐藏输入框点了没有反应。
 export function ImportUpstreamConfigFromFile(): Promise<string> {
   if (hasServiceMethod("ImportUpstreamConfigFromFile")) {
     return invokeService<string>(unsupportedMessage, "ImportUpstreamConfigFromFile");
+  }
+  if (canInvokeAndroidMethod("ImportUpstreamConfigFromFile")) {
+    return invokeAndroid<string>(unsupportedMessage, "ImportUpstreamConfigFromFile");
   }
   return importHistoryFallback();
 }
