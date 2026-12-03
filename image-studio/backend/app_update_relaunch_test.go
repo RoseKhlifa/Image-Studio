@@ -9,13 +9,17 @@ import (
 	"time"
 )
 
-// TestHelperProcessSleep is not a test: TestWaitForProcessExit runs the test
-// binary with this test selected as a short-lived child process.
+// TestHelperProcessSleep is not a test: other tests run the test binary
+// with this test selected as a short-lived child process.
 func TestHelperProcessSleep(t *testing.T) {
 	if os.Getenv("IMAGE_STUDIO_TEST_HELPER_SLEEP") != "1" {
 		t.Skip("helper process only")
 	}
-	time.Sleep(time.Second)
+	delay := time.Second
+	if ms, err := strconv.Atoi(os.Getenv("IMAGE_STUDIO_TEST_HELPER_SLEEP_MS")); err == nil {
+		delay = time.Duration(ms) * time.Millisecond
+	}
+	time.Sleep(delay)
 	os.Exit(0)
 }
 
