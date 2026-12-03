@@ -28,7 +28,7 @@
 - `Responses API` 一直失败:
   常见原因是上游根本没实现 `/v1/responses`、会缓冲 SSE，或者 Key 没有所填请求模型的权限。
 - `Responses WebSocket mode` 握手失败:
-  如果 raw 日志或上游报错里出现 `WebSocket upgrade required (Upgrade: websocket)`，说明当前链路把 WebSocket 请求降成了普通 HTTP，请求没有真正完成 Upgrade。常见原因是中转站 / 反向代理 / 网关没有正确放行 `Upgrade: websocket`，这种情况应直接切回 `HTTP SSE` 或修上游代理配置。
+  如果 raw 日志或上游报错里出现 `WebSocket upgrade required (Upgrade: websocket)`，说明当前链路把 WebSocket 请求降成了普通 HTTP，请求没有真正完成 Upgrade。常见原因是中转站 / 反向代理 / 网关没有正确放行 `Upgrade: websocket`，客户端会自动改用 `HTTP SSE` 重跑这次生成，通常仍能出图；想继续用 WebSocket，需要修好上游的代理配置。
 - Android 看不到“目录”或保存位置和桌面端不一样:
   常见原因是 Android 走 `MediaStore` / 系统相册，不会像桌面文件管理器那样直接暴露同一个物理目录。
 - 浏览器预览里看到 `memory://...`:
@@ -134,9 +134,11 @@ websocket handshake failed: HTTP 400: WebSocket upgrade required (Upgrade: webso
 - 某些 HTTP/2 / H2C 转发链路不支持或没有正确桥接 WebSocket Upgrade
 - 上游只实现了普通 `/v1/responses`，没有真正实现 WS `/v1/responses`
 
+握手失败时，客户端会自动改用 `HTTP SSE` 重跑这次生成，运行日志里能看到「自动切回 HTTP SSE」，所以这次生成通常仍会成功。
+
 处理建议：
 
-1. 先把当前 profile 的传输切回 `HTTP SSE`
+1. 不想每次都多一次失败的握手，就把当前 profile 的传输直接设为 `HTTP SSE`
 2. 如果同一个 `BASE_URL + Key` 在 Codex 自己的 WS 能正常，而本应用不行，优先检查：
    - 你在本应用里填的是不是站点根地址，而不是已经带 `/v1` 的地址
    - 真实链路上是否存在额外的代理层
