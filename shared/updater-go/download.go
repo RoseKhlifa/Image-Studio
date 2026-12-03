@@ -122,6 +122,9 @@ func (d *Downloader) Download(ctx context.Context, req DownloadRequest) error {
 			}
 			offset = 0
 			if checksumFailures >= len(req.URLs) {
+				// The part file is empty now and has nothing to resume from.
+				_ = file.Close()
+				_ = os.Remove(partPath)
 				return fmt.Errorf("%w（%s）", ErrChecksumMismatch, strings.Join(errs, "；"))
 			}
 			continue

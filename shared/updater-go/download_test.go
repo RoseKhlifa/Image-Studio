@@ -194,6 +194,9 @@ func TestDownloadChecksumFailure(t *testing.T) {
 	if _, statErr := os.Stat(dest); !os.IsNotExist(statErr) {
 		t.Fatal("a corrupt download must never reach the destination path")
 	}
+	if _, statErr := os.Stat(dest + ".part"); !os.IsNotExist(statErr) {
+		t.Fatal("a failed download must not leave an empty .part file behind")
+	}
 }
 
 func TestDownloadStallSwitchesMirror(t *testing.T) {
