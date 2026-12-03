@@ -95,6 +95,8 @@ xattr -dr com.apple.quarantine "Image Studio.app"
 
 - 当前只维护一个 `android-release.apk`，运行时根据窗口尺寸和方向切换 phone / pad 布局。
 - Android 壳层会复用前端远程内核和本地桥接能力，不再分别维护两套 APK。
+- 从 v1.4.0 起，正式 release 的 APK 使用固定的签名证书，CI 会核对证书指纹；之后的版本都能直接覆盖安装，也能在应用内更新。
+- 从 v1.3.6 及更早版本升级时签名不同，需要先卸载旧版。卸载会清除应用里的上游配置、API Key 和历史记录，卸载前请先看 [v1.4.0 发布说明](https://github.com/RoseKhlifa/Image-Studio/releases/tag/v1.4.0)。
 
 ## 相关文档
 
