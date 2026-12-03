@@ -97,6 +97,16 @@ Windows 便携版、MSIX、不依赖 WebView 的 Gio 原生版，以及抢先体
 
 配置细节和参数策略见[使用说明](./docs/usage.md)。
 
+## 社区与反馈
+
+很多「生成失败」「模型不可用」并不是客户端的问题，而是上游配置、Key 权限、网关超时或模型能力造成的。提 Issue 前请先：
+
+1. 在上游配置里点一次「测试连接」，确认 BASE_URL、API Key 和模型 ID 可用。
+2. 对照[故障排除](./docs/troubleshooting.md)排查 524 / 504、401 / 403、`model not found` 等常见问题，并在历史详情或 raw 响应里看真实的状态码和报错。
+3. 同样的配置用 curl 或上游自带的调试页也失败时，请先联系上游服务商。
+
+确认是客户端的问题，请按[反馈渠道](./docs/feedback.md)准备复现信息，提交到 [GitHub Issues](https://github.com/RoseKhlifa/Image-Studio/issues)。日常交流可以加 QQ 群 `443136349`。
+
 ## 文档
 
 | 文档 | 内容 |
@@ -133,16 +143,6 @@ Windows 便携版、MSIX、不依赖 WebView 的 Gio 原生版，以及抢先体
 | [关单评论模板](./docs/issue-close-comments.md) | 可直接复用的 issue 关单评论 |
 
 </details>
-
-## 社区与反馈
-
-很多「生成失败」「模型不可用」并不是客户端的问题，而是上游配置、Key 权限、网关超时或模型能力造成的。提 Issue 前请先：
-
-1. 在上游配置里点一次「测试连接」，确认 BASE_URL、API Key 和模型 ID 可用。
-2. 对照[故障排除](./docs/troubleshooting.md)排查 524 / 504、401 / 403、`model not found` 等常见问题，并在历史详情或 raw 响应里看真实的状态码和报错。
-3. 同样的配置用 curl 或上游自带的调试页也失败时，请先联系上游服务商。
-
-确认是客户端的问题，请按[反馈渠道](./docs/feedback.md)准备复现信息，提交到 [GitHub Issues](https://github.com/RoseKhlifa/Image-Studio/issues)。日常交流可以加 QQ 群 `443136349`。
 
 ## 参与贡献
 
