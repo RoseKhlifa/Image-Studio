@@ -38,6 +38,20 @@ Windows 用户需要额外注意：Actions 里的 CI artifact 如果没有经过
 
 另外，单独的 `Windows Portable Fixed WebView2` workflow 会产出 `image-studio-<version>-windows-amd64-portable-fixed-webview.zip` 与 `image-studio-<version>-windows-arm64-portable-fixed-webview.zip`。它们内置 Fixed Version WebView2 Runtime，解压后双击 `exe` 就能运行，不随正式 release 附件发布。
 
+## 应用内更新
+
+从 v1.4.0 起，下面这些安装方式可以在应用内下载并安装新版本。安装前会校验更新清单的签名和安装包的 SHA-256，校验不通过不会安装。
+
+- Windows 安装器版(`windows-installer.exe`)
+- Windows 裸 `exe`，以及便携 Fixed WebView2 包里的 `exe`(更新时只替换 `exe`，`WebView2FixedRuntime/` 保持不变)
+- macOS `.app`
+- Linux 压缩包
+- Android APK
+
+MSIX / Microsoft Store 版不在应用内替换，检查到新版本时会打开发布页。Gio 版目前不支持应用内更新。
+
+Release 附件里的 `SHA256SUMS.txt` 用来校验下载的文件；`update-manifest.json` 和 `update-manifest.json.sig` 是应用内更新用的签名清单，不需要手动下载。
+
 ## 各平台选择建议
 
 | 场景 | 建议下载 |
