@@ -878,3 +878,76 @@ test("runtimeHost Android invoke hooks coexist with shim-installed global callba
     ]);
   });
 });
+
+test("runtimeHost exposes the desktop in-app update service", async () => {
+  await withPatchedGlobals(async () => {
+    const calls = [];
+    const listeners = new Map();
+    globalThis.window.go = {
+      backend: {
+        Service: {
+          CheckForAppUpdate: async () => {
+            calls.push("CheckForAppUpdate");
+            return null;
+          },
+          CheckForAppUpdateManually: async () => {
+            calls.push("CheckForAppUpdateManually");
+            throw new Error("检查失败");
+          },
+          StartAppUpdate: async () => {
+            calls.push("StartAppUpdate");
+            return { phase: "downloading", version: "1.4.0", received: 0, total: 10 };
+          },
+          InstallAppUpdate: async () => {
+            calls.push("InstallAppUpdate");
+          },
+          ConsumeAppUpdateOutcome: async () => {
+            calls.push("ConsumeAppUpdateOutcome");
+            return { result: "updated", toVersion: "1.4.0" };
+          },
+        },
+      },
+    };
+    globalThis.window.runtime = {
+      EventsOnMultiple: (name, callback) => {
+        listeners.set(name, callback);
+        return () => listeners.delete(name);
+      },
+      EventsOff: () => {},
+    };
+    globalThis.__updateCalls = calls;
+    globalThis.__updateListeners = listeners;
+  }, async () => {
+    const runtimeHost = await loadRuntimeHost();
+    assert.equal(runtimeHost.canInstallAppUpdatesInApp(), true);
+    await assert.rejects(runtimeHost.CheckForAppUpdateManually(), /检查失败/);
+    assert.equal((await runtimeHost.StartAppUpdate()).phase, "downloading");
+    await runtimeHost.InstallAppUpdate();
+    assert.equal((await runtimeHost.ConsumeAppUpdateOutcome()).result, "updated");
+    // Missing methods resolve quietly instead of failing.
+    assert.equal(await runtimeHost.GetAppUpdateStatus(), null);
+    assert.equal(await runtimeHost.CancelAppUpdate(), null);
+
+    const seen = [];
+    const off = runtimeHost.OnAppUpdateStatus((status) => seen.push(status));
+    globalThis.__updateListeners.get(runtimeHost.APP_UPDATE_STATUS_EVENT)({ phase: "ready" });
+    globalThis.__updateListeners.get(runtimeHost.APP_UPDATE_STATUS_EVENT)();
+    off();
+    assert.deepEqual(seen, [{ phase: "ready" }, {}]);
+    assert.equal(globalThis.__updateListeners.has(runtimeHost.APP_UPDATE_STATUS_EVENT), false);
+    assert.deepEqual(globalThis.__updateCalls, ["CheckForAppUpdateManually", "StartAppUpdate", "InstallAppUpdate", "ConsumeAppUpdateOutcome"]);
+    delete globalThis.__updateCalls;
+    delete globalThis.__updateListeners;
+  });
+});
+
+test("runtimeHost without an update service falls back to the plain check", async () => {
+  await withPatchedGlobals(async () => {
+    globalThis.window.go = { backend: { Service: { CheckForAppUpdate: async () => ({ hasUpdate: false }) } } };
+  }, async () => {
+    const runtimeHost = await loadRuntimeHost();
+    assert.equal(runtimeHost.canInstallAppUpdatesInApp(), false);
+    assert.deepEqual(await runtimeHost.CheckForAppUpdateManually(), { hasUpdate: false });
+    assert.equal(await runtimeHost.ConsumeAppUpdateOutcome(), null);
+  });
+});

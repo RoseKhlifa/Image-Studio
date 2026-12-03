@@ -50,7 +50,9 @@ import type {
   HostKind,
   CompatibilityStateLike,
   AppUpdateInfoLike,
+  AppUpdateOutcomeLike,
   AppUpdateProbeResultLike,
+  AppUpdateStatusLike,
   ImageTransformResultLike,
   ImportedImageLike,
   JobStartedLike,
@@ -674,6 +676,55 @@ export function CheckForAppUpdate(): Promise<AppUpdateInfoLike | null> {
       .catch(() => null);
   }
   return Promise.resolve(null);
+}
+
+// 手动检查不受分批推送限制，失败时把错误交给调用方提示。
+export function CheckForAppUpdateManually(): Promise<AppUpdateInfoLike | null> {
+  if (hasServiceMethod("CheckForAppUpdateManually")) {
+    return invokeService<AppUpdateInfoLike>(unsupportedMessage, "CheckForAppUpdateManually");
+  }
+  return CheckForAppUpdate();
+}
+
+// 宿主能在应用内下载并安装更新（目前只有桌面端）。
+export function canInstallAppUpdatesInApp(): boolean {
+  return hasServiceMethod("StartAppUpdate") && hasServiceMethod("InstallAppUpdate");
+}
+
+export const APP_UPDATE_STATUS_EVENT = "app-update:status";
+
+export function StartAppUpdate(): Promise<AppUpdateStatusLike> {
+  return invokeService<AppUpdateStatusLike>(unsupportedMessage, "StartAppUpdate");
+}
+
+export function CancelAppUpdate(): Promise<AppUpdateStatusLike | null> {
+  if (hasServiceMethod("CancelAppUpdate")) {
+    return invokeService<AppUpdateStatusLike>(unsupportedMessage, "CancelAppUpdate");
+  }
+  return Promise.resolve(null);
+}
+
+export function GetAppUpdateStatus(): Promise<AppUpdateStatusLike | null> {
+  if (hasServiceMethod("GetAppUpdateStatus")) {
+    return invokeService<AppUpdateStatusLike>(unsupportedMessage, "GetAppUpdateStatus").catch(() => null);
+  }
+  return Promise.resolve(null);
+}
+
+// 成功后应用会在片刻后退出，由安装程序或新版本接手。
+export function InstallAppUpdate(): Promise<void> {
+  return invokeService<void>(unsupportedMessage, "InstallAppUpdate");
+}
+
+export function ConsumeAppUpdateOutcome(): Promise<AppUpdateOutcomeLike | null> {
+  if (hasServiceMethod("ConsumeAppUpdateOutcome")) {
+    return invokeService<AppUpdateOutcomeLike>(unsupportedMessage, "ConsumeAppUpdateOutcome").catch(() => null);
+  }
+  return Promise.resolve(null);
+}
+
+export function OnAppUpdateStatus(callback: (status: AppUpdateStatusLike) => void): () => void {
+  return EventsOn(APP_UPDATE_STATUS_EVENT, (status?: AppUpdateStatusLike) => callback(status ?? {}));
 }
 
 export function WriteAppUpdateProbe(result: AppUpdateProbeResultLike): Promise<void> {
