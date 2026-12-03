@@ -192,6 +192,7 @@ export type AppUpdateOutcomeLike = {
   fromVersion?: string;
   toVersion?: string;
   currentVersion?: string;
+  renamedTo?: string;
 };
 
 export type ConfigBackupInfoLike = {

@@ -150,7 +150,7 @@ export function createAppUpdateActions(store: StateAdapter, host: AppUpdateHost)
     async reportAppUpdateOutcome() {
       const outcome = normalizeAppUpdateOutcome(await host.consumeAppUpdateOutcome().catch(() => null));
       const message = appUpdateOutcomeToast(outcome);
-      if (message) toast(message.text, message.kind, message.kind === "warn" ? 8000 : 5000);
+      if (message) toast(message.text, message.kind, message.kind === "warn" ? 8000 : outcome.renamedTo ? 15000 : 5000);
     },
   };
 }

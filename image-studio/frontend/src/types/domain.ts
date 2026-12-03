@@ -404,6 +404,8 @@ export interface AppUpdateOutcome {
   fromVersion: string;
   toVersion: string;
   currentVersion: string;
+  // Windows 便携版更新后改成的新文件名；没改名时为空。
+  renamedTo: string;
 }
 
 export type AnnotationKind = "rect" | "arrow" | "text" | "freehand";

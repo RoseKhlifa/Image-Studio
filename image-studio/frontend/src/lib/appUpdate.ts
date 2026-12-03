@@ -111,13 +111,18 @@ export function normalizeAppUpdateOutcome(raw: unknown): AppUpdateOutcome {
     fromVersion: trimmedString(fields.fromVersion),
     toVersion,
     currentVersion: trimmedString(fields.currentVersion),
+    renamedTo: trimmedString(fields.renamedTo),
   };
 }
 
 // 启动后提示上次应用内更新的结果；没有结果时返回 null。
 export function appUpdateOutcomeToast(outcome: AppUpdateOutcome): { text: string; kind: "success" | "warn" } | null {
   if (outcome.result === "updated") {
-    return { text: `已更新到 v${outcome.toVersion}`, kind: "success" };
+    // Windows 便携版更新后改成了新版本的文件名，告诉用户新程序在哪。
+    const renamed = outcome.renamedTo
+      ? `。程序文件已改名为 ${outcome.renamedTo}，还在原来的文件夹里；固定到任务栏或桌面的旧快捷方式需要重新创建`
+      : "";
+    return { text: `已更新到 v${outcome.toVersion}${renamed}`, kind: "success" };
   }
   if (outcome.result === "failed") {
     const current = outcome.currentVersion ? `，当前仍是 v${outcome.currentVersion}` : "";
