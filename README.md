@@ -9,6 +9,8 @@
 一个客户端连接 OpenAI、Google Gemini、Grok 与各类兼容中转<br />
 文生图、图生图、画布编辑、批量出图，Windows、macOS、Linux、Android 全平台可用
 
+简体中文 · [English](#english)
+
 [![Release](https://img.shields.io/github/v/release/RoseKhlifa/Image-Studio?style=flat-square&color=4f46e5)](https://github.com/RoseKhlifa/Image-Studio/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/RoseKhlifa/Image-Studio/total?style=flat-square&color=0ea5e9)](https://github.com/RoseKhlifa/Image-Studio/releases)
 [![Stars](https://img.shields.io/github/stars/RoseKhlifa/Image-Studio?style=flat-square&color=f59e0b)](https://github.com/RoseKhlifa/Image-Studio/stargazers)
@@ -185,6 +187,8 @@ Bug 和功能建议请提交到 [GitHub Issues](https://github.com/RoseKhlifa/Im
 ## English
 
 **A lightweight, cross-platform AI image generation workbench.**
+
+[Features](#features) · [Anti-timeout keepalive](#anti-timeout-keepalive) · [Download](#download) · [Quick start](#quick-start) · [Image-Prompts](#companion-project-image-prompts) · [Community](#community-and-feedback)
 
 Image Studio is an open-source AI image generation client that isn't tied to any provider. Connect OpenAI or an OpenAI-compatible relay, Google Gemini, or Grok / xAI, fill in the base URL, API key and model, and start generating: text to image, image to image, masked edits and batch runs. It runs on Windows, macOS and Linux, and on Android phones and tablets, with an interface that follows each platform's design.
 
