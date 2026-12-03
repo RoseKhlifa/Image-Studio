@@ -25,6 +25,9 @@ func TestWindowsInstallTarget(t *testing.T) {
 	installDir := filepath.Join(`C:\Program Files`, "YuanHua", "Image Studio")
 	installedExe := filepath.Join(installDir, "image-studio.exe")
 	installed := fakeInstallProbe{files: map[string]bool{filepath.Join(installDir, "uninstall.exe"): true}}
+	// Build paths with filepath so the folder lookups also match when the
+	// test runs on macOS or Linux, where \ is not a separator.
+	lockedDir := filepath.Join(`C:\`, "Locked")
 
 	cases := []struct {
 		name   string
@@ -39,7 +42,7 @@ func TestWindowsInstallTarget(t *testing.T) {
 		{"portable amd64", `D:\Tools\image-studio-1.3.6-windows-amd64.exe`, "amd64", fakeInstallProbe{}, updater.Target{Kind: updater.KindWindowsPortable, FileKey: updater.FileWindowsAMD64}},
 		{"portable arm64", `D:\Tools\image-studio.exe`, "arm64", fakeInstallProbe{}, updater.Target{Kind: updater.KindWindowsPortable, FileKey: updater.FileWindowsARM64}},
 		{"renamed exe beside uninstaller is portable", filepath.Join(installDir, "studio.exe"), "amd64", installed, updater.Target{Kind: updater.KindWindowsPortable, FileKey: updater.FileWindowsAMD64}},
-		{"portable read-only", `C:\Locked\image-studio.exe`, "amd64", fakeInstallProbe{readOnly: map[string]bool{`C:\Locked`: true}}, updater.Target{Kind: updater.KindWindowsPortable, Reason: appUpdateReasonReadOnly}},
+		{"portable read-only", filepath.Join(lockedDir, "image-studio.exe"), "amd64", fakeInstallProbe{readOnly: map[string]bool{lockedDir: true}}, updater.Target{Kind: updater.KindWindowsPortable, Reason: appUpdateReasonReadOnly}},
 		{"portable 386", `D:\Tools\image-studio.exe`, "386", fakeInstallProbe{}, updater.Target{Kind: updater.KindWindowsPortable, Reason: appUpdateReasonArch}},
 	}
 	for _, tc := range cases {
