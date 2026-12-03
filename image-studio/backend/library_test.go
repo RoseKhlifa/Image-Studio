@@ -292,3 +292,26 @@ func TestStorageStatusListsEachDiskOnceAndFlagsLowSpace(t *testing.T) {
 		t.Fatalf("StorageStatus() = %+v, want the test disk", real)
 	}
 }
+
+func TestStorageStatusFindsTheDiskOfFoldersNotCreatedYet(t *testing.T) {
+	base := t.TempDir()
+	if got := closestExistingDir(filepath.Join(base, "not", "made", "yet")); got != base {
+		t.Fatalf("closestExistingDir(missing) = %q, want %q", got, base)
+	}
+	file := filepath.Join(base, "state.json")
+	if err := os.WriteFile(file, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := closestExistingDir(filepath.Join(file, "child")); got != base {
+		t.Fatalf("closestExistingDir(under a file) = %q, want %q", got, base)
+	}
+
+	// macOS and Linux create the data and output folders on first write.
+	status := storageStatusFor([]string{filepath.Join(base, "Image Studio"), filepath.Join(base, "Pictures", "Image Studio")}, diskUsageOfClosestDir)
+	if len(status.Volumes) != 1 || status.Volumes[0].TotalBytes == 0 {
+		t.Fatalf("status = %+v, want the temp folder's disk once", status)
+	}
+	if want := filepath.Join(base, "Image Studio"); status.Volumes[0].Path != want {
+		t.Fatalf("path = %q, want the configured folder %q", status.Volumes[0].Path, want)
+	}
+}
