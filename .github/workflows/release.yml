@@ -792,7 +792,10 @@ jobs:
         run: |
           mkdir -p release-assets
           find dist -type f -maxdepth 2 -exec cp {} release-assets/ \;
+          (cd release-assets && rm -f SHA256SUMS.txt && sha256sum -- * > ../SHA256SUMS.txt)
+          mv SHA256SUMS.txt release-assets/SHA256SUMS.txt
           ls -la release-assets/
+          cat release-assets/SHA256SUMS.txt
 
       - name: Attach to release
         uses: softprops/action-gh-release@v2
