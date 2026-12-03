@@ -86,12 +86,17 @@ class AndroidImageStudioBridge internal constructor(
     private val launchCreateJsonDocument: (suggestedName: String) -> Unit,
     private val ensureBackgroundTaskNotificationPermission: () -> Unit,
     private val appUpdateInstallUi: AppUpdateInstallUi,
+    private val launchPickConfigBackup: () -> Unit,
 ) {
     private val prefs = context.getSharedPreferences("image_studio_android", Context.MODE_PRIVATE)
     private val outputDirKey = "output_dir"
     private var pendingOpenImageRequestId: String? = null
     private var pendingImportTextRequestId: String? = null
     private var pendingExport: PendingExport? = null
+    private var pendingConfigBackupPickRequestId: String? = null
+    // The backup file the user last picked; kept for UsePickedConfigBackup.
+    @Volatile private var pickedConfigBackup: Uri? = null
+    private val configBackups = ConfigBackupStore(context)
     private val httpRequests = ConcurrentHashMap<String, HttpURLConnection>()
     private val webSocketRequests = ConcurrentHashMap<String, WebSocket>()
     @Volatile private var fullscreen = false
@@ -147,6 +152,20 @@ class AndroidImageStudioBridge internal constructor(
                         launchImportTextFile()
                     } catch (error: Exception) {
                         pendingImportTextRequestId = null
+                        throw error
+                    }
+                    return
+                }
+                // Opens in Documents/ImageStudio, where the app writes its backups.
+                "PickConfigBackup" -> {
+                    if (pendingConfigBackupPickRequestId != null) {
+                        throw IllegalStateException("文件选择已在进行中")
+                    }
+                    pendingConfigBackupPickRequestId = requestId
+                    try {
+                        launchPickConfigBackup()
+                    } catch (error: Exception) {
+                        pendingConfigBackupPickRequestId = null
                         throw error
                     }
                     return
@@ -246,6 +265,16 @@ class AndroidImageStudioBridge internal constructor(
                     null
                 }
                 "ConsumeAppUpdateOutcome" -> runAppUpdateTask(requestId) { appUpdates.consumeOutcome().toJson() }
+                "GetConfigBackupInfo" -> runInBackground(requestId, "image-studio-config-backup") { configBackups.info() }
+                "WriteConfigBackup" -> {
+                    val text = args.optString(0, "")
+                    runInBackground(requestId, "image-studio-config-backup") { configBackups.write(text) }
+                }
+                "ReadOwnConfigBackup" -> runInBackground(requestId, "image-studio-config-backup") { configBackups.readOwn().orEmpty() }
+                "UsePickedConfigBackup" -> runInBackground(requestId, "image-studio-config-backup") {
+                    pickedConfigBackup?.let(configBackups::adopt)
+                    null
+                }
                 else -> throw UnsupportedOperationException("$method is not implemented in Android shell yet")
             }
             resolve(requestId, result)
@@ -1329,8 +1358,11 @@ class AndroidImageStudioBridge internal constructor(
 
     // Update work goes to the network or reads large files; keep it off the
     // JavaScript bridge thread.
-    private fun runAppUpdateTask(requestId: String, task: () -> Any?): Nothing {
-        thread(name = "image-studio-update") {
+    private fun runAppUpdateTask(requestId: String, task: () -> Any?): Nothing =
+        runInBackground(requestId, "image-studio-update", task)
+
+    private fun runInBackground(requestId: String, threadName: String, task: () -> Any?): Nothing {
+        thread(name = threadName) {
             try {
                 resolve(requestId, task())
             } catch (error: Exception) {
@@ -1338,6 +1370,24 @@ class AndroidImageStudioBridge internal constructor(
             }
         }
         throw EarlyResolve()
+    }
+
+    fun onConfigBackupPicked(uri: Uri?) {
+        val requestId = pendingConfigBackupPickRequestId ?: return
+        pendingConfigBackupPickRequestId = null
+        if (uri == null) {
+            resolve(requestId, null)
+            return
+        }
+        thread(name = "image-studio-config-backup") {
+            try {
+                val text = configBackups.readText(uri)
+                pickedConfigBackup = uri
+                resolve(requestId, JSONObject().put("name", queryDisplayName(uri).orEmpty()).put("text", text))
+            } catch (error: Exception) {
+                reject(requestId, error.message ?: error.javaClass.simpleName)
+            }
+        }
     }
 
     /** Stops sending events to this page; call before its WebView goes away. */

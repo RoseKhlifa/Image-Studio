@@ -54,6 +54,9 @@ class MainActivity : AppCompatActivity() {
     private val importTextFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (::bridge.isInitialized) bridge.onImportTextFileResult(uri)
     }
+    private val pickConfigBackupLauncher = registerForActivityResult(OpenConfigBackupContract()) { uri: Uri? ->
+        if (::bridge.isInitialized) bridge.onConfigBackupPicked(uri)
+    }
     private val createJsonDocumentLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
         if (::bridge.isInitialized) bridge.onCreateJsonDocumentResult(uri)
     }
@@ -197,6 +200,9 @@ class MainActivity : AppCompatActivity() {
                 ensureBackgroundTaskNotificationPermission()
             },
             appUpdateInstallUi = appUpdateInstallUi,
+            launchPickConfigBackup = {
+                pickConfigBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            },
         )
         assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
