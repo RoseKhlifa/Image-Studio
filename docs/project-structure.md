@@ -158,6 +158,10 @@ Gradle 构建时执行前端 `build:android`，把 `image-studio/frontend/dist/`
 常用构建和验证脚本:
 
 - `package-local-macos-app.sh`:macOS universal app 构建与自签。
+- `sign-windows-binary.ps1`:用 signtool 给 Windows 二进制做 Authenticode 签名(`release.yml` 调用)。
+- `build-msix.ps1`:打包 x64 / ARM64 MSIX，图标素材由 `generate-msix-assets.py` 生成(`release.yml` 调用)。
+- `build-windows-portable-fixed-webview.ps1`:打包内置 Fixed WebView2 的 Windows 便携版(`windows-portable-fixed-webview.yml` 调用)。
+- `register-gio-linux-scheme.sh`:在 Linux 上为 Gio 客户端注册 `image-studio://` 协议。
 - `compute-version.sh`:从 tag 或 wails.json 计算版本元数据。
 - `sync-version-metadata.mjs`:同步 wails/frontend/package 版本。
 - `verify-local-platform-kernel.mjs`:跨平台内核本地全量验证。
@@ -179,10 +183,12 @@ Gradle 构建时执行前端 `build:android`，把 `image-studio/frontend/dist/`
 
 ## Workflows
 
-- `.github/workflows/release.yml`:并行构建桌面产物，构建 Android APK，并在 tag release 时发布。
+- `.github/workflows/release.yml`:并行构建桌面产物和 Android APK；推送 `v*` tag 时创建草稿 Release 并附上全部产物。
 - `.github/workflows/verify-platform-kernel.yml`:自动化验证本地可证明部分。
 - `.github/workflows/verify-issue-close-tooling.yml`:手动触发 issue 关单工具链验证。
 - `.github/workflows/live-verify-platform-kernel.yml`:手动触发真实上游验证。
+- `.github/workflows/mirror-release-r2.yml`:Release 发布后把安装包镜像到 Cloudflare R2，并生成、签名、发布应用内更新清单。
+- `.github/workflows/windows-portable-fixed-webview.yml`:手动触发，构建内置 Fixed WebView2 的 Windows 便携包。
 
 ## 维护约束
 
