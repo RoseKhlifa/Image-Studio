@@ -50,6 +50,8 @@ type Service struct {
 	promptImportListenerReady       bool
 	pendingPromptImportTokens       []string
 	pendingPromptImportInvalidCount int
+
+	appUpdates appUpdateManager
 }
 
 type job struct {

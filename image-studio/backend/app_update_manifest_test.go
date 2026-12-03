@@ -10,7 +10,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,24 +23,57 @@ import (
 )
 
 type manifestServer struct {
-	srv      *httptest.Server
+	srv *httptest.Server
+
+	mu       sync.Mutex
 	manifest []byte
 	sig      []byte
 	// packages maps file names to payloads served under /packages/.
 	packages map[string][]byte
+	// stall sends half of a package and then hangs until the client leaves.
+	stall bool
+	// ranges records the Range header of every package request.
+	ranges []string
 }
 
 func (m *manifestServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	m.mu.Lock()
+	manifest, sig, stall := m.manifest, m.sig, m.stall
+	name, isPackage := strings.CutPrefix(r.URL.Path, "/packages/")
+	payload := m.packages[name]
+	if isPackage {
+		m.ranges = append(m.ranges, r.Header.Get("Range"))
+	}
+	m.mu.Unlock()
+
 	switch {
-	case r.URL.Path == "/stable/manifest.json" && m.manifest != nil:
-		w.Write(m.manifest)
-	case r.URL.Path == "/stable/manifest.json.sig" && m.sig != nil:
-		w.Write(m.sig)
-	case strings.HasPrefix(r.URL.Path, "/packages/") && m.packages[strings.TrimPrefix(r.URL.Path, "/packages/")] != nil:
-		http.ServeContent(w, r, r.URL.Path, time.Time{}, bytes.NewReader(m.packages[strings.TrimPrefix(r.URL.Path, "/packages/")]))
+	case r.URL.Path == "/stable/manifest.json" && manifest != nil:
+		w.Write(manifest)
+	case r.URL.Path == "/stable/manifest.json.sig" && sig != nil:
+		w.Write(sig)
+	case isPackage && payload != nil && stall:
+		w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+		w.WriteHeader(http.StatusOK)
+		w.Write(payload[:len(payload)/2])
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	case isPackage && payload != nil:
+		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(payload))
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+func (m *manifestServer) setStall(stall bool) {
+	m.mu.Lock()
+	m.stall = stall
+	m.mu.Unlock()
+}
+
+func (m *manifestServer) packageRanges() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string(nil), m.ranges...)
 }
 
 // newTestManifest returns a manifest for version whose mirror is this
@@ -57,10 +93,16 @@ func (m *manifestServer) newTestManifest(version string, files map[string][]byte
 	}
 	for key, payload := range files {
 		name := fmt.Sprintf(updater.AssetNamePatterns[key], version)
-		m.packages[name] = payload
+		m.setPackage(name, payload)
 		manifest.Files[key] = updater.File{Name: name, Size: int64(len(payload)), SHA256: sha256Hex(payload)}
 	}
 	return manifest
+}
+
+func (m *manifestServer) setPackage(name string, payload []byte) {
+	m.mu.Lock()
+	m.packages[name] = payload
+	m.mu.Unlock()
 }
 
 func (m *manifestServer) publish(t *testing.T, manifest *updater.Manifest, key *ecdsa.PrivateKey) {
@@ -73,7 +115,9 @@ func (m *manifestServer) publish(t *testing.T, manifest *updater.Manifest, key *
 	if err != nil {
 		t.Fatal(err)
 	}
+	m.mu.Lock()
 	m.manifest, m.sig = data, sig
+	m.mu.Unlock()
 }
 
 func sha256Hex(data []byte) string {
@@ -105,14 +149,16 @@ func setupUpdateTest(t *testing.T, currentVersion string) *updateTestEnv {
 		key:    key,
 		target: updater.Target{Kind: updater.KindWindowsPortable, FileKey: updater.FileWindowsAMD64},
 	}
-	originalKeys, originalTarget, originalVersion, originalAPI := appUpdateTrustedKeys, detectAppInstallTarget, client.Version, latestReleaseAPIDefaultURL
+	originalKeys, originalTarget, originalVersion, originalAPI, originalDownloads := appUpdateTrustedKeys, detectAppInstallTarget, client.Version, latestReleaseAPIDefaultURL, appUpdateDownloadsDir
 	appUpdateTrustedKeys = func() []*ecdsa.PublicKey { return []*ecdsa.PublicKey{&key.PublicKey} }
 	detectAppInstallTarget = func() updater.Target { return env.target }
 	client.Version = currentVersion
 	// The GitHub API fallback must never reach the network in tests.
 	latestReleaseAPIDefaultURL = server.srv.URL + "/missing-github-api"
+	downloads := filepath.Join(t.TempDir(), "updates")
+	appUpdateDownloadsDir = func() (string, error) { return downloads, nil }
 	t.Cleanup(func() {
-		appUpdateTrustedKeys, detectAppInstallTarget, client.Version, latestReleaseAPIDefaultURL = originalKeys, originalTarget, originalVersion, originalAPI
+		appUpdateTrustedKeys, detectAppInstallTarget, client.Version, latestReleaseAPIDefaultURL, appUpdateDownloadsDir = originalKeys, originalTarget, originalVersion, originalAPI, originalDownloads
 	})
 	t.Setenv(updateManifestURLEnv, server.srv.URL+"/stable/manifest.json")
 	t.Setenv(latestReleaseAPIURLEnv, "")

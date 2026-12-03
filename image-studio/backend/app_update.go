@@ -139,6 +139,8 @@ func (s *Service) checkUpdateManifest(currentVersion string, manual bool) (AppUp
 	if err != nil {
 		return AppUpdateInfo{}, err
 	}
+	installable := newAppUpdateOffer(m, offer, target, currentVersion)
+	s.rememberAppUpdateOffer(installable)
 	return AppUpdateInfo{
 		CurrentVersion: currentVersion,
 		LatestVersion:  m.Version,
@@ -149,11 +151,30 @@ func (s *Service) checkUpdateManifest(currentVersion string, manual bool) (AppUp
 		HasUpdate:      offer.Available,
 		Source:         appUpdateSourceManifest,
 		InstallKind:    string(target.Kind),
-		CanInstall:     offer.Available && offer.AutoInstall,
+		CanInstall:     installable != nil,
 		ManualReason:   offer.ManualReason,
 		Required:       offer.Required,
 		DownloadSize:   offer.File.Size,
 	}, nil
+}
+
+// newAppUpdateOffer returns the update to download, or nil when it cannot
+// be installed in-app.
+func newAppUpdateOffer(m *updater.Manifest, offer updater.Offer, target updater.Target, currentVersion string) *appUpdateOffer {
+	if !offer.Available || !offer.AutoInstall {
+		return nil
+	}
+	urls, err := m.DownloadURLs(offer.FileKey)
+	if err != nil || len(urls) == 0 {
+		return nil
+	}
+	return &appUpdateOffer{
+		currentVersion: currentVersion,
+		version:        m.Version,
+		kind:           target.Kind,
+		file:           offer.File,
+		urls:           urls,
+	}
 }
 
 func appUpdateManifestSources() []updater.Source {
