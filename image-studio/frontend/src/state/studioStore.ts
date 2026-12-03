@@ -2201,7 +2201,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     enableCompatibilityExport();
     void backfillHistoryPreviewRefs(items);
     scheduleStartupAppUpdateCheck();
-    scheduleConfigBackupStart();
+    startConfigBackup();
   },
 
   activateMaskTool: async () => {
@@ -3198,14 +3198,10 @@ function scheduleStartupAppUpdateCheck() {
   }, STARTUP_APP_UPDATE_CHECK_DELAY_MS);
 }
 
-// Android 的配置备份在首屏之后开始：读取备份状态、写一次当前配置，之后设置变化时自动备份。
-const CONFIG_BACKUP_START_DELAY_MS = 2500;
-
-function scheduleConfigBackupStart() {
-  if (!canBackupConfigToDevice()) return;
-  setTimeout(() => {
-    void configBackupActions.start();
-  }, CONFIG_BACKUP_START_DELAY_MS);
+// Android 的配置备份：启动后读取备份状态、写一次当前配置，之后设置变化时自动备份。
+// 都是本地文件读写，不用像检查更新那样等首屏之后。
+function startConfigBackup() {
+  if (canBackupConfigToDevice()) void configBackupActions.start();
 }
 
 async function runStartupAppUpdateCheck() {
