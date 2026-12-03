@@ -18,7 +18,7 @@
 [![QQ 群](https://img.shields.io/badge/QQ%20%E7%BE%A4-443136349-12b7f5?style=flat-square&logo=qq&logoColor=white)](#社区与反馈)
 [![Image-Prompts](https://img.shields.io/badge/%E9%85%8D%E5%A5%97%E9%A1%B9%E7%9B%AE-Image--Prompts-8b5cf6?style=flat-square)](https://github.com/RoseKhlifa/Image-Prompts)
 
-[下载](#下载) · [核心特性](#核心特性) · [防超时保活](#防超时保活) · [快速开始](#快速开始) · [文档](#文档)
+[下载](#下载) · [核心特性](#核心特性) · [防超时保活](#防超时保活) · [快速开始](#快速开始) · [Image-Prompts](#配套项目-image-prompts) · [交流群](#社区与反馈) · [文档](#文档)
 
 <img src="./docs/picture/mac.png" alt="Image Studio macOS 版：按日期分组的历史记录" width="72%" />&nbsp;<img src="./docs/picture/android.jpg" alt="Image Studio Android 版：画布与参考图" width="23%" />
 
