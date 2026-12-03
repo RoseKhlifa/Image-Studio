@@ -1,77 +1,162 @@
-<p align="center">
-  <img src="./docs/picture/image-edit-1137ff20.png" alt="Image Studio" width="180" />
-</p>
+<div align="center">
+
+<img src="./docs/picture/logo-256.png" alt="Image Studio" width="128" />
 
 # Image Studio
 
-> 开源图像生成 / 编辑客户端 · Wails(Go + React/TS) 桌面端 + Android WebView 壳层 ·
-> 支持 Responses API SSE / WebSocket mode 与标准 Images API
+**轻量、跨平台的 AI 生图工作台**
 
-![license](https://img.shields.io/badge/license-AGPLv3-b22222)
-![go](https://img.shields.io/badge/go-%3E%3D1.25-00ADD8)
-![react](https://img.shields.io/badge/react-18-61DAFB)
-![wails](https://img.shields.io/badge/wails-v2.12-DF0000)
-![platform](https://img.shields.io/badge/platform-windows%20%7C%20macos%20%7C%20linux%20%7C%20android-lightgrey)
+一个客户端连接 OpenAI、Google Gemini、Grok 与各类兼容中转<br />
+文生图、图生图、画布编辑、批量出图，Windows、macOS、Linux、Android 全平台可用
 
-Image Studio 面向 OpenAI 兼容图像上游，重点解决长时间图像推理在 Cloudflare / Nginx 后面容易遇到的 524/504 断连问题。Responses API 模式支持 `HTTP SSE` 与 `WebSocket mode` 两种传输；Images API 模式则兼容标准 `/v1/images/generations` 与 `/v1/images/edits`。
+[![Release](https://img.shields.io/github/v/release/RoseKhlifa/Image-Studio?style=flat-square&color=4f46e5)](https://github.com/RoseKhlifa/Image-Studio/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/RoseKhlifa/Image-Studio/total?style=flat-square&color=0ea5e9)](https://github.com/RoseKhlifa/Image-Studio/releases)
+[![Stars](https://img.shields.io/github/stars/RoseKhlifa/Image-Studio?style=flat-square&color=f59e0b)](https://github.com/RoseKhlifa/Image-Studio/stargazers)
+[![License](https://img.shields.io/badge/license-AGPL--3.0-b22222?style=flat-square)](./LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-6b7280?style=flat-square)](https://github.com/RoseKhlifa/Image-Studio/releases/latest)
 
-项目不内置任何默认上游。首次启动需要你自己填写 BASE_URL、API Key 与请求模型 ID。
+[下载](#下载) · [核心特性](#核心特性) · [防超时保活](#防超时保活) · [快速开始](#快速开始) · [文档](#文档) · [路线图](#路线图)
 
-当前没有独立部署的在线 Web 版。仓库里的浏览器预览主要用于前端调试和 target platform 预览，不等同于可直接对外提供服务的 SaaS Web 端。
+<img src="./docs/picture/mac.png" alt="Image Studio macOS 版：按日期分组的历史记录" width="72%" />&nbsp;<img src="./docs/picture/android.jpg" alt="Image Studio Android 版：画布与参考图" width="23%" />
 
-**配套项目 [Image-Prompts](https://prompts.sorry.ink/) 提供提示词浏览与一键导入能力，支持把网页上的提示词直接送入 Image Studio 桌面端。相关说明见 [docs/prompt-import.md](./docs/prompt-import.md)。**
+</div>
 
-## 快速上手
+Image Studio 是一个开源的 AI 生图客户端，不绑定任何服务商。OpenAI 官方接口与兼容中转、Google Gemini、Grok / xAI 都可以直接接入，填好 BASE_URL、API Key 和模型就能开始文生图、图生图、蒙版重绘和批量出图。桌面端覆盖 Windows、macOS 和 Linux，移动端支持 Android 手机与平板，各平台的界面贴合各自系统的设计风格。
 
-1. 安装应用
-   - 稳定版本:到 [RoseKhlifa/Image-Studio Releases](https://github.com/RoseKhlifa/Image-Studio/releases) 下载。
-   - 抢先体验当前分支的最新改动:到 [DR-lin-eng/Image-Studio Actions · release.yml](https://github.com/DR-lin-eng/Image-Studio/actions/workflows/release.yml) 下载最近一次成功构建的 artifact。
-     Windows 上这类 CI `exe` 如果没有签名，可能会被 Win11 Smart App Control / SmartScreen 拦截，因此只建议用于内部测试。
-   - 各平台安装包区别、命名规则和选择建议见 [docs/packages.md](./docs/packages.md)。
-2. 首次启动后打开「上游配置」，填写 API 形态、BASE_URL、API Key、请求模型 ID。
-3. 根据上游能力选择 API 形态
-   - Responses API:更适合长推理、抗 524/504。
-   - Images API:更适合只提供标准图像接口的兼容上游。
-4. 输入 prompt，设置比例、质量、输出格式和风格；如果内置比例不够，可以打开「自定义比例」弹窗保存常用宽高比。
-5. 点击「生成」，或使用 `Cmd/Ctrl + Enter`。
+长时间的图像推理放在 Cloudflare、Nginx 后面，常常跑到一半就被 524 / 504 断开。Image Studio 从传输方式、连接保活、断线保图到自动重试和备用上游层层兜底，让长任务尽量跑完，详见[防超时保活](#防超时保活)。
 
-更完整的配置与参数策略说明见 [docs/usage.md](./docs/usage.md)。
+API Key、历史记录和图片都保存在本机，生成请求只会发往你自己配置的上游，详见[隐私政策](./docs/privacy-policy.md)。
 
-## 遇到问题先排查
+## 核心特性
 
-很多“生成失败 / 保存失败 / 模型不可用”并不是 Image Studio 自身的缺陷，而是上游配置、Key 权限、网关超时、模型能力或兼容实现差异导致的。
+- **一个客户端，接入主流图像接口**：OpenAI 官方与兼容中转可选 Responses API 或 Images API；Google Gemini 使用原生 Interactions API，Grok / xAI 使用原生 Imagine API。提供 OpenAI 兼容图像接口的 Gemini、Imagen 等第三方中转同样可以接入。多套上游配置随时切换，每套可以单独设置并发上限和备用上游。
+- **防超时保活**：Responses API 支持 HTTP SSE 与 WebSocket 两种传输，Images API 默认请求流式返回，再加上断线保图、自动重试和备用上游，长时间推理不再轻易被 524 / 504 打断。
+- **画布与编辑**：基于 Konva 的画布，支持蒙版局部重绘（取决于上游）、矩形 / 箭头 / 画笔 / 文字标注，以及旋转、翻转、裁剪；按住 Shift 点击历史图可以左右分屏对比，画板操作都能撤销和重做。
+- **参数与预设**：比例、分辨率、质量和输出格式集中设置，支持 PNG、JPEG、WebP，模型支持时还能输出 GIF 动图和 SVG；常用组合可以存成预设，也可以添加自定义比例。
+- **批处理与自动化**：桌面端的图生图批处理按文件夹逐张处理；循环出图按设定的总张数和并发持续生成，并可自动保存到指定目录；任务完成后用提示音或系统通知提醒你。
+- **提示词工具**：内置模板与提示词历史，一键 AI 优化提示词，或者从画布上的图片反推提示词（使用一套 Responses API 配置）；配合 [Image-Prompts](https://prompts.sorry.ink/) 可以把网页上的提示词一键送进桌面版。
+- **工作区与历史**：多个工作区标签页互不干扰；历史按日期分组，可以搜索、筛选、按原参数重新生成，也能导出为 JSON 迁移到其他设备。
+- **多端与更新**：Windows、macOS、Linux 与 Android 手机、平板，界面分别贴合 Fluent、macOS 和 Material 3 的设计风格。全平台支持应用内更新，更新信息带数字签名，安装包核对 SHA-256 后才会安装；Android 版还会自动备份上游配置和设置。
+- **数据留在本机**：不内置上游，没有统计埋点；桌面端的 API Key 保存在系统安全存储（Keychain、凭据管理器、Secret Service）里。
 
-提 Issue 前建议先做这几步:
+## 防超时保活
 
-1. 在当前 profile 里点一次「测试连接」，确认 `BASE_URL`、`API Key`、请求模型 ID 真实可用。
-2. 对照 [docs/troubleshooting.md](./docs/troubleshooting.md) 自查 `524/504`、`401/403`、`model not found`、多参考图/蒙版不生效、Android 保存目录行为等常见非软件问题。
-3. 从历史详情或 raw 响应里确认真实 HTTP 状态码和上游报错，不要只看页面 toast。
-4. 如果同样的 `BASE_URL + Key + 模型 ID` 在 curl、Postman 或上游自带调试页里也失败，优先联系你的上游服务商，而不是提交本仓库 Issue。
-5. 仍然怀疑是软件问题时，再按 [docs/feedback.md](./docs/feedback.md) 准备最少复现信息提交 Issue。
+Cloudflare、Nginx 这类网关会主动断开长时间没有数据的连接（Cloudflare 默认约 100 秒），而一张高质量图片的推理常常比这更久。Image Studio 在每个环节都做了处理：
 
-## 文档导航
-
-| 内容 | 文档 |
+| 环节 | 做法 |
 |---|---|
-| 应用展示、界面截图、能力概览 | [docs/showcase.md](./docs/showcase.md) |
-| 安装包下载、平台差异、产物选择 | [docs/packages.md](./docs/packages.md) |
-| 功能清单、平台能力、快捷键 | [docs/features.md](./docs/features.md) |
-| 图生图批处理的入口、流程、输入输出规则 | [docs/batch-img2img/README.md](./docs/batch-img2img/README.md) |
-| 当前 issue 处理进展与待验证项 | [docs/issue-progress.md](./docs/issue-progress.md) |
-| 本轮修复根因、维护约束和防回归检查 | [docs/issue-fixes-20261006.md](./docs/issue-fixes-20261006.md) |
-| 客户端性能优化、前后基准与复验方法 | [docs/performance-20261006.md](./docs/performance-20261006.md) |
-| 可直接复用的 issue 关单评论模板 | [docs/issue-close-comments.md](./docs/issue-close-comments.md) |
-| 源码构建、验证脚本、CI 产物链路 | [docs/build.md](./docs/build.md) |
-| 真机 / 真实上游手工验证矩阵 | [docs/manual-verification.md](./docs/manual-verification.md) |
-| 首次配置、API 形态选择、参数策略 | [docs/usage.md](./docs/usage.md) |
-| 配套项目 Image-Prompts 与提示词导入 | [docs/prompt-import.md](./docs/prompt-import.md) |
-| 提 Issue 前自查、数据存储位置、524/504、模型权限、字段兼容问题 | [docs/troubleshooting.md](./docs/troubleshooting.md) |
-| 仓库结构、前端分层、内核 / Worker / Android 关系 | [docs/project-structure.md](./docs/project-structure.md) |
-| 原始提示词传递策略 | [docs/no-prompt-revision/README.md](./docs/no-prompt-revision/README.md) |
-| Android 壳层维护说明 | [android-shell/README.md](./android-shell/README.md) |
-| Gio 高性能测试客户端 | [docs/gio-client.md](./docs/gio-client.md) |
-| 跨平台内核计划与验证背景 | [docs/cross-platform-kernel-plan.md](./docs/cross-platform-kernel-plan.md) |
-| 反馈渠道、问题提交、QQ群讨论 | [docs/feedback.md](./docs/feedback.md) |
+| 流式传输 | Responses API 通过 HTTP SSE 持续接收事件，连接上一直有数据，不会被网关当成空闲连接断开 |
+| WebSocket 保活 | WebSocket 模式每 25 秒发送一次 Ping；连接意外中断时自动重连一次并重放本次生成；上游不支持 WebSocket 时自动改用 HTTP SSE |
+| Images 流式返回 | Images API 默认请求流式返回（`stream` + `partial_images`），上游支持时生成过程中持续有数据 |
+| 断线保图 | 最终图片已经收到、连接随后才断开时，照常保存这张图 |
+| 自动重试 | 可重试的错误自动重试，默认 5 次、最多 10 次，每次间隔 15 秒 |
+| 备用上游 | 重试仍然失败时，切到你指定的备用上游再试一次（默认关闭） |
+| 并发上限 | 每套上游配置单独限制并发，避免一次提交太多任务把上游压垮 |
+
+只提供标准图像接口、又不支持流式返回的上游，长推理仍有可能超时，排查方法见[故障排除](./docs/troubleshooting.md#一直-524--504)。
+
+## 下载
+
+到 [Releases](https://github.com/RoseKhlifa/Image-Studio/releases/latest) 下载最新版本：
+
+| 平台 | 安装包 | 说明 |
+|---|---|---|
+| Windows | `image-studio-<版本>-windows-installer.exe` | 推荐。同时包含 x64 与 ARM64，安装时自动选择 |
+| macOS | `image-studio-<版本>-macos-universal.zip` | 同时支持 Apple 芯片与 Intel |
+| Linux | `image-studio-<版本>-linux-amd64.tar.gz`<br />`image-studio-<版本>-linux-arm64.tar.gz` | 需要 GTK 与 WebKitGTK |
+| Android | `image-studio-<版本>-android-release.apk` | 手机和平板通用，按屏幕自动切换布局 |
+
+Windows 便携版、MSIX、不依赖 WebView 的 Gio 原生版，以及抢先体验用的 CI 构建，见[安装包说明](./docs/packages.md)。
+
+> [!NOTE]
+> macOS 首次打开如果被 Gatekeeper 拦截，在 Finder 里右键选择「打开」，或者执行：
+>
+> ```bash
+> xattr -dr com.apple.quarantine "Image Studio.app"
+> ```
+
+> [!IMPORTANT]
+> Android 版从 1.4.0 起改用固定的签名证书。从 1.3.6 及更早版本升级时需要先卸载旧版，之后的版本可以直接在应用内更新。卸载前请先看 [v1.4.0 发布说明](https://github.com/RoseKhlifa/Image-Studio/releases/tag/v1.4.0)。
+
+目前没有在线 Web 版。仓库里的浏览器预览只用于前端调试，不能直接作为网页服务使用。
+
+## 快速开始
+
+1. 安装后首次启动，会自动打开「上游配置」。
+2. 选择服务商，填写 BASE_URL、API Key 和模型 ID：
+
+   | 服务商 | 接口 | BASE_URL |
+   |---|---|---|
+   | OpenAI 及兼容中转 | Responses API 或 Images API | `https://api.openai.com` 或中转站根地址 |
+   | Google Gemini | 原生 Interactions API | `https://generativelanguage.googleapis.com` |
+   | Grok / xAI | 原生 Imagine API | `https://api.x.ai` |
+
+3. OpenAI 及兼容上游还要选择 API 形态：上游支持 Responses API 时优先用它，长推理最稳；只提供标准图像接口时选 Images API。
+4. 点「测试连接」确认配置可用，然后保存。
+5. 输入提示词，选好比例、质量和输出格式，点「生成」或按 `Ctrl + Enter`（macOS 为 `Cmd + Enter`）。
+
+配置细节和参数策略见[使用说明](./docs/usage.md)。
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [使用说明](./docs/usage.md) | 首次配置、API 形态怎么选、参数策略 |
+| [功能说明](./docs/features.md) | 完整功能清单、各平台能力、快捷键 |
+| [应用展示](./docs/showcase.md) | 界面截图与能力概览 |
+| [安装包说明](./docs/packages.md) | 各平台安装包、命名规则、怎么选 |
+| [图生图批处理](./docs/batch-img2img/README.md) | 批处理入口、流程、输入输出规则 |
+| [提示词导入](./docs/prompt-import.md) | 配套项目 Image-Prompts 与一键导入 |
+| [输出格式](./docs/gpt-image-26-formats.md) | GPT Image 2.6 的 PNG、JPEG、WebP、GIF、SVG 输出 |
+| [比例 Auto 与分辨率](./docs/size-auto.md) | 比例切到 Auto 后，分辨率为什么不能单独锁定 |
+| [故障排除](./docs/troubleshooting.md) | 数据存放位置、524 / 504、权限与字段兼容问题 |
+| [隐私政策](./docs/privacy-policy.md) | 数据存在哪里、什么时候会联网 |
+| [反馈渠道](./docs/feedback.md) | 提 Issue 的方式、QQ 群 |
+
+<details>
+<summary>开发与维护文档</summary>
+
+| 文档 | 内容 |
+|---|---|
+| [源码构建](./docs/build.md) | 构建、验证脚本、CI 产物 |
+| [项目结构](./docs/project-structure.md) | 仓库结构、前端分层、内核、Worker 与 Android 的关系 |
+| [发版流程](./docs/release.md) | 发版步骤、签名、R2 镜像与应用内更新 |
+| [Android 壳层](./android-shell/README.md) | Android 壳层维护说明 |
+| [MuMu 模拟器调试](./docs/mumu-android-debug.md) | 在 MuMu 模拟器里构建、安装和排错 |
+| [Gio 测试客户端](./docs/gio-client.md) | Gio 原生 GUI 客户端 |
+| [跨平台内核计划](./docs/cross-platform-kernel-plan.md) | 跨平台内核的设计与验证背景 |
+| [原始提示词策略](./docs/no-prompt-revision/README.md) | 为什么按原始提示词生成 |
+| [手工验证矩阵](./docs/manual-verification.md) | 真机与真实上游的手工验证 |
+| [Issue 进展](./docs/issue-progress.md) | 当前 issue 处理进展与待验证项 |
+| [修复记录 2026-10-06](./docs/issue-fixes-20261006.md) | 根因、维护约束和防回归检查 |
+| [性能优化 2026-10-06](./docs/performance-20261006.md) | 前后基准与复验方法 |
+| [关单评论模板](./docs/issue-close-comments.md) | 可直接复用的 issue 关单评论 |
+
+</details>
+
+## 路线图
+
+Image Studio 会继续朝「轻量的生图工作台」打磨，接下来的重点方向：
+
+- **画布**：更完整的画布编辑能力，让生成、修改和对比都能在一块画布上完成。
+- **更多上游**：持续跟进主流图像模型和接口。
+- **批处理与自动化**：更灵活的批量任务，减少重复操作。
+
+想要什么功能，欢迎到 [Issues](https://github.com/RoseKhlifa/Image-Studio/issues) 提出。
+
+## 社区与反馈
+
+很多「生成失败」「模型不可用」并不是客户端的问题，而是上游配置、Key 权限、网关超时或模型能力造成的。提 Issue 前请先：
+
+1. 在上游配置里点一次「测试连接」，确认 BASE_URL、API Key 和模型 ID 可用。
+2. 对照[故障排除](./docs/troubleshooting.md)排查 524 / 504、401 / 403、`model not found` 等常见问题，并在历史详情或 raw 响应里看真实的状态码和报错。
+3. 同样的配置用 curl 或上游自带的调试页也失败时，请先联系上游服务商。
+
+确认是客户端的问题，请按[反馈渠道](./docs/feedback.md)准备复现信息，提交到 [GitHub Issues](https://github.com/RoseKhlifa/Image-Studio/issues)。日常交流可以加 QQ 群 `443136349`。
+
+## 参与贡献
+
+欢迎提交 Issue 和 Pull Request。桌面端基于 Wails（Go + React / TypeScript），Android 端是 Kotlin 编写的 WebView 壳层。动手之前建议先读[源码构建](./docs/build.md)和[项目结构](./docs/project-structure.md)。
 
 ## License
 
@@ -82,15 +167,5 @@ Image Studio 面向 OpenAI 兼容图像上游，重点解决长时间图像推�
 ## 致谢
 
 - <a href="https://linux.do/"><img src="./docs/picture/linuxdo.png" alt="linux.do" height="20" align="absmiddle" /></a> [**linux.do**](https://linux.do/) —— 感谢 L 站及其社区为项目开发与交流提供的支持与启发。
-
-### 赞助商
-
-<p align="center">
-  <a href="https://www.fhl.mom"><img src="./docs/picture/%E8%B5%9E%E5%8A%A9-www.FHL.mom.png" alt="赞助商 · www.fhl.mom" width="720"></a>
-  <br /><br />
-  <a href="https://gptcodex.top"><img src="./docs/picture/%E8%B5%9E%E5%8A%A9-GPTCODEX.top.png" alt="赞助商 · gptcodex.top" width="720"></a>
-  <br /><br />
-  <a href="https://muxueai.pro"><img src="./docs/picture/%E8%B5%9E%E5%8A%A9-muxueai.pro.png" alt="赞助商 · muxueai.pro" width="720"></a>
-</p>
 
 [![Star History Chart](https://star-history.dera.page/svg?repos=RoseKhlifa/Image-Studio&type=Date)](https://star-history.dera.page/#RoseKhlifa/Image-Studio&Date)
