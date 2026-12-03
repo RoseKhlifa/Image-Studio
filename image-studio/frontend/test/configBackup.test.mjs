@@ -31,7 +31,7 @@ const {
   parseConfigBackup,
   serializeConfigBackup,
 } = await import("../src/lib/configBackup.ts");
-const { configSnapshotFingerprint } = await import("../src/lib/compatState.ts");
+const { configSnapshotFingerprint, configSnapshotInputChanged } = await import("../src/lib/compatState.ts");
 
 function profile(id, name = id) {
   return {
@@ -141,6 +141,14 @@ test("the config fingerprint ignores history and recent prompts", () => {
   assert.equal(configSnapshotFingerprint({ ...base, history: [], promptHistory: ["another prompt"] }), fingerprint);
   assert.notEqual(configSnapshotFingerprint({ ...base, theme: "light" }), fingerprint);
   assert.notEqual(configSnapshotFingerprint({ ...base, profiles: [profile("p1", "Renamed")] }), fingerprint);
+});
+
+test("only replaced settings or profiles count as a config change", () => {
+  const base = exportInput();
+  assert.equal(configSnapshotInputChanged({ ...base }, base), false);
+  assert.equal(configSnapshotInputChanged({ ...base, history: [], promptHistory: [] }, base), false);
+  assert.equal(configSnapshotInputChanged({ ...base, theme: "light" }, base), true);
+  assert.equal(configSnapshotInputChanged({ ...base, profiles: [...base.profiles] }, base), true);
 });
 
 test("formatConfigBackupTime shows local minutes", () => {

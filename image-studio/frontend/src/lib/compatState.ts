@@ -302,6 +302,13 @@ export function configSnapshotFingerprint(input: CompatibilityExportInput): stri
   return compatibilityExportFingerprint({ ...input, history: [], promptHistory: [] });
 }
 
+const configSnapshotKeys = exportKeys.filter((key) => key !== "history" && key !== "promptHistory");
+
+// store 更新时会替换整个数组或对象，先比较引用，免得每次变化都计算指纹。
+export function configSnapshotInputChanged(next: CompatibilityExportInput, previous: CompatibilityExportInput): boolean {
+  return configSnapshotKeys.some((key) => !Object.is(next[key], previous[key]));
+}
+
 function readStoredPromptHistory(): string[] {
   try {
     return cleanStringList(JSON.parse(readLocalStorageString("gptcodex.promptHistory") || "[]"), 50);
