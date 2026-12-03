@@ -169,6 +169,7 @@ Images API:
 
 - Images API 的多参考图支持取决于 relay；标准 OpenAI Images Edits 通常只接受单张 `image`。
 - 蒙版是否生效取决于目标模型和上游是否正确透传 multipart 或 Responses input mask。
+- Google Gemini 与 Grok / xAI 不接受蒙版参数，带着蒙版提交会直接报错并提示清除蒙版，不会静默忽略。
 - 有些中转站会接受字段但静默忽略。
 
 ## Android 保存或打开目录行为
