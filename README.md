@@ -53,6 +53,31 @@ Cloudflare、Nginx 这类网关会主动断开长时间没有数据的连接（C
 
 只提供标准图像接口、又不支持流式返回的上游，长推理仍有可能超时，排查方法见[故障排除](./docs/troubleshooting.md#一直-524--504)。
 
+## 下载
+
+到 [Releases](https://github.com/RoseKhlifa/Image-Studio/releases/latest) 下载最新版本：
+
+| 平台 | 安装包 | 说明 |
+|---|---|---|
+| Windows | `image-studio-<版本>-windows-installer.exe` | 推荐。同时包含 x64 与 ARM64，安装时自动选择 |
+| macOS | `image-studio-<版本>-macos-universal.zip` | 同时支持 Apple 芯片与 Intel |
+| Linux | `image-studio-<版本>-linux-amd64.tar.gz`<br />`image-studio-<版本>-linux-arm64.tar.gz` | 需要 GTK 与 WebKitGTK |
+| Android | `image-studio-<版本>-android-release.apk` | 手机和平板通用，按屏幕自动切换布局 |
+
+Windows 便携版、MSIX、不依赖 WebView 的 Gio 原生版，以及抢先体验用的 CI 构建，见[安装包说明](./docs/packages.md)。
+
+> [!NOTE]
+> macOS 首次打开如果被 Gatekeeper 拦截，在 Finder 里右键选择「打开」，或者执行：
+>
+> ```bash
+> xattr -dr com.apple.quarantine "Image Studio.app"
+> ```
+
+> [!IMPORTANT]
+> Android 版从 1.4.0 起改用固定的签名证书。从 1.3.6 及更早版本升级时需要先卸载旧版，之后的版本可以直接在应用内更新。卸载前请先看 [v1.4.0 发布说明](https://github.com/RoseKhlifa/Image-Studio/releases/tag/v1.4.0)。
+
+目前没有在线 Web 版。仓库里的浏览器预览只用于前端调试，不能直接作为网页服务使用。
+
 ## 快速上手
 
 1. 安装应用
