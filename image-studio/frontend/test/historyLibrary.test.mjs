@@ -48,6 +48,7 @@ test("the first start with a library moves webview and compat history into it an
 
   assert.equal(await storage.usesHistoryLibrary(), true);
   assert.equal(await storage.historyLibraryIsComplete(), true);
+  assert.deepEqual(storage.webHistoryImportState(), { running: false, imported: 4, failed: false });
   assert.deepEqual(new Set(library.docs.keys()), new Set(["on-disk", "in-memory", "both", "compat-only"]));
   assert.equal(sentFor(library, "in-memory").imageB64, "AQID", "images kept in IndexedDB travel with their item");
   assert.equal(sentFor(library, "compat-only").imageB64, "BAUG");
@@ -96,9 +97,24 @@ test("a failed import keeps history in IndexedDB and leaves it there", async () 
   useHost(library.service);
 
   assert.equal(await storage.usesHistoryLibrary(), false);
+  assert.equal(storage.webHistoryImportState().failed, true);
   assert.equal(library.meta.has("web_imported_at"), false);
   await storage.persistHistoryItem(item("web-2", 3000));
   assert.deepEqual((await web.loadAllHistory()).map((entry) => entry.id), ["web-2", "web-1"]);
+});
+
+test("the import reports that it is running so the app can say why startup is slow", async () => {
+  await web.persistHistoryItems([item("slow-import", 10, { savedPath: "memory://slow-import" })]);
+  await web.persistHistoryFullImages([{ id: "slow-import", imageB64: "AQID" }]);
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  useHost(createFakeLibrary({ putDelay: () => gate }).service);
+  const choosing = storage.usesHistoryLibrary();
+  for (let i = 0; i < 50 && !storage.webHistoryImportState().running; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(storage.webHistoryImportState().running, true);
+  release();
+  assert.equal(await choosing, true);
+  assert.deepEqual(storage.webHistoryImportState(), { running: false, imported: 1, failed: false });
 });
 
 test("hosts without a working library keep using IndexedDB", async () => {

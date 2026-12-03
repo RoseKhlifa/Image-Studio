@@ -44,6 +44,22 @@ type HistoryBackend = {
 let backendPromise: Promise<HistoryBackend> | null = null;
 const pendingWrites = new Set<Promise<unknown>>();
 
+export type WebHistoryImportState = {
+  // 正在把旧版留在 WebView 里的历史导入数据库。
+  running: boolean;
+  // 这次启动导入了多少条。
+  imported: number;
+  // 导入没有完成，这次启动继续用 WebView 的存储。
+  failed: boolean;
+};
+
+let importState: WebHistoryImportState = { running: false, imported: 0, failed: false };
+
+// 第一次导入可能要把几百张图写成文件，界面据此提示用户稍等。
+export function webHistoryImportState(): WebHistoryImportState {
+  return { ...importState };
+}
+
 function historyBackend(): Promise<HistoryBackend> {
   if (!backendPromise) backendPromise = chooseHistoryBackend();
   return backendPromise;
@@ -52,6 +68,7 @@ function historyBackend(): Promise<HistoryBackend> {
 // 只给测试用：下次调用时重新选择存储位置。
 export function resetHistoryBackendForTests(): void {
   backendPromise = null;
+  importState = { running: false, imported: 0, failed: false };
 }
 
 function trackWrite<T>(write: Promise<T>): Promise<T> {
@@ -108,15 +125,24 @@ async function chooseHistoryBackend(): Promise<HistoryBackend> {
 // 第一次导入：IndexedDB 和兼容状态文件里的历史都写进数据库。全部确认写入后返回 true；
 // IndexedDB 读不出来时返回 false，不做导入完成的标记，下次启动再导入一次。写入失败会抛错。
 async function importWebHistory(): Promise<boolean> {
-  const webItems = await readWebHistory();
-  const compat = await LoadCompatibilityState().catch(() => null);
-  const compatImages = compatFullImages(compat);
-  const items = mergeHistoryForImport(webItems ?? [], compatHistory(compat));
-  await putHistoryAndVerify(items, async (id) => (webItems ? await webFullImage(id) : "") || compatImages.get(id) || "");
-  if (!webItems) return false;
-  await LibraryMarkWebImported();
-  await web.clearHistoryStorage().catch(() => undefined);
-  return true;
+  importState = { running: true, imported: 0, failed: false };
+  try {
+    const webItems = await readWebHistory();
+    const compat = await LoadCompatibilityState().catch(() => null);
+    const compatImages = compatFullImages(compat);
+    const items = mergeHistoryForImport(webItems ?? [], compatHistory(compat));
+    await putHistoryAndVerify(items, async (id) => (webItems ? await webFullImage(id) : "") || compatImages.get(id) || "");
+    importState = { ...importState, imported: items.length };
+    if (!webItems) return false;
+    await LibraryMarkWebImported();
+    await web.clearHistoryStorage().catch(() => undefined);
+    return true;
+  } catch (error) {
+    importState = { ...importState, failed: true };
+    throw error;
+  } finally {
+    importState = { ...importState, running: false };
+  }
 }
 
 // 导入之后又暂存进 IndexedDB 的记录：只补导入之后新建、数据库里还没有的条目。更早的条目
