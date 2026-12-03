@@ -6,18 +6,21 @@
 
 - 文生图与图生图，支持多张参考图。
 - 桌面端图生图批处理:可在图生图里切换到批处理模式，按目录逐张处理图片，默认保存回原图目录，也可单独指定输出目录。详见 [batch-img2img](./batch-img2img/README.md)。
+- 循环出图:文生图和图生图都可以按设定的张数(默认 10，最多 99)和并发(默认 2，最多 9)持续出图，可以自动另存为到指定目录。
 - 输入图源:文件对话框、拖拽窗口、剪贴板粘贴、历史复用、双击历史项设为源图。
-- 参数:Auto 与固定尺寸、Auto / high / medium / low 质量、PNG / JPEG / WebP 输出格式、seed、negative prompt、风格 chip。
+- 参数:Auto 与固定尺寸、质量(自动 / 极高 / 超高 / 精修 / 标准 / 快速，可选档位取决于模型)、PNG / JPEG / WebP 输出格式(GPT Image 2.6 还支持 GIF 动图和 SVG，见 [gpt-image-26-formats.md](./gpt-image-26-formats.md))、seed、negative prompt、风格 chip。
 - 尺寸语义:比例与分辨率是同一个 `size` 的拆分视图；当比例切到 `Auto` 时，底层尺寸会整体交给上游决定。细节见 [size-auto.md](./size-auto.md)。
 - 参数预设:可在提示词上方的独立预设分区里展开查看、直接切换，并通过保存/新建/管理弹窗维护常用尺寸、质量、输出格式、风格与批量张数组合。
 - 比例管理:内置常用宽高比，也支持通过「自定义比例」弹窗添加多个用户自定义宽高比并持久化保存；新增比例会立即出现在参数按钮区，并按当前 1K / 2K / 4K 档位自动换算尺寸。
-- 双 API 形态:
-  - Responses API:POST `/v1/responses`，使用 `image_generation` 工具，SSE 流式接收事件。
-  - Images API:POST `/v1/images/generations` 与 `/v1/images/edits`。
+- 三类上游:
+  - OpenAI / 兼容中转:Responses API(POST `/v1/responses`，使用 `image_generation` 工具，通过 HTTP SSE 或 WebSocket 接收事件)或 Images API(POST `/v1/images/generations` 与 `/v1/images/edits`，默认请求流式返回)。
+  - Google Gemini:原生 Interactions API。
+  - Grok / xAI:原生 Imagine API。
+  - Google 与 Grok 不支持蒙版。
 - 参数策略:
   - `OpenAI 标准`:只发送官方公开字段。
   - `兼容中转扩展`:额外发送部分 relay 常见扩展字段，例如 seed / negative_prompt。
-- prompt 辅助:prompt 历史、内置模板、一键 AI 优化 prompt；Responses API 请求默认要求上游按原始 prompt 生成。
+- prompt 辅助:prompt 历史、内置模板、一键 AI 优化 prompt、从画布图片反推 prompt(这两项需要选一个 Responses API 配置作为 AI 渠道)；Responses API 请求默认要求上游按原始 prompt 生成。
 
 ## 画板
 
