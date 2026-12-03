@@ -1098,6 +1098,7 @@ test("runtimeHost routes config backups to the Android shell", async () => {
       ReadOwnConfigBackup: "",
       PickConfigBackup: { name: "image-studio-config.json", text: "{}" },
       UsePickedConfigBackup: null,
+      ChooseConfigBackupFile: true,
     });
   }, async () => {
     const runtimeHost = await loadRuntimeHost();
@@ -1107,12 +1108,14 @@ test("runtimeHost routes config backups to the Android shell", async () => {
     assert.equal(await runtimeHost.ReadOwnConfigBackup(), "");
     assert.deepEqual(await runtimeHost.PickConfigBackup(), { name: "image-studio-config.json", text: "{}" });
     assert.equal(await runtimeHost.UsePickedConfigBackup(), null);
+    assert.equal(await runtimeHost.ChooseConfigBackupFile(), true);
     assert.deepEqual(calls, [
       { method: "GetConfigBackupInfo", args: [] },
       { method: "WriteConfigBackup", args: ['{"kind":"x"}'] },
       { method: "ReadOwnConfigBackup", args: [] },
       { method: "PickConfigBackup", args: [] },
       { method: "UsePickedConfigBackup", args: [] },
+      { method: "ChooseConfigBackupFile", args: [] },
     ]);
   });
 });
@@ -1120,12 +1123,13 @@ test("runtimeHost routes config backups to the Android shell", async () => {
 test("runtimeHost Android config backup reads fail quietly and a cancelled pick is null", async () => {
   const calls = [];
   await withPatchedGlobals(async () => {
-    installAndroidInvoke(calls, { PickConfigBackup: null });
+    installAndroidInvoke(calls, { PickConfigBackup: null, ChooseConfigBackupFile: null });
   }, async () => {
     const runtimeHost = await loadRuntimeHost();
     assert.equal(await runtimeHost.GetConfigBackupInfo(), null);
     assert.equal(await runtimeHost.ReadOwnConfigBackup(), "");
     assert.equal(await runtimeHost.PickConfigBackup(), null);
+    assert.equal(await runtimeHost.ChooseConfigBackupFile(), null);
     await assert.rejects(runtimeHost.WriteConfigBackup("{}"), /unexpected WriteConfigBackup/);
   });
 });

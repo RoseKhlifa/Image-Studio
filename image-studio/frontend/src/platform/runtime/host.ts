@@ -711,6 +711,13 @@ export function UsePickedConfigBackup(): Promise<void> {
   return invokeAndroid<void>(unsupportedMessage, "UsePickedConfigBackup");
 }
 
+// Android 9 不能自己在 Documents 里建文件：用系统保存对话框选一次位置。
+// 取消时返回 null，否则返回所选文件能不能用来保存备份。
+export function ChooseConfigBackupFile(): Promise<boolean | null> {
+  return invokeAndroid<boolean | null>(unsupportedMessage, "ChooseConfigBackupFile")
+    .then((chosen) => (typeof chosen === "boolean" ? chosen : null));
+}
+
 export function LoadCompatibilityState(): Promise<CompatibilityStateLike | null> {
   if (hasServiceMethod("LoadCompatibilityState")) {
     return invokeService<CompatibilityStateLike>(unsupportedMessage, "LoadCompatibilityState")
