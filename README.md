@@ -144,6 +144,16 @@ Windows 便携版、MSIX、不依赖 WebView 的 Gio 原生版，以及抢先体
 
 </details>
 
+## 路线图
+
+Image Studio 会继续朝「轻量的生图工作台」打磨，接下来的重点方向：
+
+- **画布**：更完整的画布编辑能力，让生成、修改和对比都能在一块画布上完成。
+- **更多上游**：持续跟进主流图像模型和接口。
+- **批处理与自动化**：更灵活的批量任务，减少重复操作。
+
+想要什么功能，欢迎到 [Issues](https://github.com/RoseKhlifa/Image-Studio/issues) 提出。
+
 ## License
 
 [GNU AGPL v3.0](./LICENSE) © 2026
