@@ -695,6 +695,9 @@ export function CheckForAppUpdate(): Promise<AppUpdateInfoLike | null> {
     return invokeService<AppUpdateInfoLike>(unsupportedMessage, "CheckForAppUpdate")
       .catch(() => null);
   }
+  if (canInvokeAndroidMethod("CheckForAppUpdate")) {
+    return invokeAndroid<AppUpdateInfoLike>(unsupportedMessage, "CheckForAppUpdate").catch(() => null);
+  }
   return Promise.resolve(null);
 }
 
@@ -703,28 +706,38 @@ export function CheckForAppUpdateManually(): Promise<AppUpdateInfoLike | null> {
   if (hasServiceMethod("CheckForAppUpdateManually")) {
     return invokeService<AppUpdateInfoLike>(unsupportedMessage, "CheckForAppUpdateManually");
   }
+  if (canInvokeAndroidMethod("CheckForAppUpdateManually")) {
+    return invokeAndroid<AppUpdateInfoLike>(unsupportedMessage, "CheckForAppUpdateManually");
+  }
   return CheckForAppUpdate();
 }
 
-// 宿主能检查更新（目前只有桌面端）。
+// 宿主能检查更新（桌面端和 Android）。
 export function canCheckForAppUpdates(): boolean {
-  return hasServiceMethod("CheckForAppUpdate");
+  return hasServiceMethod("CheckForAppUpdate") || canInvokeAndroidMethod("CheckForAppUpdate");
 }
 
-// 宿主能在应用内下载并安装更新（目前只有桌面端）。
+// 宿主能在应用内下载并安装更新（桌面端和 Android）。
 export function canInstallAppUpdatesInApp(): boolean {
-  return hasServiceMethod("StartAppUpdate") && hasServiceMethod("InstallAppUpdate");
+  if (hasServiceMethod("StartAppUpdate") && hasServiceMethod("InstallAppUpdate")) return true;
+  return canInvokeAndroidMethod("StartAppUpdate") && canInvokeAndroidMethod("InstallAppUpdate");
 }
 
 export const APP_UPDATE_STATUS_EVENT = "app-update:status";
 
 export function StartAppUpdate(): Promise<AppUpdateStatusLike> {
+  if (!hasServiceMethod("StartAppUpdate") && canInvokeAndroidMethod("StartAppUpdate")) {
+    return invokeAndroid<AppUpdateStatusLike>(unsupportedMessage, "StartAppUpdate");
+  }
   return invokeService<AppUpdateStatusLike>(unsupportedMessage, "StartAppUpdate");
 }
 
 export function CancelAppUpdate(): Promise<AppUpdateStatusLike | null> {
   if (hasServiceMethod("CancelAppUpdate")) {
     return invokeService<AppUpdateStatusLike>(unsupportedMessage, "CancelAppUpdate");
+  }
+  if (canInvokeAndroidMethod("CancelAppUpdate")) {
+    return invokeAndroid<AppUpdateStatusLike>(unsupportedMessage, "CancelAppUpdate");
   }
   return Promise.resolve(null);
 }
@@ -733,17 +746,27 @@ export function GetAppUpdateStatus(): Promise<AppUpdateStatusLike | null> {
   if (hasServiceMethod("GetAppUpdateStatus")) {
     return invokeService<AppUpdateStatusLike>(unsupportedMessage, "GetAppUpdateStatus").catch(() => null);
   }
+  if (canInvokeAndroidMethod("GetAppUpdateStatus")) {
+    return invokeAndroid<AppUpdateStatusLike>(unsupportedMessage, "GetAppUpdateStatus").catch(() => null);
+  }
   return Promise.resolve(null);
 }
 
-// 成功后应用会在片刻后退出，由安装程序或新版本接手。
+// 桌面端成功后应用会在片刻后退出，由安装程序或新版本接手；
+// Android 会打开系统安装界面（第一次先打开“安装未知应用”的授权页）。
 export function InstallAppUpdate(): Promise<void> {
+  if (!hasServiceMethod("InstallAppUpdate") && canInvokeAndroidMethod("InstallAppUpdate")) {
+    return invokeAndroid<void>(unsupportedMessage, "InstallAppUpdate");
+  }
   return invokeService<void>(unsupportedMessage, "InstallAppUpdate");
 }
 
 export function ConsumeAppUpdateOutcome(): Promise<AppUpdateOutcomeLike | null> {
   if (hasServiceMethod("ConsumeAppUpdateOutcome")) {
     return invokeService<AppUpdateOutcomeLike>(unsupportedMessage, "ConsumeAppUpdateOutcome").catch(() => null);
+  }
+  if (canInvokeAndroidMethod("ConsumeAppUpdateOutcome")) {
+    return invokeAndroid<AppUpdateOutcomeLike>(unsupportedMessage, "ConsumeAppUpdateOutcome").catch(() => null);
   }
   return Promise.resolve(null);
 }

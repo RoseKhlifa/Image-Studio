@@ -1038,3 +1038,53 @@ test("runtimeHost Android ImportUpstreamConfigFromFile reads through the system 
     assert.deepEqual(calls, [{ method: "ImportUpstreamConfigFromFile", args: [] }]);
   });
 });
+
+test("runtimeHost routes in-app updates to the Android shell", async () => {
+  const calls = [];
+  await withPatchedGlobals(async () => {
+    installAndroidInvoke(calls, {
+      CheckForAppUpdate: { hasUpdate: true, latestVersion: "1.4.1", installKind: "android", canInstall: true },
+      CheckForAppUpdateManually: { hasUpdate: false, currentVersion: "1.4.1" },
+      StartAppUpdate: { phase: "downloading", version: "1.4.1", received: 0, total: 10 },
+      GetAppUpdateStatus: { phase: "ready", version: "1.4.1", received: 10, total: 10 },
+      CancelAppUpdate: { phase: "idle", received: 0, total: 0 },
+      InstallAppUpdate: null,
+      ConsumeAppUpdateOutcome: { result: "updated", fromVersion: "1.4.0", toVersion: "1.4.1" },
+    });
+  }, async () => {
+    const runtimeHost = await loadRuntimeHost();
+    assert.equal(runtimeHost.canCheckForAppUpdates(), true);
+    assert.equal(runtimeHost.canInstallAppUpdatesInApp(), true);
+    assert.equal((await runtimeHost.CheckForAppUpdate()).installKind, "android");
+    assert.equal((await runtimeHost.CheckForAppUpdateManually()).hasUpdate, false);
+    assert.equal((await runtimeHost.StartAppUpdate()).phase, "downloading");
+    assert.equal((await runtimeHost.GetAppUpdateStatus()).phase, "ready");
+    assert.equal((await runtimeHost.CancelAppUpdate()).phase, "idle");
+    assert.equal(await runtimeHost.InstallAppUpdate(), null);
+    assert.equal((await runtimeHost.ConsumeAppUpdateOutcome()).result, "updated");
+    assert.deepEqual(calls, [
+      "CheckForAppUpdate",
+      "CheckForAppUpdateManually",
+      "StartAppUpdate",
+      "GetAppUpdateStatus",
+      "CancelAppUpdate",
+      "InstallAppUpdate",
+      "ConsumeAppUpdateOutcome",
+    ].map((method) => ({ method, args: [] })));
+  });
+});
+
+test("runtimeHost Android update failures stay quiet unless the user is waiting", async () => {
+  const calls = [];
+  await withPatchedGlobals(async () => {
+    installAndroidInvoke(calls, {});
+  }, async () => {
+    const runtimeHost = await loadRuntimeHost();
+    assert.equal(await runtimeHost.CheckForAppUpdate(), null);
+    assert.equal(await runtimeHost.GetAppUpdateStatus(), null);
+    assert.equal(await runtimeHost.ConsumeAppUpdateOutcome(), null);
+    await assert.rejects(runtimeHost.CheckForAppUpdateManually(), /unexpected CheckForAppUpdateManually/);
+    await assert.rejects(runtimeHost.StartAppUpdate(), /unexpected StartAppUpdate/);
+    await assert.rejects(runtimeHost.InstallAppUpdate(), /unexpected InstallAppUpdate/);
+  });
+});
