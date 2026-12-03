@@ -51,14 +51,16 @@
 
 ## 设置
 
-- 上游配置:API 形态、BASE_URL、API Key、请求模型 ID、连接测试。Responses API 和 Images API 都只填写一个请求模型 ID。
+- 上游配置:可以保存多套 profile 随时切换，生图和 AI 操作可以分别指定渠道。每套填写服务商、API 形态(仅 OpenAI / 兼容中转)、BASE_URL、API Key、请求模型 ID，可以测试连接，并可设置 Responses 传输方式(HTTP SSE / WebSocket)、并发数量限制和备用上游。
 - API Key:
   - 桌面端使用系统安全存储(Keychain / Credential Manager / Secret Service)。
   - Android 壳层使用应用私有 SharedPreferences。
-- 主题:深色 / 浅色。
+- 主题:跟随系统 / 浅色 / 深色。
 - 字号:小 / 中 / 大。
 - 参数编辑:桌面端与 Android 端都共用同一套比例 / 分辨率 / 质量语义，差异只体现在展示形态与触控交互。
-- 输出目录选择、打开输出目录、历史导入 / 导出、清除 API Key、清空历史。
+- 运行与网络:内核执行方式(auto / local / remote)、代理服务器(不使用 / 系统配置 / 自定义)、失败自动重试(开关与次数)、流式预览保护。
+- 通知与提示:任务提示音、系统通知。
+- 输出目录选择、打开输出目录、生成后保存提示、日志保留、退出时清理预览缓存、历史导入 / 导出、清除 API Key、清空历史。
 - 关于窗口:版本号、AGPLv3 协议、GitHub、Issues。
 - 检查更新:启动时和运行期间每 6 小时自动检查(可改为仅手动检查)，桌面端和 Android 都能在应用内下载、校验并安装新版本。
 - 配置备份(Android):自动把上游配置和设置写到 `Documents/ImageStudio`，卸载后仍保留；重装后在首页引导卡片或设置里点“从备份恢复”。备份不含 API Key 和历史记录。
