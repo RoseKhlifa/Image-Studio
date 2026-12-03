@@ -4,7 +4,7 @@
 
 ## 环境约定
 
-- 工作目录：`/Users/lin/Image-Studio`
+- 工作目录：`/Users/lin/Image-Studio`(本文命令都以这台 macOS 机器为例，请把路径换成你自己的仓库位置)
 - 安卓壳工程：`android-shell/`
 - 前端工程：`image-studio/frontend/`
 - MuMu ADB：
@@ -13,6 +13,7 @@
 /Applications/MuMuPlayer.app/Contents/MacOS/MuMuEmulator.app/Contents/MacOS/tools/adb
 ```
 
+- Windows 上可以用 Android SDK `platform-tools` 里的 `adb`，连接同一个设备地址。
 - 常用设备地址：`127.0.0.1:16384`
 - Debug 包名：`top.gptcodex.imagestudio.android.debug`
 - MuMu 窗口获得焦点时，`Ctrl + Cmd + R` 可切换横竖屏。
