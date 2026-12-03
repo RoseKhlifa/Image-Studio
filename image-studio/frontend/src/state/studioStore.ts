@@ -75,11 +75,12 @@ import {
 import {
   createCompatibilityExportChangeDetector,
   importCompatibilityStateIfNewer,
+  readAutoCheckAppUpdates,
   readIgnoredReleaseTag,
   scheduleCompatibilityExport,
   writeIgnoredReleaseTag,
 } from "../lib/compatState";
-import { normalizeAppUpdateInfo } from "../lib/appUpdate.ts";
+import { IDLE_APP_UPDATE_STATUS, normalizeAppUpdateInfo } from "../lib/appUpdate.ts";
 import { appVersion } from "../lib/version.ts";
 import { normalizeSavePromptRequest, type SavePromptRequest } from "../lib/savePromptState";
 import { detectImageMimeTypeFromBase64, prioritizeImageSource } from "../lib/images";
@@ -739,6 +740,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   ignoredReleaseTag: readIgnoredReleaseTag(),
   appUpdate: null,
   appUpdateModalOpen: false,
+  appUpdateStatus: { ...IDLE_APP_UPDATE_STATUS },
+  appUpdateChecking: false,
+  autoCheckAppUpdates: readAutoCheckAppUpdates(),
   promptHistory: [],
   promptTemplates: [],
   batchCount: 1,
@@ -1786,6 +1790,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         ignoredReleaseTag: readIgnoredReleaseTag(),
         appUpdate: null,
         appUpdateModalOpen: false,
+        autoCheckAppUpdates: readAutoCheckAppUpdates(),
       });
       return;
     }
@@ -1832,6 +1837,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const completionNotification = readCompletionNotificationConfig();
     const completionNotificationPermission = readSystemNotificationPermission();
     const ignoredReleaseTag = readIgnoredReleaseTag();
+    const autoCheckAppUpdates = readAutoCheckAppUpdates();
     const noPromptRevision = true;
     const proxyConfig = loadProxyConfig();
     let outputFormat: OutputFormatValue = "png";
@@ -2108,6 +2114,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       ignoredReleaseTag,
       appUpdate: null,
       appUpdateModalOpen: false,
+      autoCheckAppUpdates,
     });
     enableCompatibilityExport();
     void backfillHistoryPreviewRefs(items);

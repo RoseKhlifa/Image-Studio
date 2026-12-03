@@ -47,6 +47,7 @@ import { normalizeAutoRetryCount } from "../../../../shared/kernel/requestModel.
 
 const SCHEMA_VERSION = 1;
 const MARKER_KEY = "gptcodex.compatStateUpdatedAt";
+const AUTO_CHECK_APP_UPDATES_KEY = "gptcodex.autoCheckAppUpdates";
 
 type AdvancedFloatingPanelPrefs = {
   x?: number;
@@ -562,6 +563,16 @@ export function writeIgnoredReleaseTag(value: string): void {
   const trimmed = value.trim();
   if (trimmed) writeLocalStorageString("gptcodex.ignoredReleaseTag", trimmed);
   else removeLocalStorage("gptcodex.ignoredReleaseTag");
+}
+
+// 自动检查更新默认开启，只在关闭时记录 "0"。
+export function readAutoCheckAppUpdates(): boolean {
+  return readLocalStorageString(AUTO_CHECK_APP_UPDATES_KEY) !== "0";
+}
+
+export function writeAutoCheckAppUpdates(value: boolean): void {
+  if (value) removeLocalStorage(AUTO_CHECK_APP_UPDATES_KEY);
+  else writeLocalStorageString(AUTO_CHECK_APP_UPDATES_KEY, "0");
 }
 
 function advancedFloatingPanelStorageKey(): string {
