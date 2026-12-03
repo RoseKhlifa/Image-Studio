@@ -15,6 +15,13 @@ Current scope:
 - Active image generation and editing requests use a `dataSync` foreground
   service, a low-priority notification, and a bounded partial wake lock so a
   user-started request can continue after the app moves to the background
+- In-app updates: the shell fetches and verifies the signed update manifest,
+  downloads the APK, checks its SHA-256 and hands it to the system installer
+  (`AppUpdate*.kt`, `UpdateDownloader.kt`)
+- Config backup: upstream profiles and settings are written to
+  `Documents/ImageStudio/image-studio-config.json` and restored through the
+  system file picker (`ConfigBackupStore.kt`); API keys and history are not
+  included
 - Desktop-only backend features that still depend on the Go/Wails runtime are
   surfaced as explicit "not implemented in Android shell yet" errors
 
