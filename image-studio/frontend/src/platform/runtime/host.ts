@@ -58,6 +58,9 @@ import type {
   ImportedImageLike,
   JobStartedLike,
   KernelRuntimeMode,
+  LibraryHistoryCursorLike,
+  LibraryHistoryPageLike,
+  LibraryStatusLike,
   MediaAssetRefLike,
   PickedConfigBackupLike,
   ProbeUpstreamOptionsLike,
@@ -67,6 +70,7 @@ import type {
   PromptOptimizeOptionsLike,
   SelectFileResponseLike,
   SelectFilesResponseLike,
+  StorageStatusLike,
 } from "./hostTypes.ts";
 
 const remoteJobControllers = new Map<string, AbortController>();
@@ -731,6 +735,69 @@ export function SaveCompatibilityState(state: CompatibilityStateLike): Promise<v
     return invokeService<void>(unsupportedMessage, "SaveCompatibilityState", state);
   }
   return Promise.resolve();
+}
+
+// 历史记录和设置可以交给宿主的本地数据库保存，不再只放在 WebView 的存储里。
+// 桌面端由 Go 后端提供；Android 壳提供同名方法后也会走这里，旧版壳会拒绝这些
+// 调用，前端随之继续使用 IndexedDB。
+export function canUseHostLibrary(): boolean {
+  return hasServiceMethod("LibraryStatus") || detectHostKind() === "android-shell";
+}
+
+function invokeLibrary<T>(method: string, ...args: unknown[]): Promise<T> {
+  if (hasServiceMethod(method)) return invokeService<T>(unsupportedMessage, method, ...args);
+  if (detectHostKind() === "android-shell") return invokeAndroid<T>(unsupportedMessage, method, ...args);
+  return Promise.reject(new Error(unsupportedMessage(method)));
+}
+
+export function LibraryStatus(): Promise<LibraryStatusLike> {
+  return invokeLibrary<LibraryStatusLike>("LibraryStatus");
+}
+
+export function LibraryMarkWebImported(): Promise<void> {
+  return invokeLibrary<void>("LibraryMarkWebImported");
+}
+
+export function LibraryHistoryPage(cursor: LibraryHistoryCursorLike | null, limit: number): Promise<LibraryHistoryPageLike> {
+  return invokeLibrary<LibraryHistoryPageLike>("LibraryHistoryPage", cursor, limit);
+}
+
+export function LibraryHistoryAll(limit = 0): Promise<unknown[]> {
+  return invokeLibrary<unknown[] | null>("LibraryHistoryAll", limit).then((items) => items ?? []);
+}
+
+export function LibraryHistoryPut(items: unknown[]): Promise<void> {
+  return invokeLibrary<void>("LibraryHistoryPut", items);
+}
+
+export function LibraryHistoryMissing(ids: string[]): Promise<string[]> {
+  return invokeLibrary<string[] | null>("LibraryHistoryMissing", ids).then((missing) => missing ?? []);
+}
+
+export function LibraryHistoryDelete(ids: string[]): Promise<void> {
+  return invokeLibrary<void>("LibraryHistoryDelete", ids);
+}
+
+export function LibraryHistoryDeleteBefore(cutoff: number): Promise<string[]> {
+  return invokeLibrary<string[] | null>("LibraryHistoryDeleteBefore", Math.floor(cutoff)).then((ids) => ids ?? []);
+}
+
+export function LibraryHistoryClear(): Promise<string[]> {
+  return invokeLibrary<string[] | null>("LibraryHistoryClear").then((ids) => ids ?? []);
+}
+
+export function LibrarySettings(): Promise<Record<string, string>> {
+  return invokeLibrary<Record<string, string> | null>("LibrarySettings").then((settings) => settings ?? {});
+}
+
+export function LibrarySettingsUpdate(set: Record<string, string>, remove: string[]): Promise<void> {
+  return invokeLibrary<void>("LibrarySettingsUpdate", set, remove);
+}
+
+// 数据目录和输出目录所在磁盘的剩余空间；宿主不支持时返回 null。
+export function StorageStatus(): Promise<StorageStatusLike | null> {
+  if (!hasServiceMethod("StorageStatus") && detectHostKind() !== "android-shell") return Promise.resolve(null);
+  return invokeLibrary<StorageStatusLike>("StorageStatus").catch(() => null);
 }
 
 export function CheckForAppUpdate(): Promise<AppUpdateInfoLike | null> {
