@@ -78,21 +78,22 @@ Windows 便携版、MSIX、不依赖 WebView 的 Gio 原生版，以及抢先体
 
 目前没有在线 Web 版。仓库里的浏览器预览只用于前端调试，不能直接作为网页服务使用。
 
-## 快速上手
+## 快速开始
 
-1. 安装应用
-   - 稳定版本:到 [RoseKhlifa/Image-Studio Releases](https://github.com/RoseKhlifa/Image-Studio/releases) 下载。
-   - 抢先体验当前分支的最新改动:到 [DR-lin-eng/Image-Studio Actions · release.yml](https://github.com/DR-lin-eng/Image-Studio/actions/workflows/release.yml) 下载最近一次成功构建的 artifact。
-     Windows 上这类 CI `exe` 如果没有签名，可能会被 Win11 Smart App Control / SmartScreen 拦截，因此只建议用于内部测试。
-   - 各平台安装包区别、命名规则和选择建议见 [docs/packages.md](./docs/packages.md)。
-2. 首次启动后打开「上游配置」，填写 API 形态、BASE_URL、API Key、请求模型 ID。
-3. 根据上游能力选择 API 形态
-   - Responses API:更适合长推理、抗 524/504。
-   - Images API:更适合只提供标准图像接口的兼容上游。
-4. 输入 prompt，设置比例、质量、输出格式和风格；如果内置比例不够，可以打开「自定义比例」弹窗保存常用宽高比。
-5. 点击「生成」，或使用 `Cmd/Ctrl + Enter`。
+1. 安装后首次启动，会自动打开「上游配置」。
+2. 选择服务商，填写 BASE_URL、API Key 和模型 ID：
 
-更完整的配置与参数策略说明见 [docs/usage.md](./docs/usage.md)。
+   | 服务商 | 接口 | BASE_URL |
+   |---|---|---|
+   | OpenAI 及兼容中转 | Responses API 或 Images API | `https://api.openai.com` 或中转站根地址 |
+   | Google Gemini | 原生 Interactions API | `https://generativelanguage.googleapis.com` |
+   | Grok / xAI | 原生 Imagine API | `https://api.x.ai` |
+
+3. OpenAI 及兼容上游还要选择 API 形态：上游支持 Responses API 时优先用它，长推理最稳；只提供标准图像接口时选 Images API。
+4. 点「测试连接」确认配置可用，然后保存。
+5. 输入提示词，选好比例、质量和输出格式，点「生成」或按 `Ctrl + Enter`（macOS 为 `Cmd + Enter`）。
+
+配置细节和参数策略见[使用说明](./docs/usage.md)。
 
 ## 遇到问题先排查
 
