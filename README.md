@@ -14,6 +14,8 @@ Responses API（HTTP SSE / WebSocket）与标准 Images API 双模式，长时�
 [![License](https://img.shields.io/badge/license-AGPL--3.0-b22222?style=flat-square)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-6b7280?style=flat-square)](https://github.com/RoseKhlifa/Image-Studio/releases/latest)
 
+<img src="./docs/picture/mac.png" alt="Image Studio macOS 版：按日期分组的历史记录" width="72%" />&nbsp;<img src="./docs/picture/android.jpg" alt="Image Studio Android 版：画布与参考图" width="23%" />
+
 </div>
 
 Image Studio 面向 OpenAI 兼容图像上游，重点解决长时间图像推理在 Cloudflare / Nginx 后面容易遇到的 524/504 断连问题。Responses API 模式支持 `HTTP SSE` 与 `WebSocket mode` 两种传输；Images API 模式则兼容标准 `/v1/images/generations` 与 `/v1/images/edits`。
