@@ -12,11 +12,14 @@ require (
 	golang.org/x/image v0.41.0
 	golang.org/x/sys v0.30.0
 	image-studio/shared/compat v0.0.0
+	image-studio/shared/updater v0.0.0
 )
 
 replace github.com/yuanhua/image-gptcodex => ../go-cli
 
 replace image-studio/shared/compat => ../shared/compat-go
+
+replace image-studio/shared/updater => ../shared/updater-go
 
 require (
 	al.essio.dev/pkg/shellescape v1.5.1 // indirect
