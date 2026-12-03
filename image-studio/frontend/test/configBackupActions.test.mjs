@@ -130,6 +130,10 @@ function createHost(overrides = {}) {
     usePicked: async () => {
       host.calls.push("usePicked");
     },
+    chooseFile: async () => {
+      host.calls.push("choose");
+      return null;
+    },
     confirm: (message) => {
       host.confirms.push(message);
       return host.answer;
@@ -232,6 +236,43 @@ test("Android 9 does not auto-backup until a backup file is chosen", async () =>
   await settle();
   assert.equal(store.getState().configBackup.supported, false);
   assert.equal(host.written.length, 0);
+});
+
+test("on Android 9 backing up by hand first asks where the backup goes", async () => {
+  installStorage();
+  const store = createStore();
+  const host = createHost();
+  host.info = { supported: false, location: LOCATION, lastWrittenAt: 0 };
+  const choices = [null, false, true];
+  host.chooseFile = async () => {
+    host.calls.push("choose");
+    const chosen = choices.shift();
+    if (chosen) host.info = { supported: true, location: LOCATION, lastWrittenAt: 0 };
+    return chosen;
+  };
+  const actions = createConfigBackupActions(store, host, 0);
+  await actions.start();
+
+  await actions.backupConfigNow();
+  assert.equal(host.written.length, 0, "cancelled");
+  assert.equal(store.toasts.length, 0);
+
+  await actions.backupConfigNow();
+  assert.equal(host.written.length, 0);
+  assert.match(store.toasts.at(-1).text, /换一个位置/);
+
+  await actions.backupConfigNow();
+  assert.equal(host.written.length, 1);
+  assert.equal(store.getState().configBackup.supported, true);
+  assert.equal(store.toasts.at(-1).kind, "success");
+  assert.equal(store.getState().configBackup.busy, "");
+  assert.deepEqual(host.calls.filter((call) => call === "choose").length, 3);
+
+  // 之后自动备份写到选好的文件。
+  store.setState({ theme: "light" });
+  actions.scheduleAutoBackup();
+  await settle();
+  assert.equal(host.written.length, 2);
 });
 
 test("after its data was cleared the app offers this install's own backup", async () => {

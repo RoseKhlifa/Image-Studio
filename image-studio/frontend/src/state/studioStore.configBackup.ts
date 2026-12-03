@@ -27,6 +27,8 @@ export type ConfigBackupHost = {
   readOwn: () => Promise<string>;
   pick: () => Promise<PickedConfigBackupLike | null>;
   usePicked: () => Promise<void>;
+  // Android 9 先选好备份文件放在哪里；取消时为 null，选的文件不能用时为 false。
+  chooseFile: () => Promise<boolean | null>;
   confirm: (message: string) => boolean;
   // 恢复后重新加载页面，让各处从本地存储重新读取设置。
   reload: () => void;
@@ -185,6 +187,15 @@ export function createConfigBackupActions(store: StateAdapter, host: ConfigBacku
       cancelTimer();
       patch({ busy: "backup" });
       try {
+        if (!state.configBackup.supported) {
+          const chosen = await host.chooseFile();
+          if (chosen === null) return;
+          if (!chosen) {
+            toast("无法使用所选的文件保存备份，请换一个位置再试", "warn");
+            return;
+          }
+          await refreshInfo();
+        }
         await settleWrites();
         const location = await write(store.getState());
         toast(`配置已备份到 ${location}`, "success");
