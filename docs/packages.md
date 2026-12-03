@@ -48,6 +48,8 @@ Windows 用户需要额外注意：Actions 里的 CI artifact 如果没有经过
 - Linux 压缩包
 - Android APK
 
+Windows 裸 `exe` 更新后，文件名会改成新版本的名字，例如 `image-studio-1.4.1-windows-amd64.exe` 更新后变成 `image-studio-1.4.2-windows-amd64.exe`，仍在原来的文件夹里。自己改过名字的 `exe` 保持原名。固定到任务栏或桌面的旧快捷方式需要重新创建。v1.4.1 及更早的版本更新时不改名，所以从 v1.4.0 更新到 v1.4.1 后，文件名仍是 1.4.0；再更新到下一个版本时会自动改过来。
+
 MSIX / Microsoft Store 版不在应用内替换，检查到新版本时会打开发布页。Gio 版目前不支持应用内更新。
 
 Release 附件里的 `SHA256SUMS.txt` 用来校验下载的文件；`update-manifest.json` 和 `update-manifest.json.sig` 是应用内更新用的签名清单，不需要手动下载。

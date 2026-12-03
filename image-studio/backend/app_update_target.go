@@ -115,6 +115,9 @@ func linuxInstallTarget(exe, goarch string, probe installProbe) updater.Target {
 
 // appExecutablePath returns the running executable with symlinks resolved.
 func appExecutablePath() (string, error) {
+	if renamed := renamedAppExecutable.Load(); renamed != nil {
+		return *renamed, nil
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return "", err

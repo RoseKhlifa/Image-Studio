@@ -125,6 +125,9 @@ test("update outcome becomes a toast once there is a result", () => {
     appUpdate.appUpdateOutcomeToast(appUpdate.normalizeAppUpdateOutcome({ result: "updated", fromVersion: "1.3.6", toVersion: "1.4.0", currentVersion: "1.4.0" })),
     { text: "已更新到 v1.4.0", kind: "success" },
   );
+  const renamed = appUpdate.appUpdateOutcomeToast(appUpdate.normalizeAppUpdateOutcome({ result: "updated", fromVersion: "1.4.1", toVersion: "1.4.2", currentVersion: "1.4.2", renamedTo: " image-studio-1.4.2-windows-amd64.exe " }));
+  assert.equal(renamed.kind, "success");
+  assert.match(renamed.text, /^已更新到 v1\.4\.2。程序文件已改名为 image-studio-1\.4\.2-windows-amd64\.exe，还在原来的文件夹里/);
   const failed = appUpdate.appUpdateOutcomeToast(appUpdate.normalizeAppUpdateOutcome({ result: "failed", fromVersion: "1.3.6", toVersion: "1.4.0", currentVersion: "1.3.6" }));
   assert.equal(failed.kind, "warn");
   assert.match(failed.text, /v1\.4\.0 没有完成，当前仍是 v1\.3\.6/);

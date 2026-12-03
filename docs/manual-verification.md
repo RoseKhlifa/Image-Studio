@@ -186,7 +186,8 @@ IMAGE_STUDIO_ANDROID_DEVICE_SMOKE=1 node scripts/verify-local-android-shell.mjs
 1. 打开 **设置 → 关于与反馈 → 检查更新**(Android 为 **设置 → 应用更新**)，手动检查一次。
 2. 在更新窗口点「立即更新」，观察下载进度、校验和安装：
    - Windows 安装版：弹出管理员权限确认，安装后应用自动重启。
-   - Windows 便携版、macOS、Linux 压缩包：安装后应用自动重启。
+   - Windows 便携版：安装后应用自动重启，`exe` 改成新版本的文件名（自己改过名字的除外）。
+   - macOS、Linux 压缩包：安装后应用自动重启。
    - Android：交给系统安装界面确认；第一次更新需要允许 Image Studio 安装应用，装完后手动重新打开。
 3. 重新打开后确认版本号已经更新，并看到更新成功的提示。
 4. Android 配置备份：保存几条上游配置后，确认 `Documents/ImageStudio/image-studio-config.json` 已经生成；卸载重装，在首页或 **设置 → 配置备份** 点「从备份恢复」并选中这个文件。
