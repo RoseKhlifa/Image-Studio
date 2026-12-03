@@ -199,6 +199,12 @@ GOPATH="../.gopath" GOMODCACHE="../.gomodcache" GOCACHE="../.gocache" go test ./
 
 cd ../gio-client
 GOPATH="../.gopath" GOMODCACHE="../.gomodcache" GOCACHE="../.gocache" go test ./...
+
+cd ../shared/compat-go
+GOPATH="../../.gopath" GOMODCACHE="../../.gomodcache" GOCACHE="../../.gocache" go test ./...
+
+cd ../updater-go
+GOPATH="../../.gopath" GOMODCACHE="../../.gomodcache" GOCACHE="../../.gocache" go test ./...
 ```
 
 跨平台内核本地全量验证：
@@ -211,6 +217,7 @@ node scripts/verify-local-platform-kernel.mjs
 
 - `image-studio` 模块
 - `shared/compat-go`
+- `shared/updater-go`
 - `go-cli/pkg/client`
 
 是否能全绿取决于本机 Android SDK / JDK 与 macOS 构建工具是否齐全。
