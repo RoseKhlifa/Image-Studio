@@ -42,6 +42,7 @@ import {
   ReadOwnConfigBackup,
   UsePickedConfigBackup,
   WriteConfigBackup,
+  canBackupConfigToDevice,
   probeCurrentUpstream,
   setKernelRuntimeMode,
 } from "../platform/runtime/host";
@@ -85,6 +86,7 @@ import {
   loadHistoryPage,
 } from "../lib/storage";
 import {
+  configSnapshotInputChanged,
   createCompatibilityExportChangeDetector,
   importCompatibilityStateIfNewer,
   readAutoCheckAppUpdates,
@@ -2197,6 +2199,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     enableCompatibilityExport();
     void backfillHistoryPreviewRefs(items);
     scheduleStartupAppUpdateCheck();
+    scheduleConfigBackupStart();
   },
 
   activateMaskTool: async () => {
@@ -3193,6 +3196,16 @@ function scheduleStartupAppUpdateCheck() {
   }, STARTUP_APP_UPDATE_CHECK_DELAY_MS);
 }
 
+// Android 的配置备份在首屏之后开始：读取备份状态、写一次当前配置，之后设置变化时自动备份。
+const CONFIG_BACKUP_START_DELAY_MS = 2500;
+
+function scheduleConfigBackupStart() {
+  if (!canBackupConfigToDevice()) return;
+  setTimeout(() => {
+    void configBackupActions.start();
+  }, CONFIG_BACKUP_START_DELAY_MS);
+}
+
 async function runStartupAppUpdateCheck() {
   // 已跳过的版本和自动检查开关以 store 里的当前值为准（bootstrap 已从本地存储读入）。
   const { info: updateInfo, shown } = await appUpdateActions.checkForAppUpdates("startup");
@@ -3218,6 +3231,7 @@ useStudioStore.subscribe((state, previous) => {
       localStorage.setItem("gptcodex.frameDurationMs", String(normalizeGIFFrameDurationMs(state.frameDurationMs)));
     } catch {}
   }
+  if (configSnapshotInputChanged(state, previous)) configBackupActions.scheduleAutoBackup();
   if (!compatibilityExportEnabled) return;
   if (!compatibilityExportChanged(state)) return;
   scheduleCompatibilityExport(state);
