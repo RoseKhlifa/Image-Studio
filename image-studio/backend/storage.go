@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -37,7 +38,27 @@ func (s *Service) StorageStatus() (StorageStatus, error) {
 	if root, err := s.resolvedOutputDir(); err == nil {
 		paths = append(paths, root)
 	}
-	return storageStatusFor(paths, diskUsage), nil
+	return storageStatusFor(paths, diskUsageOfClosestDir), nil
+}
+
+// diskUsageOfClosestDir asks about the closest folder that exists. On macOS
+// and Linux the data and output folders are only created when something is
+// first written there, and they will end up on that folder's disk.
+func diskUsageOfClosestDir(path string) (free, total uint64, volume string, err error) {
+	return diskUsage(closestExistingDir(path))
+}
+
+func closestExistingDir(path string) string {
+	for {
+		if info, err := os.Stat(path); err == nil && info.IsDir() {
+			return path
+		}
+		parent := filepath.Dir(path)
+		if parent == path {
+			return path
+		}
+		path = parent
+	}
 }
 
 func storageStatusFor(paths []string, usage diskUsageFunc) StorageStatus {
