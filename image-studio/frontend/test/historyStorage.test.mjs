@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "fake-indexeddb/auto";
 import { IDBCursor, IDBFactory, IDBIndex, IDBObjectStore } from "fake-indexeddb";
-import * as storage from "../src/lib/storage.ts";
+import * as storage from "../src/lib/historyIndexedDB.ts";
 import { mergeHistoryItems } from "../src/lib/history.ts";
 
 const legacy = await new Promise((resolve, reject) => {
@@ -64,7 +64,7 @@ test("date cleanup deletes unloaded old records and their full images while reta
 
 test("single history deletion also removes legacy copies so migration cannot restore deleted records", async () => {
   // A fresh module models restarting after an older client wrote its archive.
-  const storage = await import(`../src/lib/storage.ts?legacy-restart=${Date.now()}`);
+  const storage = await import(`../src/lib/historyIndexedDB.ts?legacy-restart=${Date.now()}`);
   const old = item("legacy", 1000);
   await new Promise((resolve, reject) => {
     const tx = legacy.transaction("keyval", "readwrite");
@@ -89,7 +89,7 @@ test("history merge keeps every batch result beyond the former 120-item limit", 
 });
 
 test("paging never rereads earlier timestamp ties and migrates the legacy database once", async () => {
-  const current = await import(`../src/lib/storage.ts?bounded-reads=${Date.now()}`);
+  const current = await import(`../src/lib/historyIndexedDB.ts?bounded-reads=${Date.now()}`);
   const items = Array.from({ length: 300 }, (_, i) => item(`tie-${String(i).padStart(4, "0")}`, 1000));
   await current.persistHistoryItems(items);
   const open = indexedDB.open;
@@ -145,7 +145,7 @@ test("a version-2 archive stays readable with unchanged metadata and full images
       tx.onerror = () => reject(tx.error);
     });
     old.close();
-    const upgraded = await import(`../src/lib/storage.ts?upgrade-v2=${Date.now()}`);
+    const upgraded = await import(`../src/lib/historyIndexedDB.ts?upgrade-v2=${Date.now()}`);
     const page = await upgraded.loadHistoryPage({ limit: 18 });
     assert.equal(page.items[0].id, "before-upgrade");
     assert.equal(page.items[0].prompt, "prompt before-upgrade");
@@ -185,7 +185,7 @@ test("a transient legacy read failure is retried instead of caching an empty arc
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error);
   });
-  const fresh = await import(`../src/lib/storage.ts?migration-retry=${Date.now()}`);
+  const fresh = await import(`../src/lib/historyIndexedDB.ts?migration-retry=${Date.now()}`);
   const original = IDBObjectStore.prototype.getAll;
   let failed = false;
   IDBObjectStore.prototype.getAll = function (...args) {
