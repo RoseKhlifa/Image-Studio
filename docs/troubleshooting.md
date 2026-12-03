@@ -65,9 +65,9 @@
 |---|---|
 | 桌面端 API Key | 系统安全存储(Keychain / Credential Manager / Secret Service)。 |
 | Android API Key | 应用私有 SharedPreferences。 |
-| 上游配置(API 形态、BASE_URL、模型 ID) | 前端本地存储。 |
-| 历史记录元数据 | IndexedDB。 |
-| 用户偏好 | 前端本地存储。 |
+| 上游配置(API 形态、BASE_URL、模型 ID) | 前端本地存储；桌面端另存一份在数据目录的 `library/library.db`。 |
+| 历史记录元数据 | 桌面端：数据目录的 `library/library.db`(SQLite)。Android 和浏览器预览：IndexedDB。 |
+| 用户偏好 | 前端本地存储；桌面端另存一份在 `library/library.db`，WebView 数据被清掉后启动时自动恢复。 |
 | 生成图片 | 桌面端输出目录下的 `images/`；Android 端优先保存到 MediaStore `Pictures/ImageStudio`。 |
 | 原始响应日志 | 桌面端输出目录下的 `log/`；浏览器/Android 远程内核可能使用虚拟 raw 路径或壳层文件能力。 |
 | 拖入 / 粘贴 / 变换中间图 | Windows 在数据目录下的 `imports/`；macOS / Linux 在系统 config 目录下的 `image-studio/imports/`；Android 端应用私有 `imports` 目录。 |
@@ -90,6 +90,14 @@ log/
 ```
 
 `images/` 存图，`log/` 存 Responses SSE dump 或 Images API JSON 响应，避免图片浏览目录被日志污染。
+
+数据库的结构、目录布局和旧数据的迁移方式见[本地数据格式](./local-data.md)。
+
+## 提示磁盘空间不足
+
+桌面端在启动时和出图后会检查数据目录和输出目录所在的磁盘，剩余空间不到 1 GB 就会提醒。空间用完以后，新图片和历史记录都会保存失败；WebView 的缓存也可能被浏览器内核清掉，不过 v1.4.1 起历史和设置存在数据库里，不受影响。
+
+处理办法：清理提示里那块磁盘；如果提示的是输出目录所在的磁盘，也可以在设置里把输出目录换到空间更大的磁盘。
 
 ## 一直 524 / 504
 
