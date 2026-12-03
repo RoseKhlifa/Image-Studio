@@ -78,13 +78,14 @@ internal fun boundedBinaryResponseLimit(requestedBytes: Long, hardMaxBytes: Long
     return minOf(requested, hardMaxBytes).toInt()
 }
 
-class AndroidImageStudioBridge(
+class AndroidImageStudioBridge internal constructor(
     private val context: Context,
     private val webView: WebView,
     private val launchOpenImageDialog: () -> Unit,
     private val launchImportTextFile: () -> Unit,
     private val launchCreateJsonDocument: (suggestedName: String) -> Unit,
     private val ensureBackgroundTaskNotificationPermission: () -> Unit,
+    private val appUpdateInstallUi: AppUpdateInstallUi,
 ) {
     private val prefs = context.getSharedPreferences("image_studio_android", Context.MODE_PRIVATE)
     private val outputDirKey = "output_dir"
@@ -106,6 +107,15 @@ class AndroidImageStudioBridge(
         }
     }
     private val insecureHostnameVerifier = HostnameVerifier { _, _ -> true }
+    private val appUpdates = AppUpdates.manager(context)
+    private val appUpdateStatusListener: (AppUpdateStatus) -> Unit = { status ->
+        emitEvent(APP_UPDATE_STATUS_EVENT, status.toJson())
+    }
+
+    init {
+        // The page shown now gets download and install progress.
+        appUpdates.statusListener = appUpdateStatusListener
+    }
 
     companion object {
         private const val maxDialogReadBytes: Long = 50L * 1024L * 1024L
@@ -226,6 +236,16 @@ class AndroidImageStudioBridge(
                     null
                 }
                 "IsFullscreen" -> fullscreen
+                "CheckForAppUpdate" -> runAppUpdateTask(requestId) { appUpdates.check(manual = false).toJson() }
+                "CheckForAppUpdateManually" -> runAppUpdateTask(requestId) { appUpdates.check(manual = true).toJson() }
+                "GetAppUpdateStatus" -> appUpdates.status().toJson()
+                "StartAppUpdate" -> runAppUpdateTask(requestId) { appUpdates.start().toJson() }
+                "CancelAppUpdate" -> runAppUpdateTask(requestId) { appUpdates.cancel().toJson() }
+                "InstallAppUpdate" -> runAppUpdateTask(requestId) {
+                    appUpdates.install(appUpdateInstallUi)
+                    null
+                }
+                "ConsumeAppUpdateOutcome" -> runAppUpdateTask(requestId) { appUpdates.consumeOutcome().toJson() }
                 else -> throw UnsupportedOperationException("$method is not implemented in Android shell yet")
             }
             resolve(requestId, result)
@@ -1305,6 +1325,30 @@ class AndroidImageStudioBridge(
         webView.post {
             webView.evaluateJavascript("window.__imageStudioNativeProgress?.(${JSONObject.quote(requestId)}, $serialized)", null)
         }
+    }
+
+    // Update work goes to the network or reads large files; keep it off the
+    // JavaScript bridge thread.
+    private fun runAppUpdateTask(requestId: String, task: () -> Any?): Nothing {
+        thread(name = "image-studio-update") {
+            try {
+                resolve(requestId, task())
+            } catch (error: Exception) {
+                reject(requestId, error.message ?: error.javaClass.simpleName)
+            }
+        }
+        throw EarlyResolve()
+    }
+
+    /** Stops sending events to this page; call before its WebView goes away. */
+    fun detach() {
+        if (appUpdates.statusListener === appUpdateStatusListener) appUpdates.statusListener = null
+    }
+
+    // Delivered like Wails events through the runtime shim (wailsShim.ts).
+    private fun emitEvent(name: String, payload: JSONObject) {
+        val script = "window.runtime && window.runtime.EventsEmit && window.runtime.EventsEmit(${JSONObject.quote(name)}, $payload)"
+        webView.post { webView.evaluateJavascript(script, null) }
     }
 
     private class EarlyResolve : RuntimeException()

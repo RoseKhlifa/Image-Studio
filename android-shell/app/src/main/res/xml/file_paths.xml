@@ -6,4 +6,7 @@
     <files-path
         name="internal_files"
         path="." />
+    <cache-path
+        name="app_updates"
+        path="app-updates/" />
 </paths>

@@ -539,6 +539,17 @@ html[data-target-platform="android-pad"] .android-settings-card-support .android
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+html[data-target-platform="android"] .android-settings-action-grid .android-settings-action-wide,
+html[data-target-platform="android-pad"] .android-settings-action-grid .android-settings-action-wide {
+  grid-column: 1 / -1;
+}
+
+html[data-target-platform="android"] .android-settings-card-update .android-settings-action-grid button:disabled,
+html[data-target-platform="android-pad"] .android-settings-card-update .android-settings-action-grid button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 html[data-target-platform="android"] .android-settings-action-grid button,
 html[data-target-platform="android-pad"] .android-settings-action-grid button {
   border: 1px solid rgb(15 23 42 / 0.06);

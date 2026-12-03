@@ -339,6 +339,16 @@ export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () =>
       activeProfile={activeProfile}
       activeProfileId={activeProfileId}
       apiMode={apiMode}
+      appUpdate={canCheckForAppUpdates() ? {
+        version: appVersion,
+        summary: appUpdateSummary(),
+        available: !!appUpdate?.hasUpdate,
+        checking: appUpdateChecking,
+        autoCheck: autoCheckAppUpdates,
+        onCheck: () => void checkForAppUpdatesManually(),
+        onOpen: openAppUpdateModal,
+        onSetAutoCheck: updateAutoCheckAppUpdates,
+      } : null}
       clearAPIKey={() => void clearAPIKey()}
       clearHistory={() => void clearHistory()}
       exportHistory={() => void exportHistory()}
