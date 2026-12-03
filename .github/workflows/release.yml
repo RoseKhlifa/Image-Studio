@@ -797,11 +797,38 @@ jobs:
           ls -la release-assets/
           cat release-assets/SHA256SUMS.txt
 
+      # 新版本先建成草稿：写好更新说明后在 GitHub 上点 Publish，才会对用户可见，
+      # 并触发 mirror-release-r2.yml 同步到 R2。已发布的 release 重跑时保持已发布状态，
+      # 避免把线上版本撤回成草稿。
+      - name: Detect existing release state
+        id: release_state
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: v${{ needs.prepare-version.outputs.product_version }}
+        run: |
+          err_file="$(mktemp)"
+          if is_draft="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>"$err_file")"; then
+            case "$is_draft" in
+              true|false) ;;
+              *) echo "::error::Unexpected isDraft value for ${RELEASE_TAG}: ${is_draft}"; exit 1 ;;
+            esac
+            echo "Existing release ${RELEASE_TAG} found (draft=${is_draft})."
+            echo "draft=${is_draft}" >> "$GITHUB_OUTPUT"
+          elif grep -qi "not found" "$err_file"; then
+            echo "No release for ${RELEASE_TAG} yet; creating a draft."
+            echo "draft=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Unable to query release ${RELEASE_TAG}: $(cat "$err_file")"
+            exit 1
+          fi
+
       - name: Attach to release
         uses: softprops/action-gh-release@v2
         with:
           name: v${{ needs.prepare-version.outputs.product_version }}
           tag_name: v${{ needs.prepare-version.outputs.product_version }}
+          draft: ${{ steps.release_state.outputs.draft == 'true' }}
           files: release-assets/*
           fail_on_unmatched_files: true
           generate_release_notes: false
