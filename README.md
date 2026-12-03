@@ -15,6 +15,8 @@
 [![License](https://img.shields.io/badge/license-AGPL--3.0-b22222?style=flat-square)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-6b7280?style=flat-square)](https://github.com/RoseKhlifa/Image-Studio/releases/latest)
 
+[下载](#下载) · [核心特性](#核心特性) · [防超时保活](#防超时保活) · [快速开始](#快速开始) · [文档](#文档) · [路线图](#路线图)
+
 <img src="./docs/picture/mac.png" alt="Image Studio macOS 版：按日期分组的历史记录" width="72%" />&nbsp;<img src="./docs/picture/android.jpg" alt="Image Studio Android 版：画布与参考图" width="23%" />
 
 </div>
