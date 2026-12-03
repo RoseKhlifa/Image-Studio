@@ -170,6 +170,28 @@ export type AppUpdateInfoLike = {
   publishedAt?: string;
   body?: string;
   hasUpdate: boolean;
+  source?: string;
+  installKind?: string;
+  canInstall?: boolean;
+  manualReason?: string;
+  required?: boolean;
+  downloadSize?: number;
+};
+
+export type AppUpdateStatusLike = {
+  phase?: string;
+  version?: string;
+  received?: number;
+  total?: number;
+  error?: string;
+  detail?: string;
+};
+
+export type AppUpdateOutcomeLike = {
+  result?: string;
+  fromVersion?: string;
+  toVersion?: string;
+  currentVersion?: string;
 };
 
 export type AppUpdateProbeResultLike = {

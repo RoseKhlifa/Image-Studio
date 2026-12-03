@@ -18,21 +18,37 @@ export function hasRealAppUpdate(currentVersion: string, latestVersion: string, 
 
 export function normalizeAppUpdateInfo(raw: unknown): AppUpdateInfo | null {
   if (!raw || typeof raw !== "object") return null;
-  const source = raw as Record<string, unknown>;
-  const currentVersion = typeof source.currentVersion === "string" ? source.currentVersion.trim() : "";
-  const latestVersion = typeof source.latestVersion === "string" ? source.latestVersion.trim() : "";
-  const releaseTag = typeof source.releaseTag === "string" ? source.releaseTag.trim() : "";
-  const releaseURL = typeof source.releaseURL === "string" ? source.releaseURL.trim() : "";
-  const hasUpdateFlag = source.hasUpdate === true;
+  const fields = raw as Record<string, unknown>;
+  const currentVersion = trimmedString(fields.currentVersion);
+  const latestVersion = trimmedString(fields.latestVersion);
+  const releaseTag = trimmedString(fields.releaseTag);
+  const releaseURL = trimmedString(fields.releaseURL);
   if (!currentVersion || !latestVersion || !releaseTag || !releaseURL) return null;
+  const hasUpdate = hasRealAppUpdate(currentVersion, latestVersion, fields.hasUpdate === true);
+  const source = trimmedString(fields.source);
   return {
     currentVersion,
     latestVersion,
     releaseTag,
     releaseURL,
-    hasUpdate: hasRealAppUpdate(currentVersion, latestVersion, hasUpdateFlag),
-    releaseName: typeof source.releaseName === "string" ? source.releaseName.trim() : "",
-    publishedAt: typeof source.publishedAt === "string" ? source.publishedAt.trim() : "",
-    body: typeof source.body === "string" ? source.body.trim() : "",
+    hasUpdate,
+    releaseName: trimmedString(fields.releaseName),
+    publishedAt: trimmedString(fields.publishedAt),
+    body: trimmedString(fields.body),
+    source: source === "manifest" || source === "github" ? source : "",
+    installKind: trimmedString(fields.installKind),
+    canInstall: hasUpdate && fields.canInstall === true,
+    manualReason: trimmedString(fields.manualReason),
+    required: hasUpdate && fields.required === true,
+    downloadSize: nonNegativeInteger(fields.downloadSize),
   };
+}
+
+function trimmedString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function nonNegativeInteger(value: unknown): number {
+  const number = typeof value === "number" ? value : Number.NaN;
+  return Number.isFinite(number) && number > 0 ? Math.floor(number) : 0;
 }

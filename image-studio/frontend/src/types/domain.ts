@@ -372,6 +372,38 @@ export interface AppUpdateInfo {
   publishedAt?: string;
   body?: string;
   hasUpdate: boolean;
+  // "manifest"：来自签名更新清单；"github"：GitHub API 兜底，只能跳转发布页。
+  source: AppUpdateSource;
+  installKind: string;
+  // 能在应用内下载安装；否则 manualReason 说明为什么要手动下载。
+  canInstall: boolean;
+  manualReason: string;
+  // 当前版本低于清单仍支持的最低版本，必须更新。
+  required: boolean;
+  downloadSize: number;
+}
+
+export type AppUpdateSource = "manifest" | "github" | "";
+
+export type AppUpdatePhase = "idle" | "downloading" | "ready" | "installing" | "error";
+
+// 应用内更新的下载 / 安装进度，由后端 app-update:status 事件推送。
+export interface AppUpdateStatus {
+  phase: AppUpdatePhase;
+  version: string;
+  received: number;
+  total: number;
+  // error 是给用户看的短句，detail 保留底层错误便于排查。
+  error: string;
+  detail: string;
+}
+
+// 上次应用内更新的结果，启动后读取一次。
+export interface AppUpdateOutcome {
+  result: "updated" | "failed" | "";
+  fromVersion: string;
+  toVersion: string;
+  currentVersion: string;
 }
 
 export type AnnotationKind = "rect" | "arrow" | "text" | "freehand";
