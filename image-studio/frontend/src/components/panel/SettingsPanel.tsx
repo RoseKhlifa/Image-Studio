@@ -14,7 +14,7 @@ import { rememberTrustedOutputRoot } from "../../lib/storage";
 import { scheduleCompatibilityExport } from "../../lib/compatState";
 import { platformOutputRootLabel } from "../../platform";
 import { androidTarget, openExternalURLForPlatform, openOutputLocationForPlatform } from "../../platform/android/bridge";
-import { AndroidSettingsPanel } from "../../platform/android/settings/AndroidSettingsPanel";
+import { AndroidSettingsPanel, type AndroidConfigBackupSettings } from "../../platform/android/settings/AndroidSettingsPanel";
 import { usePlatform } from "../../platform/context";
 import { AboutImageStudioModal } from "./AboutImageStudioModal";
 import {
@@ -25,6 +25,7 @@ import {
 } from "./settingsPrimitives";
 import { importCompletionSoundFile } from "../../lib/completionSound";
 import { appUpdateProgressPercent } from "../../lib/appUpdate";
+import { formatConfigBackupTime } from "../../lib/configBackup";
 import { appVersion } from "../../lib/version";
 
 const REPO_URL = "https://github.com/RoseKhlifa/Image-Studio";
@@ -115,6 +116,11 @@ export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () =>
     checkForAppUpdatesManually,
     openAppUpdateModal,
     setAutoCheckAppUpdates,
+    configBackup,
+    autoBackupConfig,
+    backupConfigNow,
+    restoreConfigBackup,
+    setAutoBackupConfig,
   } = useStudioStore();
 
   const [outputDir, setOutputDir] = useState("");
@@ -218,6 +224,32 @@ export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () =>
     if (appUpdateStatus.phase === "installing") return `正在安装 v${appUpdateStatus.version}`;
     if (pendingVersion) return `发现新版本 v${pendingVersion}`;
     return "";
+  }
+
+  // Android 设置里“配置备份”卡片显示的状态。
+  function configBackupSettings(): AndroidConfigBackupSettings | null {
+    if (!configBackup.available) return null;
+    const time = formatConfigBackupTime(configBackup.lastWrittenAt);
+    let summary = time ? `上次备份 ${time}` : "还没有备份";
+    let detail = configBackup.location;
+    if (!configBackup.supported) {
+      summary = "还没有选择备份位置";
+      detail = "Android 9 第一次备份时要选择保存位置，之后会自动写到同一个文件。";
+    }
+    if (configBackup.error) detail = `自动备份失败：${configBackup.error}`;
+    return {
+      summary,
+      detail,
+      failed: !!configBackup.error,
+      busy: configBackup.busy,
+      autoBackup: autoBackupConfig,
+      onBackup: () => void backupConfigNow(),
+      onRestore: () => void restoreConfigBackup(),
+      onSetAutoBackup: (value) => {
+        setAutoBackupConfig(value);
+        pushToast(value ? "已开启自动备份配置" : "已关闭自动备份，只在点“立即备份”时备份", "success");
+      },
+    };
   }
 
   function updateSavePromptSuppressed(value: boolean) {
@@ -351,6 +383,7 @@ export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () =>
       } : null}
       clearAPIKey={() => void clearAPIKey()}
       clearHistory={() => void clearHistory()}
+      configBackup={configBackupSettings()}
       exportHistory={() => void exportHistory()}
       fontScale={fontScale}
       historyCount={history.length}
