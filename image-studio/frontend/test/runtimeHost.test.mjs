@@ -964,3 +964,51 @@ test("runtimeHost without any update support cannot check for updates", async ()
     assert.equal(await runtimeHost.CheckForAppUpdateManually(), null);
   });
 });
+
+function installAndroidInvoke(calls, results) {
+  globalThis.window.AndroidImageStudio = {
+    invoke(requestId, method, payloadJson) {
+      calls.push({ method, args: JSON.parse(payloadJson) });
+      queueMicrotask(() => {
+        if (method in results) {
+          window.__imageStudioNativeResolve?.(requestId, results[method]);
+          return;
+        }
+        window.__imageStudioNativeReject?.(requestId, `unexpected ${method}`);
+      });
+    },
+  };
+}
+
+test("runtimeHost exportFileName matches the desktop naming", async () => {
+  await withPatchedGlobals(async () => {}, async () => {
+    const runtimeHost = await loadRuntimeHost();
+    const name = runtimeHost.exportFileName("image-studio-history", new Date(2026, 11, 3, 9, 5, 7));
+    assert.equal(name, "image-studio-history-20261203-090507.json");
+  });
+});
+
+test("runtimeHost Android ExportHistoryToFile saves through the system file picker", async () => {
+  const calls = [];
+  await withPatchedGlobals(async () => {
+    installAndroidInvoke(calls, { ExportHistoryToFile: "image-studio-history.json" });
+  }, async () => {
+    const runtimeHost = await loadRuntimeHost();
+    const saved = await runtimeHost.ExportHistoryToFile('{"items":[]}');
+    assert.equal(saved, "image-studio-history.json");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].method, "ExportHistoryToFile");
+    assert.equal(calls[0].args[0], '{"items":[]}');
+    assert.match(calls[0].args[1], /^image-studio-history-\d{8}-\d{6}\.json$/);
+  });
+});
+
+test("runtimeHost Android ExportHistoryToFile returns nothing when the picker is cancelled", async () => {
+  const calls = [];
+  await withPatchedGlobals(async () => {
+    installAndroidInvoke(calls, { ExportHistoryToFile: "" });
+  }, async () => {
+    const runtimeHost = await loadRuntimeHost();
+    assert.equal(await runtimeHost.ExportHistoryToFile("{}"), "");
+  });
+});

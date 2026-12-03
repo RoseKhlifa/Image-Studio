@@ -9,8 +9,6 @@ export type AndroidBridge = {
   shareImage?: (imageB64: string, suggestedName: string) => string | Promise<string>;
   openOutputDir?: () => string | Promise<string | void>;
   pickImage?: () => string | Promise<string | AndroidPickedImage | null>;
-  exportHistory?: (jsonContent: string, suggestedName: string) => string | Promise<string>;
-  importHistory?: () => string | Promise<string | null>;
   vibrate?: (ms: number) => void | Promise<void>;
 };
 
@@ -124,29 +122,6 @@ export async function openOutputLocationForPlatform(desktopOpen: () => Promise<v
   throw new Error(platform.isAndroidPad ? "Android Pad 壳层未提供打开图片目录接口" : "手机版请从系统下载或分享记录里查看保存图片");
 }
 
-export async function exportHistoryForPlatform(
-  jsonContent: string,
-  desktopExport: (jsonContent: string) => Promise<string>,
-): Promise<string> {
-  if (!readRuntimePlatformState().isAndroid) return desktopExport(jsonContent);
-  const suggested = `image-studio-history-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
-  const nativeBridge = bridge();
-  if (nativeBridge?.exportHistory) {
-    const exported = await nativeBridge.exportHistory(jsonContent, suggested);
-    return String(exported || suggested);
-  }
-
-  const objectURL = URL.createObjectURL(new Blob([jsonContent], { type: "application/json" }));
-  const anchor = document.createElement("a");
-  anchor.href = objectURL;
-  anchor.download = suggested;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(objectURL), 1000);
-  return suggested;
-}
-
 export async function openExternalURLForPlatform(url: string, desktopOpen: (url: string) => Promise<void>): Promise<void> {
   if (!readRuntimePlatformState().isAndroid) {
     await desktopOpen(url);
@@ -155,13 +130,6 @@ export async function openExternalURLForPlatform(url: string, desktopOpen: (url:
 
   const opened = window.open(url, "_blank", "noopener,noreferrer");
   if (!opened) window.location.href = url;
-}
-
-export async function importHistoryForPlatform(desktopImport: () => Promise<string>): Promise<string> {
-  if (!readRuntimePlatformState().isAndroid) return desktopImport();
-  const nativeBridge = bridge();
-  if (nativeBridge?.importHistory) return String((await nativeBridge.importHistory()) || "");
-  return "";
 }
 
 export function vibrateForPlatform(ms = 50) {
