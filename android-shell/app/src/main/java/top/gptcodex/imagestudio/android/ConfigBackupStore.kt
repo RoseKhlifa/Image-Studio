@@ -18,9 +18,10 @@ private const val MAX_BACKUP_BYTES = 16 shl 20
 /**
  * Keeps a copy of the app's settings in Documents/ImageStudio, which stays
  * on the device when the app is uninstalled. The app writes it through
- * MediaStore without a storage permission (Android 10 and later). After a
- * reinstall the file belongs to nobody, so the user picks it once to restore
- * it, and the app then keeps writing to that same file.
+ * MediaStore without a storage permission (Android 10 and later); on
+ * Android 9 the user picks where it goes once. After a reinstall the file
+ * belongs to nobody, so the user picks it once to restore it, and the app
+ * then keeps writing to that same file.
  */
 internal class ConfigBackupStore(context: Context) {
     private val app = context.applicationContext
@@ -46,7 +47,7 @@ internal class ConfigBackupStore(context: Context) {
             forget(target)
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            throw IllegalStateException("Android 9 需要先从备份文件恢复一次，之后才能自动备份")
+            throw IllegalStateException("Android 9 需要先选择备份保存的位置")
         }
         val uri = findOwnBackup() ?: createBackup()
         if (!writeTo(uri, bytes)) throw IllegalStateException("无法写入配置备份")
