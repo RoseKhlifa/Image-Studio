@@ -86,6 +86,7 @@ import {
   loadAllHistory,
   loadHistoryPage,
 } from "../lib/storage";
+import { requestPersistentStorage, warnIfStorageLow } from "../lib/storageHealth.ts";
 import {
   configSnapshotInputChanged,
   createCompatibilityExportChangeDetector,
@@ -2210,6 +2211,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     void backfillHistoryPreviewRefs(items);
     scheduleStartupAppUpdateCheck();
     startConfigBackup();
+    void requestPersistentStorage();
+    void warnIfStorageLow(get().pushToast, { force: true });
   },
 
   activateMaskTool: async () => {
@@ -2990,10 +2993,12 @@ async function launchOneJob(
                 : {}),
             } as Partial<StudioState>;
           });
-          // 历史没存进去不影响这次出图，图照常显示；提醒一下就好。
-          await persistHistoryItem(historyItem).catch((error: any) => {
+          // 历史没存进去不影响这次出图，图照常显示；提醒一下，顺便查查磁盘空间。
+          const historySaved = await persistHistoryItem(historyItem).then(() => true, (error: any) => {
             store.getState().pushToast(`这张图的历史记录没能保存:${error?.message ?? error}`, "warn", 10000);
+            return false;
           });
+          void warnIfStorageLow(store.getState().pushToast, { force: !historySaved });
           const loopMode = snapshot.loopGeneration.enabled;
           const isFinalLoopResult = loopMode && completedNow === totalNow;
           const shouldPlaySound = shouldPlayCompletionSound({
