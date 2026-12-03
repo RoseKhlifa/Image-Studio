@@ -15,7 +15,7 @@
 [![License](https://img.shields.io/badge/license-AGPL--3.0-b22222?style=flat-square)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-6b7280?style=flat-square)](https://github.com/RoseKhlifa/Image-Studio/releases/latest)
 
-[下载](#下载) · [核心特性](#核心特性) · [防超时保活](#防超时保活) · [快速开始](#快速开始) · [文档](#文档) · [路线图](#路线图)
+[下载](#下载) · [核心特性](#核心特性) · [防超时保活](#防超时保活) · [快速开始](#快速开始) · [文档](#文档)
 
 <img src="./docs/picture/mac.png" alt="Image Studio macOS 版：按日期分组的历史记录" width="72%" />&nbsp;<img src="./docs/picture/android.jpg" alt="Image Studio Android 版：画布与参考图" width="23%" />
 
@@ -133,16 +133,6 @@ Windows 便携版、MSIX、不依赖 WebView 的 Gio 原生版，以及抢先体
 | [关单评论模板](./docs/issue-close-comments.md) | 可直接复用的 issue 关单评论 |
 
 </details>
-
-## 路线图
-
-Image Studio 会继续朝「轻量的生图工作台」打磨，接下来的重点方向：
-
-- **画布**：更完整的画布编辑能力，让生成、修改和对比都能在一块画布上完成。
-- **更多上游**：持续跟进主流图像模型和接口。
-- **批处理与自动化**：更灵活的批量任务，减少重复操作。
-
-想要什么功能，欢迎到 [Issues](https://github.com/RoseKhlifa/Image-Studio/issues) 提出。
 
 ## 社区与反馈
 
