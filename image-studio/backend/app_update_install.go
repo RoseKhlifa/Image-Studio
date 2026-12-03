@@ -2,6 +2,8 @@ package backend
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -126,18 +128,26 @@ func installDownloadedAppUpdate(offer *appUpdateOffer, pkg string) error {
 // verifyAppUpdatePackage re-checks the package right before it is used, in
 // case the file changed after the download finished.
 func verifyAppUpdatePackage(pkg string, file updater.File) error {
-	info, err := os.Stat(pkg)
+	f, err := os.Open(pkg)
 	if err != nil {
 		return fmt.Errorf("%w: %v", errAppUpdatePackageChanged, err)
 	}
-	if info.Size() != file.Size {
-		return fmt.Errorf("%w: size %d, want %d", errAppUpdatePackageChanged, info.Size(), file.Size)
-	}
-	sum, err := updater.HashFile(pkg)
+	defer f.Close()
+	return verifyAppUpdatePackageContent(f, file)
+}
+
+// verifyAppUpdatePackageContent checks the size and SHA-256 of a package
+// read from r.
+func verifyAppUpdatePackageContent(r io.Reader, file updater.File) error {
+	h := sha256.New()
+	n, err := io.Copy(h, io.LimitReader(r, file.Size+1))
 	if err != nil {
 		return fmt.Errorf("%w: %v", errAppUpdatePackageChanged, err)
 	}
-	if sum != file.SHA256 {
+	if n != file.Size {
+		return fmt.Errorf("%w: size %d, want %d", errAppUpdatePackageChanged, n, file.Size)
+	}
+	if sum := hex.EncodeToString(h.Sum(nil)); sum != file.SHA256 {
 		return fmt.Errorf("%w: sha256 %s, want %s", errAppUpdatePackageChanged, sum, file.SHA256)
 	}
 	return nil
