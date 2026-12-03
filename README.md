@@ -42,7 +42,7 @@ API Key、历史记录和图片都保存在本机，生成请求只会发往你�
 - **画布与编辑**：基于 Konva 的画布，支持蒙版局部重绘（取决于上游）、矩形 / 箭头 / 画笔 / 文字标注，以及旋转、翻转、裁剪；按住 Shift 点击历史图可以左右分屏对比，画板操作都能撤销和重做。
 - **参数与预设**：比例、分辨率、质量和输出格式集中设置，支持 PNG、JPEG、WebP，模型支持时还能输出 GIF 动图和 SVG；常用组合可以存成预设，也可以添加自定义比例。
 - **批处理与自动化**：桌面端的图生图批处理按文件夹逐张处理；循环出图按设定的总张数和并发持续生成，并可自动保存到指定目录；任务完成后用提示音或系统通知提醒你。
-- **提示词工具**：内置模板与提示词历史，一键 AI 优化提示词，或者从画布上的图片反推提示词（使用一套 Responses API 配置）；配合 [Image-Prompts](https://prompts.sorry.ink/) 可以把网页上的提示词一键送进桌面版。
+- **提示词工具**：内置模板与提示词历史，一键 AI 优化提示词，或者从画布上的图片反推提示词（使用一套 Responses API 配置）；配合 [Image-Prompts](https://github.com/RoseKhlifa/Image-Prompts) 可以把网页上的提示词一键送进桌面端。
 - **工作区与历史**：多个工作区标签页互不干扰；历史按日期分组，可以搜索、筛选、按原参数重新生成，也能导出为 JSON 迁移到其他设备。
 - **多端与更新**：Windows、macOS、Linux 与 Android 手机、平板，界面分别贴合 Fluent、macOS 和 Material 3 的设计风格。全平台支持应用内更新，更新信息带数字签名，安装包核对 SHA-256 后才会安装；Android 版还会自动备份上游配置和设置。
 - **数据留在本机**：不内置上游，没有统计埋点；桌面端的 API Key 保存在系统安全存储（Keychain、凭据管理器、Secret Service）里。
@@ -104,6 +104,14 @@ Windows 便携版、MSIX、不依赖 WebView 的 Gio 原生版，以及抢先体
 5. 输入提示词，选好比例、质量和输出格式，点「生成」或按 `Ctrl + Enter`（macOS 为 `Cmd + Enter`）。
 
 配置细节和参数策略见[使用说明](./docs/usage.md)。
+
+## 配套项目 Image-Prompts
+
+[Image-Prompts](https://github.com/RoseKhlifa/Image-Prompts) 是 Image Studio 的配套开源项目，一个中英双语的 AI 生图提示词库：收录社区投稿和公开整理的提示词，可以按分类、标签浏览和搜索。在提示词详情页点「Send to Image-Studio」，提示词就会送进 Image Studio 桌面端，确认后写入提示词编辑器。
+
+- 仓库：[RoseKhlifa/Image-Prompts](https://github.com/RoseKhlifa/Image-Prompts)
+- 在线演示：[prompts.sorry.ink](https://prompts.sorry.ink/)
+- 导入方式和平台支持：[提示词导入](./docs/prompt-import.md)
 
 ## 社区与反馈
 
