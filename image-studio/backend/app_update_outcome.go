@@ -26,6 +26,9 @@ type AppUpdateOutcome struct {
 	FromVersion    string `json:"fromVersion"`
 	ToVersion      string `json:"toVersion"`
 	CurrentVersion string `json:"currentVersion"`
+	// RenamedTo is the executable's new file name when the update renamed it
+	// to the new version's release name.
+	RenamedTo string `json:"renamedTo,omitempty"`
 }
 
 // scheduleAppUpdateCleanup runs the download cleanup later; replaced in tests.
@@ -37,7 +40,13 @@ var scheduleAppUpdateCleanup = func(cleanup func()) { time.AfterFunc(appUpdateCl
 func (s *Service) ConsumeAppUpdateOutcome() AppUpdateOutcome {
 	current, _ := currentDesktopAppVersion()
 	scheduleAppUpdateCleanup(func() { removeStaleAppUpdateDownloads(current) })
-	return appUpdateOutcomeFor(takePendingAppUpdate(), current, time.Now())
+	outcome := appUpdateOutcomeFor(takePendingAppUpdate(), current, time.Now())
+	if outcome.Result == AppUpdateOutcomeUpdated && appUpdateRenamedFromName() != "" {
+		if exe, err := appExecutablePath(); err == nil {
+			outcome.RenamedTo = filepath.Base(exe)
+		}
+	}
+	return outcome
 }
 
 // takePendingAppUpdate returns the recorded update attempt and forgets it.
