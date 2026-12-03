@@ -7,4 +7,5 @@ use (
 	./go-cli
 	./image-studio
 	./shared/compat-go
+	./shared/updater-go
 )

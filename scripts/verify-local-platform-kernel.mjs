@@ -114,6 +114,17 @@ const steps = [
     },
   },
   {
+    label: "shared updater-go test",
+    cmd: "go",
+    args: ["test", "./..."],
+    cwd: `${root}/shared/updater-go`,
+    env: {
+      GOPATH: `${root}/.gopath`,
+      GOMODCACHE: `${root}/.gomodcache`,
+      GOCACHE: `${root}/.gocache`,
+    },
+  },
+  {
     label: "go-cli client test",
     cmd: "go",
     args: ["test", "./pkg/client"],
