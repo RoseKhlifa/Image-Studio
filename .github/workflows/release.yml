@@ -509,6 +509,46 @@ jobs:
         with:
           gradle-version: "8.7"
 
+      # 前端依赖安装 / 打包会执行 npm 包里的脚本，必须在解出签名 keystore 之前做完，
+      # 签名步骤里 Gradle 直接复用这里的 dist（IMAGE_STUDIO_ANDROID_USE_PREBUILT_FRONTEND）。
+      - name: Build Android frontend bundle
+        working-directory: image-studio/frontend
+        shell: bash
+        env:
+          VITE_APP_VERSION: ${{ needs.prepare-version.outputs.app_version }}
+        run: |
+          npm ci
+          npm run build:android
+
+      # 永久签名：Android 只允许同一证书签名的 APK 覆盖安装。未配置 keystore 时
+      # 会退回每次构建临时生成的 debug key，用户只能卸载重装（配置全部丢失）。
+      # 一旦设置了仓库变量 IMAGE_STUDIO_ANDROID_CERT_SHA256，就强制要求永久签名。
+      - name: Prepare Android release keystore
+        id: android_signing
+        shell: bash
+        env:
+          IMAGE_STUDIO_ANDROID_KEYSTORE_BASE64: ${{ secrets.IMAGE_STUDIO_ANDROID_KEYSTORE_BASE64 }}
+          IMAGE_STUDIO_KEYSTORE_PASSWORD: ${{ secrets.IMAGE_STUDIO_KEYSTORE_PASSWORD }}
+          EXPECTED_CERT_SHA256: ${{ vars.IMAGE_STUDIO_ANDROID_CERT_SHA256 }}
+        run: |
+          if [ -z "$IMAGE_STUDIO_ANDROID_KEYSTORE_BASE64" ]; then
+            if [ -n "$EXPECTED_CERT_SHA256" ]; then
+              echo "::error::IMAGE_STUDIO_ANDROID_CERT_SHA256 is set but secret IMAGE_STUDIO_ANDROID_KEYSTORE_BASE64 is missing. Refusing to sign the APK with a throwaway key."
+              exit 1
+            fi
+            echo "::warning::Android release keystore is not configured. The APK is signed with a throwaway key and cannot upgrade existing installs in place."
+            echo "keystore_path=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$IMAGE_STUDIO_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Secret IMAGE_STUDIO_KEYSTORE_PASSWORD is required when IMAGE_STUDIO_ANDROID_KEYSTORE_BASE64 is set."
+            exit 1
+          fi
+          keystore_path="$RUNNER_TEMP/image-studio-release.keystore"
+          printf '%s' "$IMAGE_STUDIO_ANDROID_KEYSTORE_BASE64" | tr -d ' \r\n' | base64 --decode > "$keystore_path"
+          chmod 600 "$keystore_path"
+          echo "keystore_path=$keystore_path" >> "$GITHUB_OUTPUT"
+
       - name: Build android apk
         env:
           ANDROID_USER_HOME: ${{ github.workspace }}/.tmp/android-home/.android
@@ -517,16 +557,57 @@ jobs:
           IMAGE_STUDIO_ANDROID_VERSION_NAME: ${{ needs.prepare-version.outputs.android_version_name }}
           IMAGE_STUDIO_ANDROID_VERSION_CODE: ${{ needs.prepare-version.outputs.android_version_code }}
           VITE_APP_VERSION: ${{ needs.prepare-version.outputs.app_version }}
+          IMAGE_STUDIO_ANDROID_USE_PREBUILT_FRONTEND: "1"
+          RELEASE_KEYSTORE_PATH: ${{ steps.android_signing.outputs.keystore_path }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.IMAGE_STUDIO_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.IMAGE_STUDIO_KEY_ALIAS || vars.IMAGE_STUDIO_KEY_ALIAS || 'image-studio' }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.IMAGE_STUDIO_KEY_PASSWORD || secrets.IMAGE_STUDIO_KEYSTORE_PASSWORD }}
         run: |
+          # build.gradle.kts 只要看到 IMAGE_STUDIO_KEYSTORE_PATH（哪怕是空串）就会走 release
+          # 签名配置，所以只在 keystore 真正存在时才导出这些变量。
+          if [ -n "$RELEASE_KEYSTORE_PATH" ]; then
+            export IMAGE_STUDIO_KEYSTORE_PATH="$RELEASE_KEYSTORE_PATH"
+            export IMAGE_STUDIO_KEYSTORE_PASSWORD="$RELEASE_KEYSTORE_PASSWORD"
+            export IMAGE_STUDIO_KEY_ALIAS="$RELEASE_KEY_ALIAS"
+            export IMAGE_STUDIO_KEY_PASSWORD="$RELEASE_KEY_PASSWORD"
+          fi
           gradle -p android-shell --no-daemon assembleRelease
+
+      - name: Remove Android release keystore
+        if: always() && steps.android_signing.outputs.keystore_path != ''
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/image-studio-release.keystore"
 
       - name: Verify signed apk
         env:
           ANDROID_USER_HOME: ${{ github.workspace }}/.tmp/android-home/.android
           ANDROID_SDK_HOME: ${{ github.workspace }}/.tmp/android-home
           HOME: ${{ github.workspace }}/.tmp/android-home
+          EXPECTED_CERT_SHA256: ${{ vars.IMAGE_STUDIO_ANDROID_CERT_SHA256 }}
         run: |
-          "$ANDROID_SDK_ROOT/build-tools/34.0.0/apksigner" verify -v "android-shell/app/build/outputs/apk/release/app-release.apk"
+          apk="android-shell/app/build/outputs/apk/release/app-release.apk"
+          apksigner="$ANDROID_SDK_ROOT/build-tools/34.0.0/apksigner"
+          "$apksigner" verify -v "$apk"
+          certs="$("$apksigner" verify --print-certs "$apk")"
+          printf '%s\n' "$certs"
+          signer_count="$(printf '%s\n' "$certs" | grep -c '^Signer #[0-9]* certificate SHA-256 digest:' || true)"
+          if [ "$signer_count" != "1" ]; then
+            echo "::error::Expected exactly one APK signer, found ${signer_count}."
+            exit 1
+          fi
+          actual="$(printf '%s\n' "$certs" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ': ' | tr 'A-F' 'a-f')"
+          echo "### Android signing certificate" >> "$GITHUB_STEP_SUMMARY"
+          echo "SHA-256: \`${actual}\`" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$EXPECTED_CERT_SHA256" ]; then
+            expected="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ': \r\n' | tr 'A-F' 'a-f')"
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::APK signing certificate ${actual} does not match IMAGE_STUDIO_ANDROID_CERT_SHA256 (${expected})."
+              exit 1
+            fi
+            echo "Matches IMAGE_STUDIO_ANDROID_CERT_SHA256." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::IMAGE_STUDIO_ANDROID_CERT_SHA256 is not set, so the APK signer is not pinned."
+          fi
 
       - name: Stage apk artifact
         id: package
