@@ -95,18 +95,6 @@ Windows 便携版、MSIX、不依赖 WebView 的 Gio 原生版，以及抢先体
 
 配置细节和参数策略见[使用说明](./docs/usage.md)。
 
-## 遇到问题先排查
-
-很多“生成失败 / 保存失败 / 模型不可用”并不是 Image Studio 自身的缺陷，而是上游配置、Key 权限、网关超时、模型能力或兼容实现差异导致的。
-
-提 Issue 前建议先做这几步:
-
-1. 在当前 profile 里点一次「测试连接」，确认 `BASE_URL`、`API Key`、请求模型 ID 真实可用。
-2. 对照 [docs/troubleshooting.md](./docs/troubleshooting.md) 自查 `524/504`、`401/403`、`model not found`、多参考图/蒙版不生效、Android 保存目录行为等常见非软件问题。
-3. 从历史详情或 raw 响应里确认真实 HTTP 状态码和上游报错，不要只看页面 toast。
-4. 如果同样的 `BASE_URL + Key + 模型 ID` 在 curl、Postman 或上游自带调试页里也失败，优先联系你的上游服务商，而不是提交本仓库 Issue。
-5. 仍然怀疑是软件问题时，再按 [docs/feedback.md](./docs/feedback.md) 准备最少复现信息提交 Issue。
-
 ## 文档
 
 | 文档 | 内容 |
@@ -153,6 +141,16 @@ Image Studio 会继续朝「轻量的生图工作台」打磨，接下来的重�
 - **批处理与自动化**：更灵活的批量任务，减少重复操作。
 
 想要什么功能，欢迎到 [Issues](https://github.com/RoseKhlifa/Image-Studio/issues) 提出。
+
+## 社区与反馈
+
+很多「生成失败」「模型不可用」并不是客户端的问题，而是上游配置、Key 权限、网关超时或模型能力造成的。提 Issue 前请先：
+
+1. 在上游配置里点一次「测试连接」，确认 BASE_URL、API Key 和模型 ID 可用。
+2. 对照[故障排除](./docs/troubleshooting.md)排查 524 / 504、401 / 403、`model not found` 等常见问题，并在历史详情或 raw 响应里看真实的状态码和报错。
+3. 同样的配置用 curl 或上游自带的调试页也失败时，请先联系上游服务商。
+
+确认是客户端的问题，请按[反馈渠道](./docs/feedback.md)准备复现信息，提交到 [GitHub Issues](https://github.com/RoseKhlifa/Image-Studio/issues)。日常交流可以加 QQ 群 `443136349`。
 
 ## License
 
