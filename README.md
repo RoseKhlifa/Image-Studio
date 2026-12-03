@@ -27,6 +27,18 @@ Image Studio 面向 OpenAI 兼容图像上游，重点解决长时间图像推�
 
 **配套项目 [Image-Prompts](https://prompts.sorry.ink/) 提供提示词浏览与一键导入能力，支持把网页上的提示词直接送入 Image Studio 桌面端。相关说明见 [docs/prompt-import.md](./docs/prompt-import.md)。**
 
+## 核心特性
+
+- **一个客户端，接入主流图像接口**：OpenAI 官方与兼容中转可选 Responses API 或 Images API；Google Gemini 使用原生 Interactions API，Grok / xAI 使用原生 Imagine API。提供 OpenAI 兼容图像接口的 Gemini、Imagen 等第三方中转同样可以接入。多套上游配置随时切换，每套可以单独设置并发上限和备用上游。
+- **防超时保活**：Responses API 支持 HTTP SSE 与 WebSocket 两种传输，Images API 默认请求流式返回，再加上断线保图、自动重试和备用上游，长时间推理不再轻易被 524 / 504 打断。
+- **画布与编辑**：基于 Konva 的画布，支持蒙版局部重绘（取决于上游）、矩形 / 箭头 / 画笔 / 文字标注，以及旋转、翻转、裁剪；按住 Shift 点击历史图可以左右分屏对比，画板操作都能撤销和重做。
+- **参数与预设**：比例、分辨率、质量和输出格式集中设置，支持 PNG、JPEG、WebP，模型支持时还能输出 GIF 动图和 SVG；常用组合可以存成预设，也可以添加自定义比例。
+- **批处理与自动化**：桌面端的图生图批处理按文件夹逐张处理；循环出图按设定的总张数和并发持续生成，并可自动保存到指定目录；任务完成后用提示音或系统通知提醒你。
+- **提示词工具**：内置模板与提示词历史，一键 AI 优化提示词，或者从画布上的图片反推提示词（使用一套 Responses API 配置）；配合 [Image-Prompts](https://prompts.sorry.ink/) 可以把网页上的提示词一键送进桌面版。
+- **工作区与历史**：多个工作区标签页互不干扰；历史按日期分组，可以搜索、筛选、按原参数重新生成，也能导出为 JSON 迁移到其他设备。
+- **多端与更新**：Windows、macOS、Linux 与 Android 手机、平板，界面分别贴合 Fluent、macOS 和 Material 3 的设计风格。全平台支持应用内更新，更新信息带数字签名，安装包核对 SHA-256 后才会安装；Android 版还会自动备份上游配置和设置。
+- **数据留在本机**：不内置上游，没有统计埋点；桌面端的 API Key 保存在系统安全存储（Keychain、凭据管理器、Secret Service）里。
+
 ## 快速上手
 
 1. 安装应用
