@@ -28,10 +28,11 @@ import {
   persistCustomAspectRatios,
 } from "./customAspectRatios.ts";
 import {
+  historyLibraryIsComplete,
+  historyWritesSettled,
   loadTrustedOutputRoots,
   loadAllHistory,
-  persistHistoryFullImages,
-  persistHistoryItems,
+  persistImportedHistory,
 } from "./storage.ts";
 import { mergeHistoryItems } from "./history.ts";
 import {
@@ -213,10 +214,13 @@ async function flushCompatibilityExport(): Promise<void> {
 }
 
 export async function exportCompatibilityStateNow(input: CompatibilityExportInput): Promise<void> {
-  const state = buildCompatibilityState({
-    ...input,
-    history: mergeHistoryItems([...input.history, ...await loadAllHistory()]),
-  });
+  // 本地数据库接管历史以后，宿主从数据库填写兼容文件里的历史，这里不再整份发过去；
+  // 先等手头的历史写入落盘，刚出的图才不会漏掉。
+  await historyWritesSettled();
+  const history = await historyLibraryIsComplete()
+    ? []
+    : mergeHistoryItems([...input.history, ...await loadAllHistory()]);
+  const state = buildCompatibilityState({ ...input, history });
   await SaveCompatibilityState(state as unknown as Record<string, unknown>);
   writeLocalMarker(state.updatedAt);
 }
@@ -424,14 +428,7 @@ function applyCompatibilityLocalStorage(state: CompatibilityState): void {
 
 async function persistCompatibilityHistory(state: CompatibilityState): Promise<void> {
   const items = state.history.map(toSerializableHistoryItem).filter((item): item is HistoryItem => item !== null);
-  await persistHistoryItems(items);
-  const fullImages = [
-    ...items
-      .filter((item) => typeof item.imageB64 === "string" && item.imageB64.trim())
-      .map((item) => ({ id: item.id, imageB64: item.imageB64 as string })),
-    ...(state.historyFull ?? []).filter((item) => item?.id && item.imageB64?.trim()),
-  ];
-  await persistHistoryFullImages(fullImages);
+  await persistImportedHistory(items, state.historyFull ?? []);
   // Older clients may export only their visible page. Merge that snapshot;
   // absence from a configuration import is not an explicit history deletion.
 }
