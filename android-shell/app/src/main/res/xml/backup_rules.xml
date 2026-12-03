@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <exclude domain="database" path="." />
-    <!-- Update records and the rollout ID belong to this install only. -->
+    <!-- Per-install state: update records, the rollout ID and where config backups go. -->
     <exclude domain="sharedpref" path="image_studio_app_update.xml" />
+    <exclude domain="sharedpref" path="image_studio_config_backup.xml" />
 </full-backup-content>
