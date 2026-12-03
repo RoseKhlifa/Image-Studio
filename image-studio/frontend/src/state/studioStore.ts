@@ -1832,8 +1832,6 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const completionNotification = readCompletionNotificationConfig();
     const completionNotificationPermission = readSystemNotificationPermission();
     const ignoredReleaseTag = readIgnoredReleaseTag();
-    const updateInfo = normalizeAppUpdateInfo(await CheckForAppUpdate().catch(() => null));
-    const shouldShowUpdate = !!updateInfo?.hasUpdate && updateInfo.releaseTag !== ignoredReleaseTag;
     const noPromptRevision = true;
     const proxyConfig = loadProxyConfig();
     let outputFormat: OutputFormatValue = "png";
@@ -2108,23 +2106,12 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       completionNotification,
       completionNotificationPermission,
       ignoredReleaseTag,
-      appUpdate: shouldShowUpdate ? updateInfo : null,
-      appUpdateModalOpen: shouldShowUpdate,
+      appUpdate: null,
+      appUpdateModalOpen: false,
     });
-    void WriteAppUpdateProbe({
-      appVersion,
-      currentVersion: updateInfo?.currentVersion ?? appVersion,
-      latestVersion: updateInfo?.latestVersion ?? "",
-      releaseTag: updateInfo?.releaseTag ?? "",
-      releaseURL: updateInfo?.releaseURL ?? "",
-      ignoredReleaseTag,
-      updateInfoAvailable: !!updateInfo,
-      hasUpdate: updateInfo?.hasUpdate === true,
-      shouldShowUpdate,
-      appUpdateModalOpen: shouldShowUpdate,
-    }).catch(() => undefined);
     enableCompatibilityExport();
     void backfillHistoryPreviewRefs(items);
+    scheduleStartupAppUpdateCheck();
   },
 
   activateMaskTool: async () => {
@@ -3098,6 +3085,41 @@ function enableCompatibilityExport() {
   compatibilityExportEnabled = true;
   compatibilityExportChanged(state);
   scheduleCompatibilityExport(state);
+}
+
+// 更新检查走网络（桌面端最长 8 秒超时），不能挡在 bootstrap 里拖慢启动：
+// 首屏渲染完成后再在后台检查，有新版本时再弹窗。
+const STARTUP_APP_UPDATE_CHECK_DELAY_MS = 1500;
+let startupAppUpdateCheckScheduled = false;
+
+function scheduleStartupAppUpdateCheck() {
+  if (startupAppUpdateCheckScheduled) return;
+  startupAppUpdateCheckScheduled = true;
+  setTimeout(() => {
+    void runStartupAppUpdateCheck();
+  }, STARTUP_APP_UPDATE_CHECK_DELAY_MS);
+}
+
+async function runStartupAppUpdateCheck() {
+  const updateInfo = normalizeAppUpdateInfo(await CheckForAppUpdate().catch(() => null));
+  // 已跳过的版本以 store 里的当前值为准（bootstrap 已从本地存储读入）。
+  const { ignoredReleaseTag } = useStudioStore.getState();
+  const shouldShowUpdate = !!updateInfo?.hasUpdate && updateInfo.releaseTag !== ignoredReleaseTag;
+  if (shouldShowUpdate) {
+    useStudioStore.setState({ appUpdate: updateInfo, appUpdateModalOpen: true });
+  }
+  await WriteAppUpdateProbe({
+    appVersion,
+    currentVersion: updateInfo?.currentVersion ?? appVersion,
+    latestVersion: updateInfo?.latestVersion ?? "",
+    releaseTag: updateInfo?.releaseTag ?? "",
+    releaseURL: updateInfo?.releaseURL ?? "",
+    ignoredReleaseTag,
+    updateInfoAvailable: !!updateInfo,
+    hasUpdate: updateInfo?.hasUpdate === true,
+    shouldShowUpdate,
+    appUpdateModalOpen: shouldShowUpdate,
+  }).catch(() => undefined);
 }
 
 useStudioStore.subscribe((state, previous) => {

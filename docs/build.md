@@ -155,11 +155,13 @@ Gradle 会先执行 `image-studio/frontend` 的 `npm run build:android`，再把
 |---|---|
 | `IMAGE_STUDIO_ANDROID_VERSION_NAME` | Android `versionName`。 |
 | `IMAGE_STUDIO_ANDROID_VERSION_CODE` | Android `versionCode`。 |
-| `IMAGE_STUDIO_KEYSTORE_PATH` | release 签名 keystore。未提供时使用自动生成的 debug keystore。 |
+| `IMAGE_STUDIO_KEYSTORE_PATH` | release 签名 keystore。未提供时使用自动生成的 debug keystore；这个 keystore 每台机器、每次 CI 都不同，签出的 APK 不能覆盖安装其他来源的版本。 |
 | `IMAGE_STUDIO_KEYSTORE_PASSWORD` | keystore 密码。 |
 | `IMAGE_STUDIO_KEY_ALIAS` | key alias。 |
 | `IMAGE_STUDIO_KEY_PASSWORD` | key 密码。 |
 | `IMAGE_STUDIO_ANDROID_USE_PREBUILT_FRONTEND` | 设为 `1` / `true` 时复用已有 `frontend/dist`。 |
+
+正式 release 由 CI 使用永久 keystore 签名，配置方法见 [release.md](./release.md#android-永久签名一次性配置)。CI 会先单独构建前端，再在签名步骤里复用 `frontend/dist`，保证执行 npm 脚本时还没有解出 keystore。
 
 MuMu 模拟器调试流程见 [mumu-android-debug.md](./mumu-android-debug.md)。
 
@@ -420,8 +422,11 @@ worker 端口等环境指纹，并列出每条 parity check 的通过/失败情�
 - 并行构建 Windows、macOS、Linux Wails 桌面产物。
 - Windows 额外产出单个自适应架构的 NSIS installer `image-studio-<version>-windows-installer.exe`，内部同时包含 amd64 与 arm64 二进制，供正式安装分发或 Microsoft Store Win32 提交使用。
 - Windows 额外产出 `image-studio-<version>-windows-x64.msix`、`image-studio-<version>-windows-arm64.msix` 与 `image-studio-<version>-windows.msixbundle`，供 Microsoft Store / 企业分发使用。
-- 单独构建一个 Android release APK。
-- tag 为 `v*` 时将所有产物附加到 GitHub Release。
+- 单独构建一个 Android release APK；配置永久 keystore 后会校验签名证书指纹。
+- tag 为 `v*` 时将所有产物和自动生成的 `SHA256SUMS.txt` 附加到 GitHub Release。新版本先创建为草稿，写好更新说明后手动 Publish。
+- release 发布后，`.github/workflows/mirror-release-r2.yml` 会把安装包同步到 Cloudflare R2（`update.imagestudio.ink`）。
+
+发版步骤、Android 永久签名和 R2 的配置见 [release.md](./release.md)。
 
 ### Windows 签名
 

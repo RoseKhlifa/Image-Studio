@@ -1,0 +1,186 @@
+name: Mirror release to R2
+
+# 把已发布 release 的全部安装包镜像到 Cloudflare R2（自定义域名 update.imagestudio.ink），
+# 给应用内更新和国内用户下载提供快速源；GitHub Release 仍是兜底源。
+#
+# 需要的配置（未配置时本工作流只给出提示、不报错）：
+#   secrets.R2_ACCOUNT_ID / secrets.R2_ACCESS_KEY_ID / secrets.R2_SECRET_ACCESS_KEY
+#   vars.R2_BUCKET            默认 image-studio（bucket 名不是机密，请放在 Variables，
+#                             放进 Secrets 会让日志里所有同名字符串都被打码成 ***）
+#   vars.R2_PUBLIC_BASE_URL   默认 https://update.imagestudio.ink
+#   vars.R2_KEEP_RELEASES     R2 里保留最近几个版本，默认 5，设为 0 表示不清理
+#
+# 对象路径：image-studio/releases/<tag>/<文件名>
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要同步的 release tag，例如 v1.3.6"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-release-r2
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: Upload release assets to R2
+    runs-on: ubuntu-24.04
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      R2_BUCKET: ${{ vars.R2_BUCKET || 'image-studio' }}
+      R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL || 'https://update.imagestudio.ink' }}
+      R2_KEEP_RELEASES: ${{ vars.R2_KEEP_RELEASES || '5' }}
+      R2_RELEASES_PREFIX: image-studio/releases
+    steps:
+      - name: Check R2 configuration
+        id: config
+        shell: bash
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ]; then
+            echo "::notice::R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY are not all configured; skipping the R2 mirror."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! printf '%s' "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$'; then
+            echo "::error::Unexpected release tag: '${RELEASE_TAG}'"
+            exit 1
+          fi
+          if ! printf '%s' "$R2_KEEP_RELEASES" | grep -Eq '^[0-9]+$'; then
+            echo "::error::R2_KEEP_RELEASES must be a non-negative integer, got '${R2_KEEP_RELEASES}'."
+            exit 1
+          fi
+          echo "available=true" >> "$GITHUB_OUTPUT"
+
+      - name: Download release assets
+        if: steps.config.outputs.available == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p assets
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir assets
+          ls -la assets
+          if [ -z "$(ls -A assets)" ]; then
+            echo "::error::Release ${RELEASE_TAG} has no assets."
+            exit 1
+          fi
+          if [ -f assets/SHA256SUMS.txt ]; then
+            # 兼容手工上传的 CRLF 校验文件
+            tr -d '\r' < assets/SHA256SUMS.txt > "$RUNNER_TEMP/SHA256SUMS.txt"
+            (cd assets && sha256sum --check --ignore-missing --strict "$RUNNER_TEMP/SHA256SUMS.txt")
+          else
+            echo "::warning::Release ${RELEASE_TAG} has no SHA256SUMS.txt; skipping checksum verification."
+          fi
+
+      - name: Upload to R2
+        if: steps.config.outputs.available == 'true'
+        shell: bash
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          for file in assets/*; do
+            name="$(basename "$file")"
+            case "$name" in
+              *.apk) content_type="application/vnd.android.package-archive" ;;
+              *.exe) content_type="application/vnd.microsoft.portable-executable" ;;
+              *.zip) content_type="application/zip" ;;
+              *.tar.gz) content_type="application/gzip" ;;
+              *.msix) content_type="application/msix" ;;
+              *.msixbundle) content_type="application/msixbundle" ;;
+              *.txt) content_type="text/plain; charset=utf-8" ;;
+              *) content_type="application/octet-stream" ;;
+            esac
+            echo "Uploading ${name} (${content_type})"
+            aws s3 cp "$file" "s3://${R2_BUCKET}/${R2_RELEASES_PREFIX}/${RELEASE_TAG}/${name}" \
+              --endpoint-url "$endpoint" \
+              --content-type "$content_type" \
+              --cache-control "public, max-age=86400" \
+              --no-progress
+          done
+
+      - name: Verify public URLs
+        if: steps.config.outputs.available == 'true'
+        shell: bash
+        run: |
+          # 只把“大小不一致”当成错误；HTTP 层面的失败（例如 Cloudflare 对机房 IP 的拦截）
+          # 只给警告，避免误报。
+          {
+            echo "### R2 mirror for ${RELEASE_TAG}"
+            echo
+            echo "| File | Size | Public URL |"
+            echo "|---|---:|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          for file in assets/*; do
+            name="$(basename "$file")"
+            url="${R2_PUBLIC_BASE_URL%/}/${R2_RELEASES_PREFIX}/${RELEASE_TAG}/${name}"
+            expected="$(stat -c %s "$file")"
+            headers="$(curl -sSI --max-time 30 -H 'Cache-Control: no-cache' "$url" || true)"
+            http_code="$(printf '%s\n' "$headers" | head -n 1 | awk '{print $2}')"
+            actual="$(printf '%s\n' "$headers" | tr -d '\r' | awk 'tolower($1) == "content-length:" {print $2}' | tail -n 1)"
+            if [ "$http_code" != "200" ]; then
+              echo "::warning::${url} returned HTTP ${http_code:-error}."
+            elif [ -z "$actual" ]; then
+              echo "::warning::${url} did not report Content-Length."
+            elif [ "$actual" != "$expected" ]; then
+              echo "::error::${url} has size ${actual}, expected ${expected}. If this file was re-uploaded, purge it from the Cloudflare cache."
+              status=1
+            fi
+            echo "| ${name} | ${expected} | ${url} |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit "$status"
+
+      - name: Prune old releases
+        if: steps.config.outputs.available == 'true' && env.R2_KEEP_RELEASES != '0'
+        shell: bash
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          tags="$(aws s3api list-objects-v2 \
+            --endpoint-url "$endpoint" \
+            --bucket "$R2_BUCKET" \
+            --prefix "${R2_RELEASES_PREFIX}/" \
+            --delimiter / \
+            --query 'CommonPrefixes[].Prefix' \
+            --output text \
+            | tr '\t' '\n' \
+            | sed -n "s#^${R2_RELEASES_PREFIX}/\(v[0-9][^/]*\)/\$#\1#p" \
+            | sort -V)"
+          echo "Releases in R2:"
+          printf '%s\n' "$tags"
+          total="$(printf '%s\n' "$tags" | sed '/^$/d' | wc -l)"
+          if [ "$total" -le "$R2_KEEP_RELEASES" ]; then
+            echo "Keeping all ${total} release(s)."
+            exit 0
+          fi
+          printf '%s\n' "$tags" | sed '/^$/d' | head -n "$((total - R2_KEEP_RELEASES))" | while read -r old_tag; do
+            if [ "$old_tag" = "$RELEASE_TAG" ]; then
+              continue
+            fi
+            echo "Removing ${R2_RELEASES_PREFIX}/${old_tag}/"
+            aws s3 rm "s3://${R2_BUCKET}/${R2_RELEASES_PREFIX}/${old_tag}/" --recursive --endpoint-url "$endpoint"
+          done

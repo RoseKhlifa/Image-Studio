@@ -1,0 +1,107 @@
+# 发版流程、签名与 R2 镜像
+
+本文档面向维护者，说明正式 release 的发布步骤，以及 Android 永久签名、Cloudflare R2 镜像需要的一次性配置。源码构建见 [build.md](./build.md)。
+
+## 每次发版
+
+1. 推送 `vX.Y.Z` tag，`Release` workflow 会构建全部平台。
+2. 构建完成后，workflow 会创建一个**草稿** release，附带全部安装包和自动生成的 `SHA256SUMS.txt`。草稿对用户不可见，旧版客户端的更新检查也看不到它。
+3. 在 GitHub 上编辑草稿，填写更新说明。更新说明使用 Markdown，后续版本会直接显示在应用内的更新弹窗里。
+4. 点击 **Publish release**。发布后会自动触发 `Mirror release to R2`，把安装包同步到 `https://update.imagestudio.ink/image-studio/releases/<tag>/`。同步结果和每个文件的公开地址会写在该 workflow 的 Summary 里。
+
+补充说明：
+
+- 已发布的 release 如果重跑 `Release` workflow，会保持已发布状态，不会被撤回成草稿。
+- 如果同一个版本的安装包在同步到 R2 之后被替换，需要在 Actions 里手动运行一次 `Mirror release to R2`（填写 tag），然后在 Cloudflare 后台 **Caching → Purge Cache → Custom Purge** 清除对应 URL 的缓存，否则边缘节点最多会继续提供旧文件 24 小时。
+
+## Android 永久签名（一次性配置）
+
+Android 只允许**同一证书**签名的 APK 覆盖安装。没有配置永久签名时，CI 每次都会临时生成新的 debug key，签名每次都不同，用户只能先卸载旧版、再安装新版，应用里的配置和数据会随卸载一起被清空。
+
+配置永久签名后，以后的版本都可以直接覆盖安装，数据会保留。**只有切换到永久签名后的第一个版本**，还需要用户最后卸载一次旧版，请在那一版的更新说明里写清楚。
+
+> 当前 keystore 已于 2026-12-03 生成并配置好，证书 SHA-256 为 `D8:9C:C1:57:89:2F:21:D2:71:09:64:F9:4A:F7:3F:64:45:2D:B8:1B:DB:76:24:94:9E:EF:3E:BD:B8:70:6A:F7`。**不要重新生成**：换 keystore 会让所有 Android 用户再卸载重装一次。下面的步骤只在 keystore 确实丢失、需要重建时参考。
+
+### 1. 生成 keystore
+
+在**仓库目录之外**生成，例如 `D:\keys\`。`keytool` 随 JDK 提供，装了 Android Studio 的话在 `C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe`。
+
+```powershell
+keytool -genkeypair -v -storetype PKCS12 -keystore image-studio-release.p12 -alias image-studio -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Image Studio"
+```
+
+按提示设置密码。PKCS12 格式的 key 密码和 keystore 密码是同一个。
+
+查看证书指纹（记下 `SHA256:` 那一行）：
+
+```powershell
+keytool -list -v -keystore image-studio-release.p12 -alias image-studio
+```
+
+### 2. 配置 GitHub
+
+仓库 **Settings → Secrets and variables → Actions**：
+
+| 类型 | 名称 | 内容 |
+|---|---|---|
+| Secret | `IMAGE_STUDIO_ANDROID_KEYSTORE_BASE64` | keystore 文件的 Base64 |
+| Secret | `IMAGE_STUDIO_KEYSTORE_PASSWORD` | keystore 密码 |
+| Secret（可选） | `IMAGE_STUDIO_KEY_PASSWORD` | key 密码，默认与 keystore 密码相同 |
+| Secret / Variable（可选） | `IMAGE_STUDIO_KEY_ALIAS` | key 别名，默认 `image-studio` |
+| Variable | `IMAGE_STUDIO_ANDROID_CERT_SHA256` | 上一步的 SHA-256 指纹，冒号和大小写均可 |
+
+Base64 可以直接用 gh CLI 写入，不经过剪贴板：
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("D:\keys\image-studio-release.p12")) | gh secret set IMAGE_STUDIO_ANDROID_KEYSTORE_BASE64 --repo RoseKhlifa/Image-Studio
+```
+
+`IMAGE_STUDIO_ANDROID_CERT_SHA256` 设置后，CI 会强制校验：keystore 缺失或 APK 签名证书与指纹不一致时，构建直接失败，不会发出用临时 key 签名的 APK。每次构建的签名证书指纹都会写在 `Build android apk` job 的 Summary 里。
+
+### 3. 备份
+
+- keystore 文件和密码至少离线备份两份，例如密码管理器加一个加密 U 盘。
+- **丢失**：以后再也无法发布可覆盖安装的版本，所有 Android 用户都得再卸载重装一次。
+- **泄露**：别人可以做出能覆盖安装正版的“更新包”。不要提交到仓库，不要发给任何人（包括 AI 助手），不要明文放在网盘里。
+
+## Cloudflare R2 镜像（一次性配置）
+
+R2 bucket 绑定自定义域名 `update.imagestudio.ink` 后，在 Cloudflare 后台 **R2 → Manage R2 API Tokens → Create API token**：
+
+- 权限选 **Object Read & Write**，范围只勾选这一个 bucket。
+- 创建后记下 **Access Key ID**、**Secret Access Key**；R2 概览页右侧有 **Account ID**。
+
+仓库 **Settings → Secrets and variables → Actions**：
+
+| 类型 | 名称 | 内容 |
+|---|---|---|
+| Secret | `R2_ACCOUNT_ID` | Cloudflare Account ID |
+| Secret | `R2_ACCESS_KEY_ID` | R2 API token 的 Access Key ID |
+| Secret | `R2_SECRET_ACCESS_KEY` | R2 API token 的 Secret Access Key |
+| Variable（可选） | `R2_BUCKET` | bucket 名，默认 `image-studio`。bucket 名不是机密，请放在 Variables 而不是 Secrets |
+| Variable（可选） | `R2_PUBLIC_BASE_URL` | 公开访问域名，默认 `https://update.imagestudio.ink` |
+| Variable（可选） | `R2_KEEP_RELEASES` | R2 中保留最近几个版本，默认 `5`；设为 `0` 表示不自动清理 |
+
+Secrets 未配置时，`Mirror release to R2` 只会给出提示，不会让发版失败。
+
+配置完成后可以先拿已有版本试一次：Actions → **Mirror release to R2** → **Run workflow**，tag 填 `v1.3.6`。完成后访问 `https://update.imagestudio.ink/image-studio/releases/v1.3.6/SHA256SUMS.txt` 应能看到校验文件。
+
+R2 免费额度包含 10 GB 存储，出站流量不收费。每个版本的全部安装包约 210 MB，保留 5 个版本约 1 GB。
+
+## 更新清单签名密钥
+
+应用内在线更新会下载一份签名过的更新清单（manifest），客户端用内置公钥验签，防止域名或 CDN 被劫持时下发恶意安装包。需要两把 ECDSA P-256 密钥：主密钥用于日常签名，备用密钥离线保存，主密钥丢失或泄露时使用。
+
+当前密钥已于 2026-12-03 生成并配置好。只有需要轮换密钥时，才在 Git Bash 中（Git for Windows 自带 openssl）、仓库目录之外重新生成：
+
+```bash
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out update-signing-main.pem
+openssl pkey -in update-signing-main.pem -pubout -out update-signing-main.pub.pem
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out update-signing-backup.pem
+openssl pkey -in update-signing-backup.pem -pubout -out update-signing-backup.pub.pem
+```
+
+- `update-signing-main.pem`：主私钥，配置为 Secret `IMAGE_STUDIO_UPDATE_SIGNING_KEY`。
+- `update-signing-backup.pem`：备用私钥，只离线保存，不放进 GitHub。
+- 两个 `.pub.pem`：公钥，可以公开，会内置进客户端。
+- 两个私钥的保管要求与 Android keystore 相同。
