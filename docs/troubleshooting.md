@@ -70,13 +70,14 @@
 | 用户偏好 | 前端本地存储。 |
 | 生成图片 | 桌面端输出目录下的 `images/`；Android 端优先保存到 MediaStore `Pictures/ImageStudio`。 |
 | 原始响应日志 | 桌面端输出目录下的 `log/`；浏览器/Android 远程内核可能使用虚拟 raw 路径或壳层文件能力。 |
-| 拖入 / 粘贴 / 变换中间图 | 桌面端系统 config 目录下的 `image-studio/imports/`；Android 端应用私有 `imports` 目录。 |
+| 拖入 / 粘贴 / 变换中间图 | Windows 在数据目录下的 `imports/`；macOS / Linux 在系统 config 目录下的 `image-studio/imports/`；Android 端应用私有 `imports` 目录。 |
+| Android 配置备份 | `Documents/ImageStudio/image-studio-config.json`，不含 API Key 和历史记录，卸载应用后仍保留。 |
 
 默认输出目录:
 
 | 平台 | 默认输出目录 |
 |---|---|
-| Windows | `%APPDATA%\image-studio\` |
+| Windows | `Documents\Image Studio\`(旧版的 `%APPDATA%\image-studio\` 只在迁移旧数据时读取) |
 | macOS | `~/Pictures/Image Studio/` |
 | Linux | `~/Pictures/Image Studio/` |
 | Android | 应用外部图片目录；保存到系统相册时使用 `Pictures/ImageStudio`。 |
