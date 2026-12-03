@@ -37,6 +37,11 @@ import {
   OnAppUpdateStatus,
   StartAppUpdate,
   WriteAppUpdateProbe,
+  GetConfigBackupInfo,
+  PickConfigBackup,
+  ReadOwnConfigBackup,
+  UsePickedConfigBackup,
+  WriteConfigBackup,
   probeCurrentUpstream,
   setKernelRuntimeMode,
 } from "../platform/runtime/host";
@@ -89,6 +94,7 @@ import {
   writeIgnoredReleaseTag,
 } from "../lib/compatState";
 import { IDLE_APP_UPDATE_STATUS } from "../lib/appUpdate.ts";
+import { INITIAL_CONFIG_BACKUP_STATE, readAutoBackupConfig } from "../lib/configBackup.ts";
 import { appVersion } from "../lib/version.ts";
 import { normalizeSavePromptRequest, type SavePromptRequest } from "../lib/savePromptState";
 import { detectImageMimeTypeFromBase64, prioritizeImageSource } from "../lib/images";
@@ -209,6 +215,7 @@ import {
 import { createMediaActions } from "./studioStore.media";
 import { createProfileActions } from "./studioStore.profiles";
 import { createAppUpdateActions } from "./studioStore.appUpdate";
+import { createConfigBackupActions } from "./studioStore.configBackup";
 import { createWorkspaceActions } from "./studioStore.workspaces";
 import { createImageActions } from "./studioStore.images";
 import { saveHistoryItemToDirectory, saveHistoryItemToDirectoryAs } from "../lib/saveResultImage";
@@ -673,6 +680,29 @@ const appUpdateActions = createAppUpdateActions(
   },
 );
 
+const configBackupActions = createConfigBackupActions(
+  {
+    getState: () => useStudioStore.getState(),
+    setState: (patch) => {
+      if (typeof patch === "function") {
+        useStudioStore.setState((state) => patch(state));
+        return;
+      }
+      useStudioStore.setState(patch);
+    },
+  },
+  {
+    getInfo: GetConfigBackupInfo,
+    write: WriteConfigBackup,
+    readOwn: ReadOwnConfigBackup,
+    pick: PickConfigBackup,
+    usePicked: UsePickedConfigBackup,
+    confirm: (message) => window.confirm(message),
+    reload: () => window.location.reload(),
+    appVersion,
+  },
+);
+
 export const useStudioStore = create<StudioState>((set, get) => ({
   apiKey: "",
   mode: "generate",
@@ -775,6 +805,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   appUpdateStatus: { ...IDLE_APP_UPDATE_STATUS },
   appUpdateChecking: false,
   autoCheckAppUpdates: readAutoCheckAppUpdates(),
+  configBackup: { ...INITIAL_CONFIG_BACKUP_STATE },
+  autoBackupConfig: readAutoBackupConfig(),
   promptHistory: [],
   promptTemplates: [],
   batchCount: 1,
@@ -950,6 +982,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     writeAutoCheckAppUpdates(value);
     set({ autoCheckAppUpdates: value });
   },
+  backupConfigNow: () => configBackupActions.backupConfigNow(),
+  restoreConfigBackup: () => configBackupActions.restoreConfigBackup(),
+  setAutoBackupConfig: (value) => configBackupActions.setAutoBackupConfig(value),
   setCompletionSoundEnabled: (value) => {
     const next = normalizeCompletionSoundConfig({ ...get().completionSound, enabled: value });
     persistCompletionSoundConfig(next);
