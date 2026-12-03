@@ -9,7 +9,9 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Log
 import android.view.View
 import android.webkit.ConsoleMessage
@@ -23,12 +25,17 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewFeature
 import androidx.webkit.WebViewClientCompat
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
@@ -55,6 +62,55 @@ class MainActivity : AppCompatActivity() {
         val callback = pageFileChooserCallback ?: return@registerForActivityResult
         pageFileChooserCallback = null
         callback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
+    }
+    private val installPermissionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        AppUpdates.manager(this).onInstallPermissionResult(appUpdateInstallUi)
+    }
+    // A successful update replaces this process, so a result only arrives
+    // when the installer closed without installing.
+    private val packageInstallerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        AppUpdates.manager(this).onInstallerClosed()
+    }
+    private val appUpdateInstallUi: AppUpdateInstallUi = object : AppUpdateInstallUi {
+        override fun openInstallPermissionSettings() = runOnUiThreadAndWait {
+            val forThisApp = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            try {
+                installPermissionLauncher.launch(forThisApp)
+            } catch (_: ActivityNotFoundException) {
+                // Some systems only open the list of all apps.
+                installPermissionLauncher.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES))
+            }
+        }
+
+        override fun openPackageInstaller(apk: File) = runOnUiThreadAndWait {
+            val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", apk)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            packageInstallerLauncher.launch(intent)
+        }
+    }
+
+    // The bridge calls in from worker threads; activities start on the UI thread.
+    private fun runOnUiThreadAndWait(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+            return
+        }
+        val failure = AtomicReference<Throwable?>()
+        val done = CountDownLatch(1)
+        runOnUiThread {
+            try {
+                block()
+            } catch (error: Throwable) {
+                failure.set(error)
+            } finally {
+                done.countDown()
+            }
+        }
+        if (!done.await(10, TimeUnit.SECONDS)) throw IllegalStateException("界面没有响应")
+        failure.get()?.let { throw it }
     }
 
     private fun ensureBackgroundTaskNotificationPermission() {
@@ -140,6 +196,7 @@ class MainActivity : AppCompatActivity() {
             ensureBackgroundTaskNotificationPermission = {
                 ensureBackgroundTaskNotificationPermission()
             },
+            appUpdateInstallUi = appUpdateInstallUi,
         )
         assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -238,6 +295,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (::bridge.isInitialized) bridge.detach()
         webView.removeJavascriptInterface("AndroidImageStudio")
         webView.destroy()
         super.onDestroy()
