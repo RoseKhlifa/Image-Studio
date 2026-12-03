@@ -653,11 +653,15 @@ export function ImportHistoryFromFile(): Promise<string> {
   return importHistoryFallback();
 }
 
+// Android WebView 不处理 blob 下载，以前这里什么都没保存却提示导出成功。
 export function ExportUpstreamConfigToFile(jsonContent: string): Promise<string> {
   if (hasServiceMethod("ExportUpstreamConfigToFile")) {
     return invokeService<string>(unsupportedMessage, "ExportUpstreamConfigToFile", jsonContent);
   }
-  return Promise.resolve(saveByDownload(new Blob([jsonContent], { type: "application/json" }), `image-studio-upstream-config-${Date.now()}.json`));
+  if (canInvokeAndroidMethod("ExportUpstreamConfigToFile")) {
+    return invokeAndroid<string>(unsupportedMessage, "ExportUpstreamConfigToFile", jsonContent, exportFileName("image-studio-upstream-config"));
+  }
+  return Promise.resolve(saveByDownload(new Blob([jsonContent], { type: "application/json" }), exportFileName("image-studio-upstream-config")));
 }
 
 export function ImportUpstreamConfigFromFile(): Promise<string> {

@@ -1012,3 +1012,18 @@ test("runtimeHost Android ExportHistoryToFile returns nothing when the picker is
     assert.equal(await runtimeHost.ExportHistoryToFile("{}"), "");
   });
 });
+
+test("runtimeHost Android ExportUpstreamConfigToFile saves through the system file picker", async () => {
+  const calls = [];
+  await withPatchedGlobals(async () => {
+    installAndroidInvoke(calls, { ExportUpstreamConfigToFile: "image-studio-upstream-config.json" });
+  }, async () => {
+    const runtimeHost = await loadRuntimeHost();
+    const saved = await runtimeHost.ExportUpstreamConfigToFile('{"profiles":[]}');
+    assert.equal(saved, "image-studio-upstream-config.json");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].method, "ExportUpstreamConfigToFile");
+    assert.equal(calls[0].args[0], '{"profiles":[]}');
+    assert.match(calls[0].args[1], /^image-studio-upstream-config-\d{8}-\d{6}\.json$/);
+  });
+});
