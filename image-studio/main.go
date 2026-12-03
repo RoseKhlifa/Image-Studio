@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"net/http"
+	"os"
 	"runtime"
 
 	"image-studio/backend"
@@ -18,6 +19,10 @@ import (
 var assets embed.FS
 
 func main() {
+	// After an in-app update the previous process may still be exiting; it
+	// must release the single-instance lock before wails.Run checks it.
+	backend.PrepareAppUpdateRelaunch(os.Args[1:])
+
 	svc := backend.NewService()
 	appOptions := &options.App{
 		Title:     "Image Studio",
