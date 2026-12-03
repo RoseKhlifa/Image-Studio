@@ -195,7 +195,7 @@ export type AppUpdateOutcomeLike = {
 };
 
 export type ConfigBackupInfoLike = {
-  // 现在能不能写备份（Android 9 要先从备份文件恢复一次）。
+  // 现在能不能写备份（Android 9 要先选择备份保存的位置）。
   supported?: boolean;
   // “Documents/ImageStudio/image-studio-config.json”这样的位置，用于显示。
   location?: string;

@@ -86,7 +86,7 @@ export function formatConfigBackupTime(value: string | number): string {
 export type ConfigBackupState = {
   // 宿主能写配置备份（目前只有 Android）。
   available: boolean;
-  // 现在能写：Android 9 要先选一次备份文件。
+  // 现在能写：Android 9 要先选择备份保存的位置。
   supported: boolean;
   // 备份所在位置，例如 Documents/ImageStudio/image-studio-config.json。
   location: string;
