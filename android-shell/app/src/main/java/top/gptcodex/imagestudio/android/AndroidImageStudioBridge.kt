@@ -82,14 +82,14 @@ class AndroidImageStudioBridge(
     private val context: Context,
     private val webView: WebView,
     private val launchOpenImageDialog: () -> Unit,
-    private val launchImportHistory: () -> Unit,
+    private val launchImportTextFile: () -> Unit,
     private val launchCreateJsonDocument: (suggestedName: String) -> Unit,
     private val ensureBackgroundTaskNotificationPermission: () -> Unit,
 ) {
     private val prefs = context.getSharedPreferences("image_studio_android", Context.MODE_PRIVATE)
     private val outputDirKey = "output_dir"
     private var pendingOpenImageRequestId: String? = null
-    private var pendingImportHistoryRequestId: String? = null
+    private var pendingImportTextRequestId: String? = null
     private var pendingExport: PendingExport? = null
     private val httpRequests = ConcurrentHashMap<String, HttpURLConnection>()
     private val webSocketRequests = ConcurrentHashMap<String, WebSocket>()
@@ -127,12 +127,18 @@ class AndroidImageStudioBridge(
                     launchOpenImageDialog()
                     return
                 }
-                "ImportHistoryFromFile" -> {
-                    if (pendingImportHistoryRequestId != null) {
-                        throw IllegalStateException("历史导入已在进行中")
+                // History and upstream config imports share one picker.
+                "ImportHistoryFromFile", "ImportUpstreamConfigFromFile" -> {
+                    if (pendingImportTextRequestId != null) {
+                        throw IllegalStateException("文件选择已在进行中")
                     }
-                    pendingImportHistoryRequestId = requestId
-                    launchImportHistory()
+                    pendingImportTextRequestId = requestId
+                    try {
+                        launchImportTextFile()
+                    } catch (error: Exception) {
+                        pendingImportTextRequestId = null
+                        throw error
+                    }
                     return
                 }
                 // The user picks where the file goes; the app's own folders are
@@ -1096,18 +1102,21 @@ class AndroidImageStudioBridge(
         return truncating ?: resolver.openOutputStream(uri, "w") ?: throw IllegalStateException("无法写入所选文件")
     }
 
-    fun onImportHistoryResult(uri: Uri?) {
-        val requestId = pendingImportHistoryRequestId ?: return
-        pendingImportHistoryRequestId = null
+    fun onImportTextFileResult(uri: Uri?) {
+        val requestId = pendingImportTextRequestId ?: return
+        pendingImportTextRequestId = null
         if (uri == null) {
             resolve(requestId, "")
             return
         }
-        try {
-            val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
-            resolve(requestId, text)
-        } catch (error: Exception) {
-            reject(requestId, error.message ?: error.javaClass.simpleName)
+        // Large history files would stall the UI thread.
+        thread(name = "image-studio-import") {
+            try {
+                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+                resolve(requestId, text)
+            } catch (error: Exception) {
+                reject(requestId, error.message ?: error.javaClass.simpleName)
+            }
         }
     }
 
