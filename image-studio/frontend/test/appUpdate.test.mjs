@@ -108,6 +108,16 @@ test("update sizes read naturally", () => {
   assert.equal(appUpdate.formatUpdateSize(18_206_208), "17.4 MB");
 });
 
+test("release dates show as a local calendar date", () => {
+  // Times without an offset are local, so these hold in every time zone.
+  assert.equal(appUpdate.formatReleaseDate("2026-12-01T12:00:00"), "2026-12-01");
+  assert.equal(appUpdate.formatReleaseDate(" 2026-03-09T08:05:00 "), "2026-03-09");
+  assert.match(appUpdate.formatReleaseDate("2026-12-01T12:00:00Z"), /^2026-12-0[12]$/);
+  assert.equal(appUpdate.formatReleaseDate(""), "");
+  assert.equal(appUpdate.formatReleaseDate(undefined), "");
+  assert.equal(appUpdate.formatReleaseDate("not a date"), "");
+});
+
 test("update outcome becomes a toast once there is a result", () => {
   assert.equal(appUpdate.appUpdateOutcomeToast(appUpdate.normalizeAppUpdateOutcome(null)), null);
   assert.equal(appUpdate.appUpdateOutcomeToast(appUpdate.normalizeAppUpdateOutcome({ result: "updated" })), null);

@@ -92,6 +92,15 @@ export function formatUpdateSize(bytes: number): string {
   return unit === 0 ? `${Math.round(value)} B` : `${value.toFixed(1)} ${units[unit]}`;
 }
 
+// 发布时间按本地日期显示，例如 2026-12-01；无法识别时返回空串。
+export function formatReleaseDate(value: string | undefined): string {
+  const time = Date.parse(value?.trim() ?? "");
+  if (!Number.isFinite(time)) return "";
+  const date = new Date(time);
+  const pad = (number: number) => String(number).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 export function normalizeAppUpdateOutcome(raw: unknown): AppUpdateOutcome {
   const fields = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const result = fields.result === "updated" || fields.result === "failed" ? fields.result : "";
