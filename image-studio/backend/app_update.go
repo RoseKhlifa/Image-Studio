@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,6 +17,8 @@ import (
 	"time"
 
 	"github.com/yuanhua/image-gptcodex/pkg/client"
+
+	"image-studio/shared/updater"
 )
 
 const (
@@ -24,9 +28,25 @@ const (
 	latestReleaseAPIURLEnv  = "IMAGE_STUDIO_LATEST_RELEASE_API_URL"
 	latestReleaseAPIVersion = "2022-11-28"
 	updateRequestTimeout    = 8 * time.Second
+
+	// updateManifestURLEnv points the updater at another signed manifest
+	// (signature at the same URL + ".sig") to test a release locally. The
+	// signature must still verify against the built-in keys.
+	updateManifestURLEnv   = "IMAGE_STUDIO_UPDATE_MANIFEST_URL"
+	manifestCheckTimeout   = 20 * time.Second
+	manifestRequestTimeout = 10 * time.Second
+
+	appUpdateSourceManifest = "manifest"
+	appUpdateSourceGitHub   = "github"
 )
 
-var semverPattern = regexp.MustCompile(`^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$`)
+var (
+	semverPattern = regexp.MustCompile(`^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$`)
+
+	// Replaced in tests.
+	appUpdateTrustedKeys       = updater.TrustedKeys
+	latestReleaseAPIDefaultURL = latestReleaseAPIURL
+)
 
 type AppUpdateInfo struct {
 	CurrentVersion string `json:"currentVersion"`
@@ -37,6 +57,19 @@ type AppUpdateInfo struct {
 	PublishedAt    string `json:"publishedAt,omitempty"`
 	Body           string `json:"body,omitempty"`
 	HasUpdate      bool   `json:"hasUpdate"`
+	// Source is "manifest" for the signed update manifest and "github" for
+	// the GitHub releases API fallback, which never installs in-app.
+	Source string `json:"source,omitempty"`
+	// InstallKind is how this copy was installed (see updater.InstallKind).
+	InstallKind string `json:"installKind,omitempty"`
+	// CanInstall means the update can be downloaded and installed in-app;
+	// otherwise ManualReason says why the user has to download it.
+	CanInstall   bool   `json:"canInstall"`
+	ManualReason string `json:"manualReason,omitempty"`
+	// Required is set when the running version is below the minimum version
+	// the manifest still supports.
+	Required     bool  `json:"required,omitempty"`
+	DownloadSize int64 `json:"downloadSize,omitempty"`
 }
 
 type githubLatestRelease struct {
@@ -49,16 +82,133 @@ type githubLatestRelease struct {
 	Prerelease  bool   `json:"prerelease"`
 }
 
+// CheckForAppUpdate is the automatic check after startup; a staged rollout
+// may hold the update back for this install.
 func (s *Service) CheckForAppUpdate() (AppUpdateInfo, error) {
+	return s.checkForAppUpdate(false)
+}
+
+// CheckForAppUpdateManually runs when the user asks and skips staged
+// rollouts.
+func (s *Service) CheckForAppUpdateManually() (AppUpdateInfo, error) {
+	return s.checkForAppUpdate(true)
+}
+
+func (s *Service) checkForAppUpdate(manual bool) (AppUpdateInfo, error) {
 	currentVersion, err := currentDesktopAppVersion()
 	if err != nil {
 		return AppUpdateInfo{}, err
 	}
+	// Release verification points the app at a fake GitHub release; keep
+	// that path independent of the live manifest.
+	if latestReleaseAPIOverride() != "" {
+		return checkLatestGitHubRelease(currentVersion)
+	}
+	info, manifestErr := s.checkUpdateManifest(currentVersion, manual)
+	if manifestErr == nil {
+		return info, nil
+	}
+	// Releases published before the manifest existed are still announced.
+	if info, err := checkLatestGitHubRelease(currentVersion); err == nil {
+		return info, nil
+	}
+	return AppUpdateInfo{}, manifestErr
+}
 
+func (s *Service) checkUpdateManifest(currentVersion string, manual bool) (AppUpdateInfo, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), manifestCheckTimeout)
+	defer cancel()
+	fetcher := &updater.Fetcher{
+		Client:    newAppUpdateHTTPClient(manifestRequestTimeout),
+		UserAgent: appUpdateUserAgent(currentVersion),
+		Keys:      appUpdateTrustedKeys(),
+		Channel:   updater.ChannelStable,
+	}
+	result, err := fetcher.Fetch(ctx, appUpdateManifestSources())
+	if err != nil {
+		return AppUpdateInfo{}, err
+	}
+	m := result.Manifest
+	target := detectAppInstallTarget()
+	offer, err := updater.Evaluate(m, updater.CheckOptions{
+		CurrentVersion: currentVersion,
+		Target:         target,
+		RolloutBucket:  updater.RolloutBucket(appUpdateInstallID(), m.Version),
+		Manual:         manual,
+	})
+	if err != nil {
+		return AppUpdateInfo{}, err
+	}
+	return AppUpdateInfo{
+		CurrentVersion: currentVersion,
+		LatestVersion:  m.Version,
+		ReleaseTag:     m.Tag,
+		ReleaseURL:     chooseReleaseURL(m.ReleasePage),
+		PublishedAt:    m.PubDate,
+		Body:           m.Notes,
+		HasUpdate:      offer.Available,
+		Source:         appUpdateSourceManifest,
+		InstallKind:    string(target.Kind),
+		CanInstall:     offer.Available && offer.AutoInstall,
+		ManualReason:   offer.ManualReason,
+		Required:       offer.Required,
+		DownloadSize:   offer.File.Size,
+	}, nil
+}
+
+func appUpdateManifestSources() []updater.Source {
+	if override := strings.TrimSpace(os.Getenv(updateManifestURLEnv)); override != "" {
+		return []updater.Source{{Name: "override", ManifestURL: override, SignatureURL: override + ".sig"}}
+	}
+	return updater.DefaultSources(updater.ChannelStable)
+}
+
+// appUpdateUserAgent identifies the app version and nothing else.
+func appUpdateUserAgent(version string) string {
+	return "ImageStudio/" + version
+}
+
+// newAppUpdateHTTPClient follows the system proxy like the rest of the app,
+// which matters where GitHub is only reachable through one, but never sends
+// loopback requests to the proxy.
+func newAppUpdateHTTPClient(timeout time.Duration) *http.Client {
+	transport, err := client.NewHTTPTransport(client.ProxyConfig{Mode: client.ProxyModeSystem})
+	if err != nil {
+		transport = http.DefaultTransport.(*http.Transport).Clone()
+	}
+	systemProxy := transport.Proxy
+	transport.Proxy = func(req *http.Request) (*url.URL, error) {
+		if systemProxy == nil || isLoopbackHost(req.URL.Hostname()) {
+			return nil, nil
+		}
+		return systemProxy(req)
+	}
+	transport.ResponseHeaderTimeout = 30 * time.Second
+	return &http.Client{Transport: transport, Timeout: timeout}
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func latestReleaseAPIOverride() string {
+	if apiURL := strings.TrimSpace(os.Getenv(latestReleaseAPIURLEnv)); apiURL != "" {
+		return apiURL
+	}
+	return commandLineArgValue(os.Args[1:], latestReleaseAPIURLArg)
+}
+
+// checkLatestGitHubRelease asks the GitHub releases API. It only links to
+// the release page; in-app installs always go through the signed manifest.
+func checkLatestGitHubRelease(currentVersion string) (AppUpdateInfo, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), updateRequestTimeout)
 	defer cancel()
 
-	release, err := fetchLatestGitHubRelease(ctx)
+	release, err := fetchLatestGitHubRelease(ctx, currentVersion)
 	if err != nil {
 		return AppUpdateInfo{}, err
 	}
@@ -84,16 +234,14 @@ func (s *Service) CheckForAppUpdate() (AppUpdateInfo, error) {
 		PublishedAt:    strings.TrimSpace(release.PublishedAt),
 		Body:           strings.TrimSpace(release.Body),
 		HasUpdate:      hasUpdate,
+		Source:         appUpdateSourceGitHub,
 	}, nil
 }
 
-func fetchLatestGitHubRelease(ctx context.Context) (githubLatestRelease, error) {
-	apiURL := strings.TrimSpace(os.Getenv(latestReleaseAPIURLEnv))
+func fetchLatestGitHubRelease(ctx context.Context, currentVersion string) (githubLatestRelease, error) {
+	apiURL := latestReleaseAPIOverride()
 	if apiURL == "" {
-		apiURL = commandLineArgValue(os.Args[1:], latestReleaseAPIURLArg)
-	}
-	if apiURL == "" {
-		apiURL = latestReleaseAPIURL
+		apiURL = latestReleaseAPIDefaultURL
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 	if err != nil {
@@ -101,9 +249,9 @@ func fetchLatestGitHubRelease(ctx context.Context) (githubLatestRelease, error) 
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", latestReleaseAPIVersion)
+	req.Header.Set("User-Agent", appUpdateUserAgent(currentVersion))
 
-	client := &http.Client{Timeout: updateRequestTimeout}
-	resp, err := client.Do(req)
+	resp, err := newAppUpdateHTTPClient(updateRequestTimeout).Do(req)
 	if err != nil {
 		return githubLatestRelease{}, err
 	}
