@@ -4,9 +4,10 @@
 
 # Image Studio
 
-**开源的图像生成与编辑客户端，为 OpenAI 兼容的图像接口打造**
+**轻量、跨平台的 AI 生图工作台**
 
-Responses API（HTTP SSE / WebSocket）与标准 Images API 双模式，长时间推理不再被 524 / 504 打断
+一个客户端连接 OpenAI、Google Gemini、Grok 与各类兼容中转<br />
+文生图、图生图、画布编辑、批量出图，Windows、macOS、Linux、Android 全平台可用
 
 [![Release](https://img.shields.io/github/v/release/RoseKhlifa/Image-Studio?style=flat-square&color=4f46e5)](https://github.com/RoseKhlifa/Image-Studio/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/RoseKhlifa/Image-Studio/total?style=flat-square&color=0ea5e9)](https://github.com/RoseKhlifa/Image-Studio/releases)
