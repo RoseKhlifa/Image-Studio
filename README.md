@@ -19,13 +19,11 @@
 
 </div>
 
-Image Studio 面向 OpenAI 兼容图像上游，重点解决长时间图像推理在 Cloudflare / Nginx 后面容易遇到的 524/504 断连问题。Responses API 模式支持 `HTTP SSE` 与 `WebSocket mode` 两种传输；Images API 模式则兼容标准 `/v1/images/generations` 与 `/v1/images/edits`。
+Image Studio 是一个开源的 AI 生图客户端，不绑定任何服务商。OpenAI 官方接口与兼容中转、Google Gemini、Grok / xAI 都可以直接接入，填好 BASE_URL、API Key 和模型就能开始文生图、图生图、蒙版重绘和批量出图。桌面端覆盖 Windows、macOS 和 Linux，移动端支持 Android 手机与平板，各平台的界面贴合各自系统的设计风格。
 
-项目不内置任何默认上游。首次启动需要你自己填写 BASE_URL、API Key 与请求模型 ID。
+长时间的图像推理放在 Cloudflare、Nginx 后面，常常跑到一半就被 524 / 504 断开。Image Studio 从传输方式、连接保活、断线保图到自动重试和备用上游层层兜底，让长任务尽量跑完，详见[防超时保活](#防超时保活)。
 
-当前没有独立部署的在线 Web 版。仓库里的浏览器预览主要用于前端调试和 target platform 预览，不等同于可直接对外提供服务的 SaaS Web 端。
-
-**配套项目 [Image-Prompts](https://prompts.sorry.ink/) 提供提示词浏览与一键导入能力，支持把网页上的提示词直接送入 Image Studio 桌面端。相关说明见 [docs/prompt-import.md](./docs/prompt-import.md)。**
+API Key、历史记录和图片都保存在本机，生成请求只会发往你自己配置的上游，详见[隐私政策](./docs/privacy-policy.md)。
 
 ## 核心特性
 
