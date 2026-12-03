@@ -1881,7 +1881,12 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       if (typeof console !== "undefined") console.warn("compat import failed", error);
       return false;
     });
-    const initialHistoryPage = await loadHistoryPage({ limit: INITIAL_HISTORY_LOAD });
+    let historyLoadError: unknown = null;
+    const initialHistoryPage = await loadHistoryPage({ limit: INITIAL_HISTORY_LOAD }).catch((error) => {
+      if (typeof console !== "undefined") console.warn("history load failed", error);
+      historyLoadError = error;
+      return { items: [] as HistoryItem[], nextCursor: null };
+    });
     const items = mergeHistoryItems(initialHistoryPage.items);
     const historyHasMore = !!initialHistoryPage.nextCursor;
     let promptHistory: string[] = [];
@@ -2199,6 +2204,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       autoCheckAppUpdates,
     });
     enableCompatibilityExport();
+    if (historyLoadError) {
+      get().pushToast(`历史记录读取失败:${(historyLoadError as any)?.message ?? historyLoadError}`, "error", 0);
+    }
     void backfillHistoryPreviewRefs(items);
     scheduleStartupAppUpdateCheck();
     startConfigBackup();
@@ -2982,7 +2990,10 @@ async function launchOneJob(
                 : {}),
             } as Partial<StudioState>;
           });
-          await persistHistoryItem(historyItem);
+          // 历史没存进去不影响这次出图，图照常显示；提醒一下就好。
+          await persistHistoryItem(historyItem).catch((error: any) => {
+            store.getState().pushToast(`这张图的历史记录没能保存:${error?.message ?? error}`, "warn", 10000);
+          });
           const loopMode = snapshot.loopGeneration.enabled;
           const isFinalLoopResult = loopMode && completedNow === totalNow;
           const shouldPlaySound = shouldPlayCompletionSound({
