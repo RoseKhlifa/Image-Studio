@@ -41,6 +41,9 @@ image-studio/
 - `imageops_gpu_darwin.go`:macOS Core Image / Metal 加速。
 - `paths.go`:输出目录、imports 目录、文件名。
 - `credentials.go`:系统安全存储。
+- `app_update*.go`:应用内更新：检查更新、下载并校验安装包，按安装方式(Windows 安装版 / 便携版、macOS、Linux)安装并重启；带平台后缀的文件是各平台实现。
+
+其余文件按功能命名，例如 `persistence.go`(数据目录)、`media.go`(缩略图与预览图)、`prompt_optimize.go`(AI 优化提示词)。
 
 `frontend/src/` 是 React + TypeScript 前端。详细分层规则见 [frontend/src/README.md](../image-studio/frontend/src/README.md)。
 
@@ -60,12 +63,22 @@ image-studio/
 ```text
 gio-client/
 ├── cmd/image-studio-gio/
-├── internal/ui/
-├── internal/kernel/
+├── internal/
+│   ├── ui/
+│   ├── kernel/
+│   ├── compat/
+│   ├── desktopstate/
+│   ├── windowing/
+│   ├── promptscheme/
+│   ├── promptipc/
+│   ├── historymedia/
+│   └── diagnostics/
 └── go.mod
 ```
 
 `internal/ui/` 使用 Gio immediate-mode UI 重新组织前端架构，保留桌面端控制面板、画布、日志栏的视觉结构。`internal/kernel/` 只做薄适配，真正的请求构建、SSE、Images API、重试和 proxy 行为继续来自 `go-cli/pkg/client`。
+
+其他包里，`compat/` 读写与 Wails 端共用的状态，并负责完成提示音和系统通知；`desktopstate/` 保存 Gio 专用的界面状态；`windowing/` 管理独立的画布、控制台、进度和工作区窗口；`promptscheme/` 在 Windows / Linux 上注册 `image-studio://` 协议；`promptipc/` 是单实例通道，把网页导入请求交给已经打开的窗口。
 
 该客户端不依赖 Wails、WebView2、WebKitGTK 或 `image-studio/frontend/dist`，release workflow 中作为 `image-studio-gio-*` 独立 artifact 构建。
 
@@ -93,7 +106,19 @@ go-cli/
 
 ## `shared/`
 
-跨运行时共享逻辑。当前 `shared/kernel/` 存放请求模型相关的 JavaScript 与 TypeScript 类型，供前端远程内核、Cloudflare Worker 和测试复用。
+跨运行时共享逻辑。
+
+```text
+shared/
+├── kernel/
+├── compat-go/
+└── updater-go/
+    └── cmd/update-manifest/
+```
+
+- `kernel/`:请求模型相关的 JavaScript 与 TypeScript 类型，供前端远程内核、Cloudflare Worker 和测试复用。
+- `compat-go/`:Wails 桌面端与 Gio 客户端共用的状态格式(设置、上游配置、历史)，保存在数据根目录的 `compat/state.json`。`image-studio/go.mod` 和 `gio-client/go.mod` 都通过 `replace` 引用它。
+- `updater-go/`:应用内更新的公共逻辑：拉取更新清单、校验签名、比较版本、下载安装包，由 `image-studio/backend/app_update*.go` 使用。`cmd/update-manifest/` 是发版时生成、签名和校验更新清单的命令行工具，由 `mirror-release-r2.yml` 调用。
 
 ## `cloudflare-worker/`
 
@@ -124,7 +149,7 @@ android-shell/
 Gradle 构建时执行前端 `build:android`，把 `image-studio/frontend/dist/` 拷贝进 APK assets。运行时:
 
 - WebView 承载 React 前端。
-- `AndroidImageStudioBridge` 向 JS 暴露图片选择、MediaStore 保存、历史导入导出、native HTTP、震动、全屏等能力。
+- `AndroidImageStudioBridge` 向 JS 暴露图片选择、MediaStore 保存、历史导入导出、native HTTP、应用内更新、配置备份、震动、全屏等能力。应用内更新由 `AppUpdate*.kt` 和 `UpdateDownloader.kt` 实现，配置备份由 `ConfigBackupStore.kt` 实现。
 - 前端根据窗口尺寸切换 phone / pad 壳层。
 - 不使用 Wails Go backend；生成链路走前端远程内核和 Android native HTTP。
 
@@ -133,6 +158,10 @@ Gradle 构建时执行前端 `build:android`，把 `image-studio/frontend/dist/`
 常用构建和验证脚本:
 
 - `package-local-macos-app.sh`:macOS universal app 构建与自签。
+- `sign-windows-binary.ps1`:用 signtool 给 Windows 二进制做 Authenticode 签名(`release.yml` 调用)。
+- `build-msix.ps1`:打包 x64 / ARM64 MSIX，图标素材由 `generate-msix-assets.py` 生成(`release.yml` 调用)。
+- `build-windows-portable-fixed-webview.ps1`:打包内置 Fixed WebView2 的 Windows 便携版(`windows-portable-fixed-webview.yml` 调用)。
+- `register-gio-linux-scheme.sh`:在 Linux 上为 Gio 客户端注册 `image-studio://` 协议。
 - `compute-version.sh`:从 tag 或 wails.json 计算版本元数据。
 - `sync-version-metadata.mjs`:同步 wails/frontend/package 版本。
 - `verify-local-platform-kernel.mjs`:跨平台内核本地全量验证。
@@ -154,10 +183,12 @@ Gradle 构建时执行前端 `build:android`，把 `image-studio/frontend/dist/`
 
 ## Workflows
 
-- `.github/workflows/release.yml`:并行构建桌面产物，构建 Android APK，并在 tag release 时发布。
+- `.github/workflows/release.yml`:并行构建桌面产物和 Android APK；推送 `v*` tag 时创建草稿 Release 并附上全部产物。
 - `.github/workflows/verify-platform-kernel.yml`:自动化验证本地可证明部分。
 - `.github/workflows/verify-issue-close-tooling.yml`:手动触发 issue 关单工具链验证。
 - `.github/workflows/live-verify-platform-kernel.yml`:手动触发真实上游验证。
+- `.github/workflows/mirror-release-r2.yml`:Release 发布后把安装包镜像到 Cloudflare R2，并生成、签名、发布应用内更新清单。
+- `.github/workflows/windows-portable-fixed-webview.yml`:手动触发，构建内置 Fixed WebView2 的 Windows 便携包。
 
 ## 维护约束
 

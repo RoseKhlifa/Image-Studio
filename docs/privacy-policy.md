@@ -28,7 +28,7 @@ Image Studio 在本地可能处理以下数据：
 ### 桌面版
 
 - Windows：
-  - 默认输出目录通常为 `Documents\\Image Studio`
+  - 默认输出目录通常为 `Documents\Image Studio`
   - 生成图片位于 `images/`
   - 原始响应日志位于 `log/`
   - 缩略图/预览图位于 `thumbs/`、`previews/`
@@ -65,10 +65,11 @@ Image Studio 在本地可能处理以下数据：
 - 文生图
 - 图生图
 - Prompt 优化
+- 图片反推(会发送画布上的图片)
 
 可能发送的数据包括：
 
-- API Key（作为 `Authorization: Bearer ...` 请求头）
+- API Key（OpenAI / 兼容中转与 Grok / xAI 作为 `Authorization: Bearer ...` 请求头，Google Gemini 作为 `X-Goog-Api-Key` 请求头）
 - 提示词、参考图、蒙版
 - 模型 ID、尺寸、质量、输出格式、风格、种子、负面提示词等生成参数
 - 你主动填写的用户标识
@@ -137,7 +138,7 @@ Android 后台服务不会在应用空闲时常驻，也不申请悬浮窗权限
 另外，Android 清单当前启用了系统备份能力：
 
 - `android:allowBackup="true"`
-- 当前备份规则排除了数据库，但没有排除全部应用私有文件与 `SharedPreferences`
+- 当前备份规则排除了数据库，以及记录更新状态和配置备份位置的两个 `SharedPreferences` 文件；保存 API Key 的 `SharedPreferences` 等其余应用私有文件没有排除
 
 这意味着在你的 Android 系统允许云备份或设备迁移时，以下数据可能随系统机制参与备份/迁移：
 

@@ -1,6 +1,6 @@
 # Gio 高性能测试客户端
 
-Gio 客户端是 Windows / Linux 的独立桌面版本，目录为 `gio-client/`。它继续承担原生 Gio 渲染路径验证，但现在也负责 Windows / Linux 下的 `image-studio://import?...` 网页导入协议入口。
+Gio 客户端是 Windows / macOS / Linux 的独立桌面版本，目录为 `gio-client/`。它继续承担原生 Gio 渲染路径验证，但现在也负责 Windows / Linux 下的 `image-studio://import?...` 网页导入协议入口。
 
 ## 边界
 
@@ -8,7 +8,7 @@ Gio 客户端是 Windows / Linux 的独立桌面版本，目录为 `gio-client/`
 - 不改 `image-studio/frontend/` 的 React 视觉实现。
 - 复用 `go-cli/pkg/client` 的 Responses API、Images API、SSE、retry、proxy、模型默认值和请求字段策略。
 - Gio 前端为新的 immediate-mode 架构，UI 结构沿用桌面端的控制面板、画布、历史记录和运行日志布局。
-- GUI 入口仅面向 Windows / Linux；其他平台只编译 unsupported stub，避免误判为 macOS 支持。
+- GUI 入口面向 Windows / macOS / Linux，其他平台只编译 unsupported stub；`image-studio://` 协议注册只在 Windows / Linux 实现，macOS 的网页导入仍由 Wails 客户端接收。
 - 网页深链协议按平台分流：
   - macOS 由 `image-studio/` Wails 客户端处理
   - Windows / Linux 由 `gio-client/` 处理

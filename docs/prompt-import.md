@@ -1,6 +1,6 @@
 # Image-Prompts 配套项目与导入说明
 
-[Image-Prompts](https://prompts.sorry.ink/) 是 Image Studio 的配套提示词站，支持从网页端一键导入提示词到桌面端。
+[Image-Prompts](https://github.com/RoseKhlifa/Image-Prompts) 是 Image Studio 的配套开源项目，一个中英双语的 AI 生图提示词库，支持从网页一键把提示词导入桌面端。在线演示站是 [prompts.sorry.ink](https://prompts.sorry.ink/)。
 
 ## 使用方式
 
@@ -21,5 +21,5 @@
 
 ## 相关链接
 
-- 站点: [prompts.sorry.ink](https://prompts.sorry.ink/)
 - 仓库: [RoseKhlifa/Image-Prompts](https://github.com/RoseKhlifa/Image-Prompts)
+- 在线演示: [prompts.sorry.ink](https://prompts.sorry.ink/)

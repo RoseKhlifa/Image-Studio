@@ -10,7 +10,7 @@
 
 ### 抢先测试版本
 
-如果你想体验当前分支最近完成、但还没有进入上游 tag 的改动，可以到 [DR-lin-eng/Image-Studio Actions · release.yml](https://github.com/DR-lin-eng/Image-Studio/actions/workflows/release.yml) 下载最近一次成功构建的 artifact。
+如果你想体验还没有发正式版的改动，可以到 [RoseKhlifa/Image-Studio Actions · release.yml](https://github.com/RoseKhlifa/Image-Studio/actions/workflows/release.yml) 下载最近一次成功构建的 artifact(需要登录 GitHub)。
 
 这类构建通常会更快包含当前开发分支上的改动，但稳定性和回归覆盖不如正式 release，建议只在测试环境使用。
 
@@ -24,8 +24,6 @@ Windows 用户需要额外注意：Actions 里的 CI artifact 如果没有经过
 |---|---|---|
 | Windows x64 | `image-studio-<version>-windows-amd64.exe` | 裸 Wails 可执行文件，适合内部测试，不是安装器。 |
 | Windows ARM64 | `image-studio-<version>-windows-arm64.exe` | 裸 Wails 可执行文件，适合内部测试，不是安装器。 |
-| Windows Portable Fixed WebView2 x64 | `image-studio-<version>-windows-amd64-portable-fixed-webview.zip` | 便携压缩包，内置 Fixed Version WebView2 Runtime，适合用户直接解压后双击 `exe`。 |
-| Windows Portable Fixed WebView2 ARM64 | `image-studio-<version>-windows-arm64-portable-fixed-webview.zip` | ARM64 便携压缩包，内置 Fixed Version WebView2 Runtime。 |
 | Windows Installer | `image-studio-<version>-windows-installer.exe` | 单个 NSIS 安装器，内含 amd64 与 arm64 两套二进制，安装时按本机架构自动选择。 |
 | Windows MSIX x64 | `image-studio-<version>-windows-x64.msix` | 面向 Microsoft Store / 企业分发的 x64 MSIX 包。 |
 | Windows MSIX ARM64 | `image-studio-<version>-windows-arm64.msix` | 面向 Microsoft Store / 企业分发的 ARM64 MSIX 包。 |
@@ -36,6 +34,23 @@ Windows 用户需要额外注意：Actions 里的 CI artifact 如果没有经过
 | Android | `image-studio-<version>-android-release.apk` | 单 APK，运行时自适应 phone / pad 布局。 |
 | Gio Windows | `image-studio-gio-<version>-windows-*.exe` | Gio 原生 GUI 版，不依赖 WebView2；Windows 下可作为 `image-studio://` 网页导入默认处理器。 |
 | Gio Linux | `image-studio-gio-<version>-linux-*.tar.gz` | Gio 原生 GUI 版，不依赖 WebKitGTK；Linux 下可通过 CLI / `.desktop` 注册网页导入协议。 |
+| Gio macOS ARM64 | `image-studio-gio-<version>-macos-arm64.tar.gz` | Gio 原生 GUI 版(Apple 芯片)；macOS 上的网页导入仍由 Wails 版处理。 |
+
+另外，单独的 `Windows Portable Fixed WebView2` workflow 会产出 `image-studio-<version>-windows-amd64-portable-fixed-webview.zip` 与 `image-studio-<version>-windows-arm64-portable-fixed-webview.zip`。它们内置 Fixed Version WebView2 Runtime，解压后双击 `exe` 就能运行，不随正式 release 附件发布。
+
+## 应用内更新
+
+从 v1.4.0 起，下面这些安装方式可以在应用内下载并安装新版本。安装前会校验更新清单的签名和安装包的 SHA-256，校验不通过不会安装。
+
+- Windows 安装器版(`windows-installer.exe`)
+- Windows 裸 `exe`，以及便携 Fixed WebView2 包里的 `exe`(更新时只替换 `exe`，`WebView2FixedRuntime/` 保持不变)
+- macOS `.app`
+- Linux 压缩包
+- Android APK
+
+MSIX / Microsoft Store 版不在应用内替换，检查到新版本时会打开发布页。Gio 版目前不支持应用内更新。
+
+Release 附件里的 `SHA256SUMS.txt` 用来校验下载的文件；`update-manifest.json` 和 `update-manifest.json.sig` 是应用内更新用的签名清单，不需要手动下载。
 
 ## 各平台选择建议
 
@@ -80,6 +95,8 @@ xattr -dr com.apple.quarantine "Image Studio.app"
 
 - 当前只维护一个 `android-release.apk`，运行时根据窗口尺寸和方向切换 phone / pad 布局。
 - Android 壳层会复用前端远程内核和本地桥接能力，不再分别维护两套 APK。
+- 从 v1.4.0 起，正式 release 的 APK 使用固定的签名证书，CI 会核对证书指纹；之后的版本都能直接覆盖安装，也能在应用内更新。
+- 从 v1.3.6 及更早版本升级时签名不同，需要先卸载旧版。卸载会清除应用里的上游配置、API Key 和历史记录，卸载前请先看 [v1.4.0 发布说明](https://github.com/RoseKhlifa/Image-Studio/releases/tag/v1.4.0)。
 
 ## 相关文档
 

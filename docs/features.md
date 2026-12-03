@@ -6,18 +6,21 @@
 
 - 文生图与图生图，支持多张参考图。
 - 桌面端图生图批处理:可在图生图里切换到批处理模式，按目录逐张处理图片，默认保存回原图目录，也可单独指定输出目录。详见 [batch-img2img](./batch-img2img/README.md)。
+- 循环出图:文生图和图生图都可以按设定的张数(默认 10，最多 99)和并发(默认 2，最多 9)持续出图，可以自动另存为到指定目录。
 - 输入图源:文件对话框、拖拽窗口、剪贴板粘贴、历史复用、双击历史项设为源图。
-- 参数:Auto 与固定尺寸、Auto / high / medium / low 质量、PNG / JPEG / WebP 输出格式、seed、negative prompt、风格 chip。
+- 参数:Auto 与固定尺寸、质量(自动 / 极高 / 超高 / 精修 / 标准 / 快速，可选档位取决于模型)、PNG / JPEG / WebP 输出格式(GPT Image 2.6 还支持 GIF 动图和 SVG，见 [gpt-image-26-formats.md](./gpt-image-26-formats.md))、seed、negative prompt、风格 chip。
 - 尺寸语义:比例与分辨率是同一个 `size` 的拆分视图；当比例切到 `Auto` 时，底层尺寸会整体交给上游决定。细节见 [size-auto.md](./size-auto.md)。
 - 参数预设:可在提示词上方的独立预设分区里展开查看、直接切换，并通过保存/新建/管理弹窗维护常用尺寸、质量、输出格式、风格与批量张数组合。
 - 比例管理:内置常用宽高比，也支持通过「自定义比例」弹窗添加多个用户自定义宽高比并持久化保存；新增比例会立即出现在参数按钮区，并按当前 1K / 2K / 4K 档位自动换算尺寸。
-- 双 API 形态:
-  - Responses API:POST `/v1/responses`，使用 `image_generation` 工具，SSE 流式接收事件。
-  - Images API:POST `/v1/images/generations` 与 `/v1/images/edits`。
+- 三类上游:
+  - OpenAI / 兼容中转:Responses API(POST `/v1/responses`，使用 `image_generation` 工具，通过 HTTP SSE 或 WebSocket 接收事件)或 Images API(POST `/v1/images/generations` 与 `/v1/images/edits`，默认请求流式返回)。
+  - Google Gemini:原生 Interactions API。
+  - Grok / xAI:原生 Imagine API。
+  - Google 与 Grok 不支持蒙版。
 - 参数策略:
   - `OpenAI 标准`:只发送官方公开字段。
   - `兼容中转扩展`:额外发送部分 relay 常见扩展字段，例如 seed / negative_prompt。
-- prompt 辅助:prompt 历史、内置模板、一键 AI 优化 prompt；Responses API 请求默认要求上游按原始 prompt 生成。
+- prompt 辅助:prompt 历史、内置模板、一键 AI 优化 prompt、从画布图片反推 prompt(这两项需要选一个 Responses API 配置作为 AI 渠道)；Responses API 请求默认要求上游按原始 prompt 生成。
 
 ## 画板
 
@@ -48,14 +51,16 @@
 
 ## 设置
 
-- 上游配置:API 形态、BASE_URL、API Key、请求模型 ID、连接测试。Responses API 和 Images API 都只填写一个请求模型 ID。
+- 上游配置:可以保存多套 profile 随时切换，生图和 AI 操作可以分别指定渠道。每套填写服务商、API 形态(仅 OpenAI / 兼容中转)、BASE_URL、API Key、请求模型 ID，可以测试连接，并可设置 Responses 传输方式(HTTP SSE / WebSocket)、并发数量限制和备用上游。
 - API Key:
   - 桌面端使用系统安全存储(Keychain / Credential Manager / Secret Service)。
   - Android 壳层使用应用私有 SharedPreferences。
-- 主题:深色 / 浅色。
+- 主题:跟随系统 / 浅色 / 深色。
 - 字号:小 / 中 / 大。
 - 参数编辑:桌面端与 Android 端都共用同一套比例 / 分辨率 / 质量语义，差异只体现在展示形态与触控交互。
-- 输出目录选择、打开输出目录、历史导入 / 导出、清除 API Key、清空历史。
+- 运行与网络:内核执行方式(auto / local / remote)、代理服务器(不使用 / 系统配置 / 自定义)、失败自动重试(开关与次数)、流式预览保护。
+- 通知与提示:任务提示音、系统通知。
+- 输出目录选择、打开输出目录、生成后保存提示、日志保留、退出时清理预览缓存、历史导入 / 导出、清除 API Key、清空历史。
 - 关于窗口:版本号、AGPLv3 协议、GitHub、Issues。
 - 检查更新:启动时和运行期间每 6 小时自动检查(可改为仅手动检查)，桌面端和 Android 都能在应用内下载、校验并安装新版本。
 - 配置备份(Android):自动把上游配置和设置写到 `Documents/ImageStudio`，卸载后仍保留；重装后在首页引导卡片或设置里点“从备份恢复”。备份不含 API Key 和历史记录。
@@ -86,6 +91,8 @@ Android APK 统一构建 `android` 前端目标，运行时根据窗口尺寸和
 | `1` / `2` / `3` | 切换拖动 / 蒙版 / 标注工具 |
 | `Space` | 按住临时切到拖动 |
 | `F` | 重置视图 |
+| `X`(蒙版工具下) | 画笔 / 橡皮互换 |
+| `←` / `→` | 在多张结果之间切换 |
 | 双击画板 | fit 与 100% 切换 |
 | `Ctrl+Cmd+F`(macOS) / `F11`(Windows/Linux) | 全屏 |
 | `[` / `]` | 笔刷大小减 / 加 5 |

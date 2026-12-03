@@ -6,11 +6,18 @@
 
 需要填写:
 
-1. API 形态:Responses API 或 Images API。
-2. BASE_URL:你自己的 OpenAI 兼容中转站地址。
-3. API Key。
-4. 请求模型 ID:Responses API 直接把它写入请求的 `model` 字段，支持上游允许的文本或图像模型；Images API 也把它作为请求的 `model` 字段。
-5. 测试连接:保存前建议先点一次，确认当前 profile 能真正走通。
+1. 服务商请求方式:「OpenAI / 兼容中转」「Google Gemini」或「Grok / xAI」。
+2. API 形态:只有「OpenAI / 兼容中转」需要选，Responses API 或 Images API。
+3. BASE_URL:OpenAI 兼容中转填站点根地址，应用会按 API 形态自动拼接 `/v1` 路径；Google 官方填 `https://generativelanguage.googleapis.com`；xAI 官方填 `https://api.x.ai`。
+4. API Key。
+5. 请求模型 ID:作为请求的 `model` 字段发送。Responses API 支持上游允许的文本或图像模型；选 Google 或 Grok 时会自动填入 `gemini-3.1-flash-image` 或 `grok-imagine-image`。
+6. 测试连接:保存前建议先点一次，确认当前 profile 能真正走通。
+
+可选设置:
+
+- Responses API 的传输方式:`HTTP SSE`(默认)或 `WebSocket`。
+- 并发数量限制:限制这个 profile 同时运行的任务数。
+- 备用上游:当前上游自动重试仍失败后，切到选定的备用 profile 再试一次，默认关闭。
 
 本应用不内置任何默认上游，也不会向除你配置的 BASE_URL 以外的生成服务发请求。
 
@@ -18,7 +25,7 @@
 
 ### Responses API
 
-调用 `/v1/responses`，通过模型内置的 `image_generation` 工具触发图像生成，SSE 流式接收事件。
+调用 `/v1/responses`，通过模型内置的 `image_generation` 工具触发图像生成，默认通过 HTTP SSE 流式接收事件，也可以在 profile 里切到 WebSocket。
 
 适合:
 
@@ -29,8 +36,9 @@
 特点:
 
 - SSE 事件会持续到达，网关更不容易把连接判定为空闲。
-- 本地有 3 次自动重试和 15 秒 backoff。
-- 如果 final image 未拿到但已经收到 `partial_image_b64`，会尽量保存最后一个部分结果。
+- WebSocket 模式每 25 秒发送一次 Ping；连接意外中断时自动重连一次并重放本次生成；上游不支持 WebSocket 时自动改用 HTTP SSE。
+- 可重试的错误默认自动重试 5 次，每次间隔 15 秒；可以在 **设置 → 运行与网络 → 失败自动重试** 里关闭，或把次数调到 1–10 次。
+- 只收到流式预览帧、没有拿到最终图片时，这次生成算失败并进入重试，预览帧不会当成结果保存；最终图片已经收到、连接随后才断开时，照常保存。
 - 生成请求默认要求上游按原始 prompt 传给图像工具，不再提供提示词改写开关。细节见 [no-prompt-revision](./no-prompt-revision/README.md)。
 
 ### Images API
@@ -48,8 +56,8 @@
 
 限制:
 
-- 一次性 JSON 响应，没有 SSE 保活。
-- 长推理在 Cloudflare 后面仍有 524/504 风险。
+- 默认请求流式返回(`stream` + `partial_images`)，上游支持时同样有数据持续到达；打开 profile 里的 NewAPI 兼容开关，或输出 GIF / SVG 时，改为一次性 JSON 响应。
+- 上游不支持流式返回时，长推理在 Cloudflare 后面仍有 524/504 风险。
 - 多参考图、seed、negative prompt 是否生效取决于上游兼容实现。
 
 ## 参数策略
@@ -112,9 +120,17 @@
 
 详细说明见 [batch-img2img](./batch-img2img/README.md)。
 
-生成成功后，toast 会提供查看详情入口；详情抽屉里可以查看图片预览、全部参数、原始 prompt、优化后 prompt、保存路径与 raw 响应路径。
+### 循环出图
+
+打开「启用循环出图」后，会按设定的张数和并发持续出图，文生图和图生图都可以用:
+
+- 需要的张数默认 10，最多 99；并发默认 2，最多 9。
+- 打开「自动另存为」后，每张结果会自动保存到指定目录。
+- 可以关闭「实时预览」，只在后台出图。
 
 ## 输出与历史
+
+生成成功后，toast 会提供查看详情入口；详情抽屉里可以查看图片预览、全部参数、原始 prompt、优化后 prompt、保存路径与 raw 响应路径。
 
 - 生成图片默认落到输出目录的 `images/` 子目录。
 - 原始响应和排错日志默认落到输出目录的 `log/` 子目录。

@@ -88,7 +88,7 @@ wails build -platform windows/amd64 -clean
 如果你要生成“用户直接解压双击 `exe` 也能运行”的 Windows 便携包，不要复用普通 release 的裸 `exe`。仓库提供了独立 workflow：
 
 - GitHub Actions 工作流：`Windows Portable Fixed WebView2`
-- 触发方式：手动 `workflow_dispatch`
+- 触发方式：手动 `workflow_dispatch`，需要填写基础版本号 `base_version`
 - 产物：`image-studio-<version>-windows-amd64-portable-fixed-webview.zip` 与 `image-studio-<version>-windows-arm64-portable-fixed-webview.zip`
 
 这两个 zip 会把 `image-studio.exe` 和微软 Fixed Version WebView2 Runtime 一起打包，并在应用启动时优先使用同目录下的 `WebView2FixedRuntime/`。
@@ -199,6 +199,12 @@ GOPATH="../.gopath" GOMODCACHE="../.gomodcache" GOCACHE="../.gocache" go test ./
 
 cd ../gio-client
 GOPATH="../.gopath" GOMODCACHE="../.gomodcache" GOCACHE="../.gocache" go test ./...
+
+cd ../shared/compat-go
+GOPATH="../../.gopath" GOMODCACHE="../../.gomodcache" GOCACHE="../../.gocache" go test ./...
+
+cd ../updater-go
+GOPATH="../../.gopath" GOMODCACHE="../../.gomodcache" GOCACHE="../../.gocache" go test ./...
 ```
 
 跨平台内核本地全量验证：
@@ -211,6 +217,7 @@ node scripts/verify-local-platform-kernel.mjs
 
 - `image-studio` 模块
 - `shared/compat-go`
+- `shared/updater-go`
 - `go-cli/pkg/client`
 
 是否能全绿取决于本机 Android SDK / JDK 与 macOS 构建工具是否齐全。
@@ -267,7 +274,7 @@ IMAGE_STUDIO_SKIP_ISSUE_CLOSE_GITHUB_SYNC=1
 - `README.md`
 - `plan.json`
 - `plan.md`
-- `issue-24.md` ... `issue-42.md`
+- 每个可关单 issue 一份 `issue-<编号>.md`（按 `scripts/issue-close-data.json` 的 `closable` 列表生成）
 
 artifact 名称为：
 
@@ -424,7 +431,7 @@ worker 端口等环境指纹，并列出每条 parity check 的通过/失败情�
 - Windows 额外产出 `image-studio-<version>-windows-x64.msix`、`image-studio-<version>-windows-arm64.msix` 与 `image-studio-<version>-windows.msixbundle`，供 Microsoft Store / 企业分发使用。
 - 单独构建一个 Android release APK；配置永久 keystore 后会校验签名证书指纹。
 - tag 为 `v*` 时将所有产物和自动生成的 `SHA256SUMS.txt` 附加到 GitHub Release。新版本先创建为草稿，写好更新说明后手动 Publish。
-- release 发布后，`.github/workflows/mirror-release-r2.yml` 会把安装包同步到 Cloudflare R2（`update.imagestudio.ink`）。
+- release 发布后，`.github/workflows/mirror-release-r2.yml` 会把安装包镜像到 Cloudflare R2（`image-studio/releases/<tag>/`，公网域名 `update.imagestudio.ink`），再用 `shared/updater-go/cmd/update-manifest` 生成并签名应用内更新清单，发布到 R2 的 `image-studio/stable/manifest.json`，同时作为 `update-manifest.json` 附加到 Release 作为备用来源。预发布版本不会覆盖 stable 清单。
 
 发版步骤、Android 永久签名和 R2 的配置见 [release.md](./release.md)。
 

@@ -10,9 +10,9 @@
 先做这组最短排查:
 
 1. 在当前 profile 里点一次「测试连接」，确认 `BASE_URL`、`API Key`、请求模型 ID 至少能通过基础校验。
-2. 确认自己选对了 API 形态:
-   - `Responses API` 需要所填请求模型可用，并且上游真正实现了 `/v1/responses` 与 SSE。
-   - `Images API` 需要上游真正实现 `/v1/images/generations` 或 `/v1/images/edits`。
+2. 确认上游类型和 API 形态选对了:
+   - 「OpenAI / 兼容中转」还要选 API 形态：`Responses API` 需要所填请求模型可用，并且上游真正实现了 `/v1/responses` 与 SSE；`Images API` 需要上游真正实现 `/v1/images/generations` 或 `/v1/images/edits`。
+   - 「Google Gemini」走官方 Interactions 接口，「Grok / xAI」走官方 Imagine 接口，BASE_URL 分别填 `https://generativelanguage.googleapis.com` 和 `https://api.x.ai`，排查时不要拿 OpenAI 的接口路径去对照。
 3. 打开历史详情或 raw 响应，先看真实 `HTTP status` 和上游错误 message，不要只看页面上的 toast。
 4. 如果同样的 `BASE_URL + Key + 模型 ID` 在 curl、Postman 或上游自带调试页里也失败，优先联系上游服务商。
 5. 如果你换一个已知正常的上游后问题立即消失，通常也不是本项目的软件 bug。
@@ -28,7 +28,7 @@
 - `Responses API` 一直失败:
   常见原因是上游根本没实现 `/v1/responses`、会缓冲 SSE，或者 Key 没有所填请求模型的权限。
 - `Responses WebSocket mode` 握手失败:
-  如果 raw 日志或上游报错里出现 `WebSocket upgrade required (Upgrade: websocket)`，说明当前链路把 WebSocket 请求降成了普通 HTTP，请求没有真正完成 Upgrade。常见原因是中转站 / 反向代理 / 网关没有正确放行 `Upgrade: websocket`，这种情况应直接切回 `HTTP SSE` 或修上游代理配置。
+  如果 raw 日志或上游报错里出现 `WebSocket upgrade required (Upgrade: websocket)`，说明当前链路把 WebSocket 请求降成了普通 HTTP，请求没有真正完成 Upgrade。常见原因是中转站 / 反向代理 / 网关没有正确放行 `Upgrade: websocket`，客户端会自动改用 `HTTP SSE` 重跑这次生成，通常仍能出图；想继续用 WebSocket，需要修好上游的代理配置。
 - Android 看不到“目录”或保存位置和桌面端不一样:
   常见原因是 Android 走 `MediaStore` / 系统相册，不会像桌面文件管理器那样直接暴露同一个物理目录。
 - 浏览器预览里看到 `memory://...`:
@@ -52,7 +52,8 @@
 
 - 平台: `Windows / macOS / Linux / Android`
 - 应用版本: release 版本号或 Actions artifact 对应 commit / 构建日期
-- API 形态: `Responses API` 或 `Images API`
+- 上游类型: `OpenAI / 兼容中转`、`Google Gemini` 或 `Grok / xAI`
+- API 形态: `Responses API`(注明传输是 `HTTP SSE` 还是 `WebSocket`)或 `Images API`
 - `BASE_URL` 类型: 官方 / OpenAI 兼容中转 / 自建网关
 - 请求模型 ID
 - 最短复现步骤
@@ -69,13 +70,14 @@
 | 用户偏好 | 前端本地存储。 |
 | 生成图片 | 桌面端输出目录下的 `images/`；Android 端优先保存到 MediaStore `Pictures/ImageStudio`。 |
 | 原始响应日志 | 桌面端输出目录下的 `log/`；浏览器/Android 远程内核可能使用虚拟 raw 路径或壳层文件能力。 |
-| 拖入 / 粘贴 / 变换中间图 | 桌面端系统 config 目录下的 `image-studio/imports/`；Android 端应用私有 `imports` 目录。 |
+| 拖入 / 粘贴 / 变换中间图 | Windows 在数据目录下的 `imports/`；macOS / Linux 在系统 config 目录下的 `image-studio/imports/`；Android 端应用私有 `imports` 目录。 |
+| Android 配置备份 | `Documents/ImageStudio/image-studio-config.json`，不含 API Key 和历史记录，卸载应用后仍保留。 |
 
 默认输出目录:
 
 | 平台 | 默认输出目录 |
 |---|---|
-| Windows | `%APPDATA%\image-studio\` |
+| Windows | `Documents\Image Studio\`(旧版的 `%APPDATA%\image-studio\` 只在迁移旧数据时读取) |
 | macOS | `~/Pictures/Image Studio/` |
 | Linux | `~/Pictures/Image Studio/` |
 | Android | 应用外部图片目录；保存到系统相册时使用 `Pictures/ImageStudio`。 |
@@ -133,9 +135,11 @@ websocket handshake failed: HTTP 400: WebSocket upgrade required (Upgrade: webso
 - 某些 HTTP/2 / H2C 转发链路不支持或没有正确桥接 WebSocket Upgrade
 - 上游只实现了普通 `/v1/responses`，没有真正实现 WS `/v1/responses`
 
+握手失败时，客户端会自动改用 `HTTP SSE` 重跑这次生成，运行日志里能看到「自动切回 HTTP SSE」，所以这次生成通常仍会成功。
+
 处理建议：
 
-1. 先把当前 profile 的传输切回 `HTTP SSE`
+1. 不想每次都多一次失败的握手，就把当前 profile 的传输直接设为 `HTTP SSE`
 2. 如果同一个 `BASE_URL + Key` 在 Codex 自己的 WS 能正常，而本应用不行，优先检查：
    - 你在本应用里填的是不是站点根地址，而不是已经带 `/v1` 的地址
    - 真实链路上是否存在额外的代理层
@@ -166,6 +170,7 @@ Images API:
 
 - Images API 的多参考图支持取决于 relay；标准 OpenAI Images Edits 通常只接受单张 `image`。
 - 蒙版是否生效取决于目标模型和上游是否正确透传 multipart 或 Responses input mask。
+- Google Gemini 与 Grok / xAI 不接受蒙版参数，带着蒙版提交会直接报错并提示清除蒙版，不会静默忽略。
 - 有些中转站会接受字段但静默忽略。
 
 ## Android 保存或打开目录行为

@@ -9,13 +9,18 @@
 一个客户端连接 OpenAI、Google Gemini、Grok 与各类兼容中转<br />
 文生图、图生图、画布编辑、批量出图，Windows、macOS、Linux、Android 全平台可用
 
+简体中文 · [English](#english)
+
 [![Release](https://img.shields.io/github/v/release/RoseKhlifa/Image-Studio?style=flat-square&color=4f46e5)](https://github.com/RoseKhlifa/Image-Studio/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/RoseKhlifa/Image-Studio/total?style=flat-square&color=0ea5e9)](https://github.com/RoseKhlifa/Image-Studio/releases)
 [![Stars](https://img.shields.io/github/stars/RoseKhlifa/Image-Studio?style=flat-square&color=f59e0b)](https://github.com/RoseKhlifa/Image-Studio/stargazers)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-b22222?style=flat-square)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-6b7280?style=flat-square)](https://github.com/RoseKhlifa/Image-Studio/releases/latest)
 
-[下载](#下载) · [核心特性](#核心特性) · [防超时保活](#防超时保活) · [快速开始](#快速开始) · [文档](#文档) · [路线图](#路线图)
+[![QQ 群](https://img.shields.io/badge/QQ%20%E7%BE%A4-443136349-12b7f5?style=flat-square&logo=qq&logoColor=white)](#社区与反馈)
+[![Image-Prompts](https://img.shields.io/badge/%E9%85%8D%E5%A5%97%E9%A1%B9%E7%9B%AE-Image--Prompts-8b5cf6?style=flat-square)](https://github.com/RoseKhlifa/Image-Prompts)
+
+[下载](#下载) · [核心特性](#核心特性) · [防超时保活](#防超时保活) · [快速开始](#快速开始) · [Image-Prompts](#配套项目-image-prompts) · [交流群](#社区与反馈) · [文档](#文档)
 
 <img src="./docs/picture/mac.png" alt="Image Studio macOS 版：按日期分组的历史记录" width="72%" />&nbsp;<img src="./docs/picture/android.jpg" alt="Image Studio Android 版：画布与参考图" width="23%" />
 
@@ -27,6 +32,11 @@ Image Studio 是一个开源的 AI 生图客户端，不绑定任何服务商。
 
 API Key、历史记录和图片都保存在本机，生成请求只会发往你自己配置的上游，详见[隐私政策](./docs/privacy-policy.md)。
 
+> [!TIP]
+> **配套项目 [Image-Prompts](https://github.com/RoseKhlifa/Image-Prompts)**：开源的中英双语提示词库，看中的提示词一键送进 Image Studio。
+>
+> **QQ 交流群 `443136349`**：日常交流、经验分享、问题排查和测试版反馈，二维码见[社区与反馈](#社区与反馈)。
+
 ## 核心特性
 
 - **一个客户端，接入主流图像接口**：OpenAI 官方与兼容中转可选 Responses API 或 Images API；Google Gemini 使用原生 Interactions API，Grok / xAI 使用原生 Imagine API。提供 OpenAI 兼容图像接口的 Gemini、Imagen 等第三方中转同样可以接入。多套上游配置随时切换，每套可以单独设置并发上限和备用上游。
@@ -34,7 +44,7 @@ API Key、历史记录和图片都保存在本机，生成请求只会发往你�
 - **画布与编辑**：基于 Konva 的画布，支持蒙版局部重绘（取决于上游）、矩形 / 箭头 / 画笔 / 文字标注，以及旋转、翻转、裁剪；按住 Shift 点击历史图可以左右分屏对比，画板操作都能撤销和重做。
 - **参数与预设**：比例、分辨率、质量和输出格式集中设置，支持 PNG、JPEG、WebP，模型支持时还能输出 GIF 动图和 SVG；常用组合可以存成预设，也可以添加自定义比例。
 - **批处理与自动化**：桌面端的图生图批处理按文件夹逐张处理；循环出图按设定的总张数和并发持续生成，并可自动保存到指定目录；任务完成后用提示音或系统通知提醒你。
-- **提示词工具**：内置模板与提示词历史，一键 AI 优化提示词，或者从画布上的图片反推提示词（使用一套 Responses API 配置）；配合 [Image-Prompts](https://prompts.sorry.ink/) 可以把网页上的提示词一键送进桌面版。
+- **提示词工具**：内置模板与提示词历史，一键 AI 优化提示词，或者从画布上的图片反推提示词（使用一套 Responses API 配置）；配合 [Image-Prompts](https://github.com/RoseKhlifa/Image-Prompts) 可以把网页上的提示词一键送进桌面端。
 - **工作区与历史**：多个工作区标签页互不干扰；历史按日期分组，可以搜索、筛选、按原参数重新生成，也能导出为 JSON 迁移到其他设备。
 - **多端与更新**：Windows、macOS、Linux 与 Android 手机、平板，界面分别贴合 Fluent、macOS 和 Material 3 的设计风格。全平台支持应用内更新，更新信息带数字签名，安装包核对 SHA-256 后才会安装；Android 版还会自动备份上游配置和设置。
 - **数据留在本机**：不内置上游，没有统计埋点；桌面端的 API Key 保存在系统安全存储（Keychain、凭据管理器、Secret Service）里。
@@ -97,6 +107,32 @@ Windows 便携版、MSIX、不依赖 WebView 的 Gio 原生版，以及抢先体
 
 配置细节和参数策略见[使用说明](./docs/usage.md)。
 
+## 配套项目 Image-Prompts
+
+[Image-Prompts](https://github.com/RoseKhlifa/Image-Prompts) 是 Image Studio 的配套开源项目，一个中英双语的 AI 生图提示词库：收录社区投稿和公开整理的提示词，可以按分类、标签浏览和搜索。在提示词详情页点「Send to Image-Studio」，提示词就会送进 Image Studio 桌面端，确认后写入提示词编辑器。
+
+- 仓库：[RoseKhlifa/Image-Prompts](https://github.com/RoseKhlifa/Image-Prompts)
+- 在线演示：[prompts.sorry.ink](https://prompts.sorry.ink/)
+- 导入方式和平台支持：[提示词导入](./docs/prompt-import.md)
+
+## 社区与反馈
+
+欢迎加入 QQ 交流群 **443136349**，日常交流、使用经验分享、问题排查和测试版反馈都可以在群里聊。
+
+<p align="center">
+  <img src="./docs/picture/qq群1二维码.jpg" alt="Image Studio QQ 交流群二维码，群号 443136349" width="260" />
+  <br />
+  <sub>扫码加入 QQ 交流群</sub>
+</p>
+
+Bug 和功能建议请提交到 [GitHub Issues](https://github.com/RoseKhlifa/Image-Studio/issues)。很多「生成失败」「模型不可用」并不是客户端的问题，而是上游配置、Key 权限、网关超时或模型能力造成的。提 Issue 前请先：
+
+1. 在上游配置里点一次「测试连接」，确认 BASE_URL、API Key 和模型 ID 可用。
+2. 对照[故障排除](./docs/troubleshooting.md)排查 524 / 504、401 / 403、`model not found` 等常见问题，并在历史详情或 raw 响应里看真实的状态码和报错。
+3. 同样的配置用 curl 或上游自带的调试页也失败时，请先联系上游服务商。
+
+确认是客户端的问题后，按[反馈渠道](./docs/feedback.md)准备复现信息再提交。
+
 ## 文档
 
 | 文档 | 内容 |
@@ -134,26 +170,6 @@ Windows 便携版、MSIX、不依赖 WebView 的 Gio 原生版，以及抢先体
 
 </details>
 
-## 路线图
-
-Image Studio 会继续朝「轻量的生图工作台」打磨，接下来的重点方向：
-
-- **画布**：更完整的画布编辑能力，让生成、修改和对比都能在一块画布上完成。
-- **更多上游**：持续跟进主流图像模型和接口。
-- **批处理与自动化**：更灵活的批量任务，减少重复操作。
-
-想要什么功能，欢迎到 [Issues](https://github.com/RoseKhlifa/Image-Studio/issues) 提出。
-
-## 社区与反馈
-
-很多「生成失败」「模型不可用」并不是客户端的问题，而是上游配置、Key 权限、网关超时或模型能力造成的。提 Issue 前请先：
-
-1. 在上游配置里点一次「测试连接」，确认 BASE_URL、API Key 和模型 ID 可用。
-2. 对照[故障排除](./docs/troubleshooting.md)排查 524 / 504、401 / 403、`model not found` 等常见问题，并在历史详情或 raw 响应里看真实的状态码和报错。
-3. 同样的配置用 curl 或上游自带的调试页也失败时，请先联系上游服务商。
-
-确认是客户端的问题，请按[反馈渠道](./docs/feedback.md)准备复现信息，提交到 [GitHub Issues](https://github.com/RoseKhlifa/Image-Studio/issues)。日常交流可以加 QQ 群 `443136349`。
-
 ## 参与贡献
 
 欢迎提交 Issue 和 Pull Request。桌面端基于 Wails（Go + React / TypeScript），Android 端是 Kotlin 编写的 WebView 壳层。动手之前建议先读[源码构建](./docs/build.md)和[项目结构](./docs/project-structure.md)。
@@ -167,5 +183,123 @@ Image Studio 会继续朝「轻量的生图工作台」打磨，接下来的重�
 ## 致谢
 
 - <a href="https://linux.do/"><img src="./docs/picture/linuxdo.png" alt="linux.do" height="20" align="absmiddle" /></a> [**linux.do**](https://linux.do/) —— 感谢 L 站及其社区为项目开发与交流提供的支持与启发。
+
+## English
+
+**A lightweight, cross-platform AI image generation workbench.**
+
+[Features](#features) · [Anti-timeout keepalive](#anti-timeout-keepalive) · [Download](#download) · [Quick start](#quick-start) · [Image-Prompts](#companion-project-image-prompts) · [Community](#community-and-feedback)
+
+Image Studio is an open-source AI image generation client that isn't tied to any provider. Connect OpenAI or an OpenAI-compatible relay, Google Gemini, or Grok / xAI, fill in the base URL, API key and model, and start generating: text to image, image to image, masked edits and batch runs. It runs on Windows, macOS and Linux, and on Android phones and tablets, with an interface that follows each platform's design.
+
+Behind Cloudflare or Nginx, long image generations are often cut off halfway by a 524 / 504. Image Studio guards against this at every step, from the transport and connection keepalive to keeping finished images, automatic retries and a backup upstream. See [anti-timeout keepalive](#anti-timeout-keepalive).
+
+API keys, history and images stay on your device, and generation requests go only to the upstreams you configure. See the [privacy policy](./docs/privacy-policy.md) (in Chinese).
+
+### Features
+
+- **One client for the major image APIs**: OpenAI and compatible relays through the Responses API or the Images API, Google Gemini through its native Interactions API, and Grok / xAI through its native Imagine API. Third-party Gemini, Imagen and other relays that offer an OpenAI-compatible image endpoint work too. Keep several upstream profiles and switch between them at any time; each one has its own concurrency limit and backup upstream.
+- **Anti-timeout keepalive**: the Responses API runs over HTTP SSE or WebSocket, and the Images API asks for streamed output by default. With finished images kept after a disconnect, automatic retries and a backup upstream, long generations rarely end in a 524 / 504.
+- **Canvas and editing**: a Konva-based canvas with masked inpainting (when the upstream supports it), rectangle, arrow, brush and text annotations, and rotate, flip and crop. Shift-click a history image to compare it side by side, and undo or redo any canvas edit.
+- **Parameters and presets**: aspect ratio, resolution, quality and output format in one place. Output PNG, JPEG or WebP, or animated GIF and SVG when the model supports them. Save common combinations as presets, and add your own aspect ratios.
+- **Batch and automation**: on desktop, batch image-to-image works through a folder one image at a time. Loop generation keeps generating up to the total you set, at the concurrency you set, and can save every result to a folder automatically. A sound or a system notification tells you when a task finishes.
+- **Prompt tools**: built-in templates and prompt history, one-click AI prompt optimization, and prompts inferred from the image on the canvas (both use a Responses API profile). With [Image-Prompts](https://github.com/RoseKhlifa/Image-Prompts), send a prompt from the web to the desktop app in one click.
+- **Workspaces and history**: workspace tabs that keep their own state. History is grouped by date; search and filter it, regenerate with the original parameters, or export it to JSON to move to another device.
+- **Every platform, kept up to date**: Windows, macOS and Linux, and Android phones and tablets, styled after Fluent, macOS and Material 3. Every platform updates in the app: update information is signed, and each package is checked against its SHA-256 before it installs. The Android app also backs up upstream profiles and settings automatically.
+- **Your data stays local**: no bundled upstream and no analytics. On desktop, API keys are kept in the system's secure storage (Keychain, Credential Manager, Secret Service).
+
+### Anti-timeout keepalive
+
+Gateways such as Cloudflare and Nginx close connections that carry no data for too long (about 100 seconds by default on Cloudflare), and a high-quality image often takes longer than that. Image Studio handles it at every step:
+
+| Step | What it does |
+|---|---|
+| Streaming | The Responses API receives events over HTTP SSE, so data keeps flowing and the gateway never sees an idle connection |
+| WebSocket keepalive | WebSocket mode sends a ping every 25 seconds, reconnects once and replays the generation if the connection drops, and switches to HTTP SSE when the upstream doesn't support WebSocket |
+| Streamed Images output | The Images API asks for streamed output (`stream` + `partial_images`) by default, so data flows during generation when the upstream supports it |
+| Keep finished images | If the final image has arrived and the connection drops afterwards, the image is still saved |
+| Automatic retries | Retryable errors are retried 5 times by default (up to 10), 15 seconds apart |
+| Backup upstream | If the retries still fail, one more attempt goes to the backup upstream you chose (off by default) |
+| Concurrency limit | Each upstream profile has its own concurrency limit, so a burst of tasks doesn't overload the upstream |
+
+Upstreams that only offer the standard image endpoint, without streaming, can still time out on long generations. See [troubleshooting](./docs/troubleshooting.md#一直-524--504) (in Chinese).
+
+### Download
+
+Get the latest version from [Releases](https://github.com/RoseKhlifa/Image-Studio/releases/latest):
+
+| Platform | Package | Notes |
+|---|---|---|
+| Windows | `image-studio-<version>-windows-installer.exe` | Recommended. Contains both x64 and ARM64 and installs the right one |
+| macOS | `image-studio-<version>-macos-universal.zip` | Apple silicon and Intel |
+| Linux | `image-studio-<version>-linux-amd64.tar.gz`<br />`image-studio-<version>-linux-arm64.tar.gz` | Needs GTK and WebKitGTK |
+| Android | `image-studio-<version>-android-release.apk` | One APK for phones and tablets; the layout adapts to the screen |
+
+For the Windows portable build, MSIX, the native Gio build that doesn't need a WebView, and preview CI builds, see the [package guide](./docs/packages.md) (in Chinese).
+
+> [!NOTE]
+> If Gatekeeper blocks the app the first time you open it on macOS, right-click it in Finder and choose Open, or run:
+>
+> ```bash
+> xattr -dr com.apple.quarantine "Image Studio.app"
+> ```
+
+> [!IMPORTANT]
+> From 1.4.0, the Android app is signed with a permanent certificate. To upgrade from 1.3.6 or earlier, uninstall the old version first; later versions update in the app. Read the [v1.4.0 release notes](https://github.com/RoseKhlifa/Image-Studio/releases/tag/v1.4.0) before you uninstall.
+
+There is no hosted web version. The browser preview in this repository is only for frontend debugging.
+
+### Quick start
+
+> [!NOTE]
+> The interface is currently in Chinese only.
+
+1. On first launch, the upstream settings (上游配置) open automatically.
+2. Choose a provider and fill in the base URL, API key and model ID:
+
+   | Provider | API | Base URL |
+   |---|---|---|
+   | OpenAI and compatible relays | Responses API or Images API | `https://api.openai.com` or the relay's root URL |
+   | Google Gemini | Native Interactions API | `https://generativelanguage.googleapis.com` |
+   | Grok / xAI | Native Imagine API | `https://api.x.ai` |
+
+3. For OpenAI and compatible upstreams, also choose the API type. Use the Responses API when the upstream supports it, since it handles long generations best; choose the Images API when the upstream only offers the standard image endpoints.
+4. Click 测试连接 (Test connection) to check the settings, then save.
+5. Enter a prompt, choose the aspect ratio, quality and output format, then click 生成 (Generate) or press `Ctrl + Enter` (`Cmd + Enter` on macOS).
+
+### Companion project: Image-Prompts
+
+[Image-Prompts](https://github.com/RoseKhlifa/Image-Prompts) is the open-source companion to Image Studio: a library of AI image prompts in Chinese and English, collecting community submissions and curated public prompts that you can browse by category and tag or search. Click "Send to Image-Studio" on a prompt's page to send it to the Image Studio desktop app, where it goes into the prompt editor after you confirm.
+
+- Repository: [RoseKhlifa/Image-Prompts](https://github.com/RoseKhlifa/Image-Prompts)
+- Live demo: [prompts.sorry.ink](https://prompts.sorry.ink/)
+
+### Community and feedback
+
+Report bugs and suggest features in [GitHub Issues](https://github.com/RoseKhlifa/Image-Studio/issues). Many failed generations come from the upstream settings, key permissions, gateway timeouts or model capabilities rather than from the client. Before you open an issue, click 测试连接 (Test connection) in the upstream settings and check the real status code and error in the history details or the raw response. If the same settings also fail with curl or the provider's own console, contact the provider first.
+
+Chinese-speaking users are welcome in the QQ group **443136349**; the QR code is under [社区与反馈](#社区与反馈).
+
+### Docs
+
+The documentation is in Chinese:
+
+- [Usage](./docs/usage.md): first-time setup, choosing an API type, parameters
+- [Features](./docs/features.md): the full feature list, platform differences, shortcuts
+- [Packages](./docs/packages.md): every package and which one to choose
+- [Troubleshooting](./docs/troubleshooting.md): where data is stored, 524 / 504, permission and compatibility problems
+- [Privacy policy](./docs/privacy-policy.md): what is stored where, and when the app goes online
+
+### Contributing
+
+Issues and pull requests are welcome. The desktop app is built with Wails (Go + React / TypeScript), and the Android app is a WebView shell written in Kotlin. Start with [building from source](./docs/build.md) and the [project structure](./docs/project-structure.md).
+
+### License
+
+[GNU AGPL v3.0](./LICENSE). If you distribute a modified version, or offer one to others as a network service, you must release its source code under the same license.
+
+### Acknowledgements
+
+Thanks to the [linux.do](https://linux.do/) community for its support and inspiration.
 
 [![Star History Chart](https://star-history.dera.page/svg?repos=RoseKhlifa/Image-Studio&type=Date)](https://star-history.dera.page/#RoseKhlifa/Image-Studio&Date)
