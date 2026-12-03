@@ -251,3 +251,35 @@ export type HostCapabilities = {
 };
 
 export type KernelRuntimeMode = "auto" | "local" | "remote";
+
+// 宿主的本地数据库（桌面端在数据目录的 library/library.db）。
+export type LibraryStatusLike = {
+  path: string;
+  historyCount: number;
+  settingsCount: number;
+  // 旧版存在 WebView IndexedDB 里的历史导入完成的时间；0 表示还没导入。
+  webImportedAt: number;
+};
+
+export type LibraryHistoryCursorLike = {
+  createdAt: number;
+  id: string;
+};
+
+export type LibraryHistoryPageLike = {
+  items: unknown[];
+  nextCursor: LibraryHistoryCursorLike | null;
+};
+
+export type StorageVolumeLike = {
+  path: string;
+  freeBytes: number;
+  totalBytes: number;
+  low: boolean;
+};
+
+export type StorageStatusLike = {
+  volumes: StorageVolumeLike[];
+  lowSpaceBytes: number;
+  low: boolean;
+};

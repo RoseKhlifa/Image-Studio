@@ -32,15 +32,16 @@ Image Studio 在本地可能处理以下数据：
   - 生成图片位于 `images/`
   - 原始响应日志位于 `log/`
   - 缩略图/预览图位于 `thumbs/`、`previews/`
+  - 历史记录和设置(不含 API Key)位于 `library/library.db`
   - 兼容状态文件位于 `compat/state.json`
   - 导入图片与本地编辑派生文件位于 `imports/`
   - WebView2 本地数据位于 `webview/`
 - macOS：
   - 默认输出目录通常为 `~/Pictures/Image Studio`
-  - 应用状态、导入文件等通常位于 `~/Library/Application Support/image-studio/`
+  - 应用状态、导入文件等通常位于 `~/Library/Application Support/image-studio/`，历史记录和设置在其中的 `library/library.db`
 - Linux：
   - 默认输出目录通常为 `~/Pictures/Image Studio`
-  - 应用状态、导入文件等通常位于 `~/.config/image-studio/`
+  - 应用状态、导入文件等通常位于 `~/.config/image-studio/`，历史记录和设置在其中的 `library/library.db`
 
 ### Android 版
 
@@ -176,7 +177,7 @@ Android 版还会自动备份配置，方便卸载重装后恢复：默认把上
 - 关闭“保留日志”
 - 修改输出目录
 - 手动删除输出目录中的图片、日志、缩略图与导出的历史文件
-- 手动删除应用状态目录中的 `compat/state.json`、`imports/`、浏览器存储或 WebView 数据
+- 手动删除应用状态目录中的 `library/`、`compat/state.json`、`imports/`、浏览器存储或 WebView 数据
 - 在 Android 中使用“清除存储”或卸载应用删除应用私有数据（`Documents/ImageStudio` 里的配置备份不会随之删除）
 - 在 Android 设置的“配置备份”里改为“仅手动备份”，或在系统“文件”应用里删除 `Documents/ImageStudio` 中的备份文件
 - 单独删除你已经保存到系统相册、公共目录或外部位置的图片与 JSON 文件

@@ -1,149 +1,388 @@
-// IndexedDB + localStorage helpers for non-secret frontend persistence.
+// 历史记录存在哪里，由这里决定。
+//
+// 宿主提供本地数据库时（桌面端的 Go 后端，以及支持它的 Android 壳），历史存进数据库；
+// 浏览器预览和旧版 Android 壳继续用 WebView 的 IndexedDB。WebView 的存储归浏览器内核管，
+// 磁盘紧张时可能被整个清掉；数据库文件只有用户自己删除才会消失。
+//
+// 第一次用上数据库时，旧版存在 IndexedDB 和兼容状态文件里的历史会被导入进去。确认每一条都
+// 写进去以后才清掉 IndexedDB 里的副本；导入失败时这次继续用 IndexedDB，下次启动再试。
 
 import type { HistoryItem } from "../types/domain.ts";
-import { base64ToBlob, blobToBase64 } from "./images.ts";
+import * as web from "./historyIndexedDB.ts";
+import type { HistoryPageCursor, HistoryPageResult } from "./historyIndexedDB.ts";
+import {
+  canUseHostLibrary,
+  LibraryHistoryAll,
+  LibraryHistoryClear,
+  LibraryHistoryDelete,
+  LibraryHistoryDeleteBefore,
+  LibraryHistoryMissing,
+  LibraryHistoryPage,
+  LibraryHistoryPut,
+  LibraryMarkWebImported,
+  LibraryStatus,
+  LoadCompatibilityState,
+} from "../platform/runtime/host.ts";
 
-const DB_NAME = "image-studio";
-const DB_VERSION = 2;
-const HISTORY_STORE = "history";
-const HISTORY_FULL_STORE = "historyFull";
-const LEGACY_DB_NAME = "keyval-store";
-const LEGACY_STORE_NAME = "keyval";
+export type { HistoryPageCursor, HistoryPageResult } from "./historyIndexedDB.ts";
+
 const TRUSTED_OUTPUT_ROOTS_KEY = "gptcodex.trustedOutputRoots";
 const LEGACY_SHARED_API_KEY = "gptcodex.apiKey";
+const DEFAULT_PAGE_SIZE = 24;
+const PUT_BATCH_ITEMS = 100;
+// 每批大约多少字符；内联图片按 base64 长度计，避免一次往宿主送太多数据。
+const PUT_BATCH_CHARS = 12 * 1024 * 1024;
+// 宿主迟迟不回应时不再等它，这次先用 WebView 的存储。
+const LIBRARY_PROBE_TIMEOUT_MS = 15_000;
 
-type HistoryRecord = HistoryItem & { searchText: string; searchTokens: string[] };
-type FullRecord = { id: string; image: Blob };
-export type HistoryPageCursor = {
-  createdAt: number;
-  id: string;
+type HistoryBackend = {
+  kind: "library" | "web";
+  // 数据库已经接管全部历史（旧版数据导入完成）。
+  complete: boolean;
 };
-export type HistoryPageResult = {
-  items: HistoryItem[];
-  nextCursor: HistoryPageCursor | null;
+
+let backendPromise: Promise<HistoryBackend> | null = null;
+const pendingWrites = new Set<Promise<unknown>>();
+
+export type WebHistoryImportState = {
+  // 正在把旧版留在 WebView 里的历史导入数据库。
+  running: boolean;
+  // 这次启动导入了多少条。
+  imported: number;
+  // 导入没有完成，这次启动继续用 WebView 的存储。
+  failed: boolean;
 };
 
-let dbPromise: Promise<IDBDatabase> | null = null;
-let legacyMigrationPromise: Promise<void> | null = null;
+let importState: WebHistoryImportState = { running: false, imported: 0, failed: false };
 
-function openDB(): Promise<IDBDatabase> {
-  if (!dbPromise) {
-    dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(HISTORY_STORE)) {
-          const store = db.createObjectStore(HISTORY_STORE, { keyPath: "id" });
-          store.createIndex("createdAt", "createdAt", { unique: false });
-          store.createIndex("mode", "mode", { unique: false });
-          store.createIndex("createdAt_mode", ["mode", "createdAt"], { unique: false });
-          store.createIndex("searchText", "searchText", { unique: false });
-          store.createIndex("searchTokens", "searchTokens", { unique: false, multiEntry: true });
-        }
-        if (!db.objectStoreNames.contains(HISTORY_FULL_STORE)) {
-          db.createObjectStore(HISTORY_FULL_STORE, { keyPath: "id" });
-        }
-      };
-      req.onsuccess = () => {
-        const db = req.result;
-        db.onversionchange = () => {
-          db.close();
-          dbPromise = null;
-          legacyMigrationPromise = null;
-        };
-        resolve(db);
-      };
-      req.onerror = () => { dbPromise = null; reject(req.error); };
+// 第一次导入可能要把几百张图写成文件，界面据此提示用户稍等。
+export function webHistoryImportState(): WebHistoryImportState {
+  return { ...importState };
+}
+
+function historyBackend(): Promise<HistoryBackend> {
+  if (!backendPromise) backendPromise = chooseHistoryBackend();
+  return backendPromise;
+}
+
+// 只给测试用：下次调用时重新选择存储位置。
+export function resetHistoryBackendForTests(): void {
+  backendPromise = null;
+  importState = { running: false, imported: 0, failed: false };
+}
+
+function trackWrite<T>(write: Promise<T>): Promise<T> {
+  pendingWrites.add(write);
+  const done = () => { pendingWrites.delete(write); };
+  write.then(done, done);
+  return write;
+}
+
+// 等正在进行的历史写入（含删除）结束，不管成败。兼容状态文件导出前用它，免得宿主从数据库
+// 填历史时漏掉刚出的图。
+export async function historyWritesSettled(): Promise<void> {
+  while (pendingWrites.size > 0) {
+    await Promise.allSettled(Array.from(pendingWrites));
+  }
+}
+
+// 历史是否存在宿主的本地数据库里。第一次调用会顺带完成旧数据的导入。
+export async function usesHistoryLibrary(): Promise<boolean> {
+  return (await historyBackend()).kind === "library";
+}
+
+// 数据库是否已经包含全部历史；这时兼容状态文件里的历史由宿主从数据库填写。
+export async function historyLibraryIsComplete(): Promise<boolean> {
+  const backend = await historyBackend();
+  return backend.kind === "library" && backend.complete;
+}
+
+async function chooseHistoryBackend(): Promise<HistoryBackend> {
+  if (!canUseHostLibrary()) return { kind: "web", complete: false };
+  let importedAt = 0;
+  try {
+    const status = await withTimeout(LibraryStatus(), LIBRARY_PROBE_TIMEOUT_MS);
+    importedAt = Number(status?.webImportedAt) || 0;
+  } catch (error) {
+    warn("history library unavailable, keeping webview storage", error);
+    return { kind: "web", complete: false };
+  }
+  if (importedAt > 0) {
+    // 数据库早已接管。若某次启动没连上数据库，那次的新记录暂存在 WebView 里，这里补进去。
+    await importLeftoverWebHistory(importedAt).catch((error) => {
+      warn("could not move leftover webview history into the library", error);
     });
+    return { kind: "library", complete: true };
   }
-  return dbPromise;
+  try {
+    return { kind: "library", complete: await importWebHistory() };
+  } catch (error) {
+    warn("could not import webview history, keeping webview storage", error);
+    return { kind: "web", complete: false };
+  }
 }
 
-function openLegacyDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(LEGACY_DB_NAME);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
+// 第一次导入：IndexedDB 和兼容状态文件里的历史都写进数据库。全部确认写入后返回 true；
+// IndexedDB 读不出来时返回 false，不做导入完成的标记，下次启动再导入一次。写入失败会抛错。
+async function importWebHistory(): Promise<boolean> {
+  importState = { running: true, imported: 0, failed: false };
+  try {
+    const webItems = await readWebHistory();
+    const compat = await LoadCompatibilityState().catch(() => null);
+    const compatImages = compatFullImages(compat);
+    const items = mergeHistoryForImport(webItems ?? [], compatHistory(compat));
+    await putHistoryAndVerify(items, async (id) => (webItems ? await webFullImage(id) : "") || compatImages.get(id) || "");
+    importState = { ...importState, imported: items.length };
+    if (!webItems) return false;
+    await LibraryMarkWebImported();
+    await web.clearHistoryStorage().catch(() => undefined);
+    return true;
+  } catch (error) {
+    importState = { ...importState, failed: true };
+    throw error;
+  } finally {
+    importState = { ...importState, running: false };
+  }
 }
 
-function txDone(tx: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve();
-    tx.onabort = () => reject(tx.error);
-    tx.onerror = () => reject(tx.error);
-  });
+// 导入之后又暂存进 IndexedDB 的记录：只补导入之后新建、数据库里还没有的条目。更早的条目
+// 是导入时没清掉的副本，数据库里已经有了，或者后来被用户删了，不能再写回去。
+async function importLeftoverWebHistory(importedAt: number): Promise<void> {
+  const webItems = await readWebHistory();
+  if (!webItems || webItems.length === 0) return;
+  const fresh = mergeHistoryForImport(webItems.filter((item) => item.createdAt > importedAt), []);
+  const missing = new Set(fresh.length > 0 ? await LibraryHistoryMissing(fresh.map((item) => item.id)) : []);
+  await putHistoryAndVerify(fresh.filter((item) => missing.has(item.id)), webFullImage);
+  await web.clearHistoryStorage();
 }
 
-function reqAsPromise<T>(req: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
+async function readWebHistory(): Promise<HistoryItem[] | null> {
+  try {
+    return await web.loadAllHistory();
+  } catch (error) {
+    warn("could not read webview history", error);
+    return null;
+  }
 }
 
-function cursorAsPromise<T>(
-  req: IDBRequest<IDBCursorWithValue | null>,
-  opts: {
-    limit?: number;
-    accept: (value: T) => boolean;
-  },
-): Promise<T[]> {
-  return new Promise((resolve, reject) => {
-    const out: T[] = [];
-    req.onsuccess = () => {
-      const cursor = req.result;
-      if (!cursor) {
-        resolve(out);
-        return;
-      }
-      const value = cursor.value as T;
-      if (opts.accept(value)) {
-        out.push(value);
-        if (opts.limit && out.length >= opts.limit) {
-          resolve(out);
-          return;
-        }
-      }
-      cursor.continue();
-    };
-    req.onerror = () => reject(req.error);
-  });
+function webFullImage(id: string): Promise<string> {
+  return web.loadHistoryFullImage(id).catch(() => "");
 }
 
-function normalizeHistoryRecord(item: HistoryItem): HistoryRecord {
-  const searchText = `${item.prompt ?? ""} ${item.revisedPrompt ?? ""}`.trim().toLowerCase();
-  return {
-    ...item,
-    searchText,
-    searchTokens: buildSearchTokens(searchText),
-  };
+function compatHistory(compat: unknown): unknown[] {
+  const history = compat && typeof compat === "object" ? (compat as { history?: unknown }).history : null;
+  return Array.isArray(history) ? history : [];
 }
 
-function buildSearchTokens(searchText: string): string[] {
-  const out = new Set<string>();
-  const words = searchText.split(/\s+/).map((w) => w.trim()).filter(Boolean);
-  for (const word of words) {
-    const max = Math.min(word.length, 24);
-    for (let i = 1; i <= max; i++) {
-      out.add(word.slice(0, i));
+function compatFullImages(compat: unknown): Map<string, string> {
+  const out = new Map<string, string>();
+  const entries = compat && typeof compat === "object" ? (compat as { historyFull?: unknown }).historyFull : null;
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const id = typeof entry?.id === "string" ? entry.id.trim() : "";
+    const imageB64 = typeof entry?.imageB64 === "string" ? entry.imageB64 : "";
+    if (id && imageB64.trim()) out.set(id, imageB64);
+  }
+  return out;
+}
+
+// 合并两处的历史，同一条以 webItems 为准；没有 id 或时间的条目丢弃。
+export function mergeHistoryForImport(webItems: unknown[], otherItems: unknown[]): HistoryItem[] {
+  const byId = new Map<string, HistoryItem>();
+  for (const raw of [...otherItems, ...webItems]) {
+    const item = asStorableHistoryItem(raw);
+    if (item) byId.set(item.id, item);
+  }
+  return Array.from(byId.values());
+}
+
+function asStorableHistoryItem(raw: unknown): HistoryItem | null {
+  if (!raw || typeof raw !== "object") return null;
+  const item = raw as HistoryItem;
+  const id = typeof item.id === "string" ? item.id.trim() : "";
+  const createdAt = typeof item.createdAt === "number" && Number.isFinite(item.createdAt) ? Math.round(item.createdAt) : 0;
+  if (!id || createdAt <= 0) return null;
+  return { ...item, id, createdAt };
+}
+
+function hasImageFile(item: HistoryItem): boolean {
+  return !!item.savedPath && !item.savedPath.startsWith("memory://");
+}
+
+// 发给宿主保存的样子：去掉只在这次运行里有效的 Blob 和媒体地址。
+export function toStoredHistoryDoc(item: HistoryItem): Record<string, unknown> {
+  const doc: Record<string, unknown> = { ...item, id: item.id.trim(), createdAt: Math.round(item.createdAt) };
+  for (const key of ["imageBlob", "previewBlob", "searchText", "searchTokens"]) delete doc[key];
+  if (hasImageFile(item) && !item.imageB64) {
+    delete doc.imageId;
+    delete doc.previewUrl;
+    delete doc.fullUrl;
+  }
+  return doc;
+}
+
+function fromStoredHistoryDocs(raw: unknown[]): HistoryItem[] {
+  const out: HistoryItem[] = [];
+  for (const doc of raw) {
+    const item = asStorableHistoryItem(doc);
+    if (!item) continue;
+    out.push(hasImageFile(item) && !item.imageB64
+      ? { ...item, imageId: undefined, previewUrl: undefined, fullUrl: undefined }
+      : item);
+  }
+  return out;
+}
+
+// 分批写入。loadImage 为还没有图片文件、也没带图片数据的条目取回整图，宿主会把它写成文件；
+// 一次只读一张，几百张图的历史也不会一下子全读进内存。
+async function putHistoryInBatches(items: HistoryItem[], loadImage?: (id: string) => Promise<string>): Promise<void> {
+  let batch: Record<string, unknown>[] = [];
+  let size = 0;
+  for (const original of items) {
+    let item = original;
+    if (loadImage && !item.imageB64 && !hasImageFile(item)) {
+      const imageB64 = await loadImage(item.id);
+      if (imageB64) item = { ...item, imageB64 };
     }
+    const weight = 2048 + (item.imageB64?.length ?? 0);
+    if (batch.length > 0 && (batch.length >= PUT_BATCH_ITEMS || size + weight > PUT_BATCH_CHARS)) {
+      await LibraryHistoryPut(batch);
+      batch = [];
+      size = 0;
+    }
+    batch.push(toStoredHistoryDoc(item));
+    size += weight;
   }
-  return Array.from(out);
+  if (batch.length > 0) await LibraryHistoryPut(batch);
 }
 
-function openHistoryTx(mode: IDBTransactionMode): Promise<{ store: IDBObjectStore; tx: IDBTransaction }> {
-  return openDB().then((db) => {
-    const tx = db.transaction(HISTORY_STORE, mode);
-    return { store: tx.objectStore(HISTORY_STORE), tx };
+async function putHistoryAndVerify(items: HistoryItem[], loadImage: (id: string) => Promise<string>): Promise<void> {
+  if (items.length === 0) return;
+  await putHistoryInBatches(items, loadImage);
+  const missing = await LibraryHistoryMissing(items.map((item) => item.id));
+  if (missing.length > 0) {
+    throw new Error(`${missing.length} history items did not reach the library`);
+  }
+}
+
+export function persistHistoryItems(items: HistoryItem[]): Promise<void> {
+  if (items.length === 0) return Promise.resolve();
+  return trackWrite((async () => {
+    if (await usesHistoryLibrary()) {
+      await putHistoryInBatches(items.map(asStorableHistoryItem).filter((item): item is HistoryItem => item !== null));
+      return;
+    }
+    await web.persistHistoryItems(items);
+  })());
+}
+
+export async function persistHistoryItem(item: HistoryItem): Promise<void> {
+  await persistHistoryItems([item]);
+}
+
+// 别的客户端留下的历史（兼容状态文件），整图单独给出。数据库里已有的条目保持原样：
+// 兼容文件只带了每条记录的一部分字段，覆盖回去会丢东西。
+export function persistImportedHistory(
+  items: HistoryItem[],
+  fullImages: Array<{ id: string; imageB64: string }>,
+): Promise<void> {
+  return trackWrite(persistImportedHistoryNow(items, fullImages));
+}
+
+async function persistImportedHistoryNow(
+  items: HistoryItem[],
+  fullImages: Array<{ id: string; imageB64: string }>,
+): Promise<void> {
+  if (await usesHistoryLibrary()) {
+    const storable = mergeHistoryForImport(items, []);
+    if (storable.length === 0) return;
+    const missing = new Set(await LibraryHistoryMissing(storable.map((item) => item.id)));
+    const images = new Map(fullImages.filter((image) => image?.id && image.imageB64?.trim()).map((image) => [image.id, image.imageB64]));
+    await putHistoryInBatches(storable.filter((item) => missing.has(item.id)), async (id) => images.get(id) ?? "");
+    return;
+  }
+  await web.persistHistoryItems(items);
+  const images = [
+    ...items
+      .filter((item) => typeof item.imageB64 === "string" && item.imageB64.trim())
+      .map((item) => ({ id: item.id, imageB64: item.imageB64 as string })),
+    ...fullImages.filter((image) => image?.id && image.imageB64?.trim()),
+  ];
+  await web.persistHistoryFullImages(images);
+}
+
+// 数据库里的图片跟着条目一起保存（写成文件），不单独存放整图。
+export async function loadHistoryFullImage(id: string): Promise<string> {
+  if (await usesHistoryLibrary()) return "";
+  return web.loadHistoryFullImage(id);
+}
+
+export function removeHistoryOlderThan(cutoff: number): Promise<string[]> {
+  return trackWrite((async () => {
+    if (await usesHistoryLibrary()) return LibraryHistoryDeleteBefore(cutoff);
+    return web.removeHistoryOlderThan(cutoff);
+  })());
+}
+
+export function removeHistoryItem(id: string): Promise<void> {
+  return trackWrite((async () => {
+    if (await usesHistoryLibrary()) {
+      await LibraryHistoryDelete([id]);
+      return;
+    }
+    await web.removeHistoryItem(id);
+  })());
+}
+
+export function clearHistoryStorage(): Promise<string[]> {
+  return trackWrite((async () => {
+    if (await usesHistoryLibrary()) {
+      const ids = await LibraryHistoryClear();
+      // 导入后本该已经清空；万一当时没清掉，这里一并清掉，免得留下删不掉的副本。
+      const webIDs = await web.clearHistoryStorage().catch(() => [] as string[]);
+      return Array.from(new Set([...ids, ...webIDs]));
+    }
+    return web.clearHistoryStorage();
+  })());
+}
+
+export async function loadAllHistory(limit?: number): Promise<HistoryItem[]> {
+  if (await usesHistoryLibrary()) {
+    const capped = typeof limit === "number" && Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
+    return fromStoredHistoryDocs(await LibraryHistoryAll(capped));
+  }
+  return web.loadAllHistory(limit);
+}
+
+export async function loadHistoryPage(opts?: {
+  cursor?: HistoryPageCursor | null;
+  limit?: number;
+}): Promise<HistoryPageResult> {
+  if (await usesHistoryLibrary()) {
+    const limit = typeof opts?.limit === "number" && Number.isFinite(opts.limit) && opts.limit > 0
+      ? Math.floor(opts.limit)
+      : DEFAULT_PAGE_SIZE;
+    const cursor = opts?.cursor ? { createdAt: Math.round(opts.cursor.createdAt), id: opts.cursor.id } : null;
+    const page = await LibraryHistoryPage(cursor, limit);
+    return {
+      items: fromStoredHistoryDocs(Array.isArray(page?.items) ? page.items : []),
+      nextCursor: page?.nextCursor ?? null,
+    };
+  }
+  return web.loadHistoryPage(opts);
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`no answer within ${ms} ms`)), ms);
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (error) => { clearTimeout(timer); reject(error); },
+    );
   });
 }
 
-function openFullTx(mode: IDBTransactionMode): Promise<{ store: IDBObjectStore; tx: IDBTransaction }> {
-  return openDB().then((db) => {
-    const tx = db.transaction(HISTORY_FULL_STORE, mode);
-    return { store: tx.objectStore(HISTORY_FULL_STORE), tx };
-  });
+function warn(message: string, error: unknown): void {
+  if (typeof console !== "undefined") console.warn(message, error);
 }
 
 export function loadLegacySharedAPIKey(): string {
@@ -195,360 +434,4 @@ export function rememberTrustedOutputRoot(root: string): string[] {
     // ignore
   }
   return next;
-}
-
-function stripHistoryRecord(record: HistoryRecord): HistoryItem {
-  const { searchText, searchTokens, ...item } = record;
-  void searchText;
-  void searchTokens;
-  if (item.savedPath && !item.savedPath.startsWith("memory://") && !item.imageB64) {
-    return {
-      ...item,
-      imageId: undefined,
-      previewUrl: undefined,
-      fullUrl: undefined,
-    };
-  }
-  return item;
-}
-
-export async function persistHistoryItems(items: HistoryItem[]): Promise<void> {
-  if (items.length === 0) return;
-  const { store, tx } = await openHistoryTx("readwrite");
-  for (const item of items) {
-    store.put(normalizeHistoryRecord(item));
-  }
-  await txDone(tx);
-}
-
-export async function persistHistoryItem(item: HistoryItem): Promise<void> {
-  await persistHistoryItems([item]);
-}
-
-export async function persistHistoryFullImages(items: Array<{ id: string; imageB64: string }>): Promise<void> {
-  if (items.length === 0) return;
-  const { store, tx } = await openFullTx("readwrite");
-  for (const item of items) {
-    if (!item.id || !item.imageB64.trim()) continue;
-    store.put({ id: item.id, image: base64ToBlob(item.imageB64) });
-  }
-  await txDone(tx);
-}
-
-export async function persistHistoryFullImage(id: string, imageB64: string): Promise<void> {
-  await persistHistoryFullImages([{ id, imageB64 }]);
-}
-
-export async function loadHistoryFullImage(id: string): Promise<string> {
-  const { store, tx } = await openFullTx("readonly");
-  const rec = await reqAsPromise<FullRecord | undefined>(store.get(id));
-  await txDone(tx);
-  return rec?.image ? blobToBase64(rec.image) : "";
-}
-
-export async function removeHistoryOlderThan(cutoff: number): Promise<string[]> {
-  await migrateLegacyHistoryIfNeeded();
-  const db = await openDB();
-  const tx = db.transaction([HISTORY_STORE, HISTORY_FULL_STORE], "readwrite");
-  const donePromise = txDone(tx);
-  const historyStore = tx.objectStore(HISTORY_STORE);
-  const fullStore = tx.objectStore(HISTORY_FULL_STORE);
-  const ids = await new Promise<string[]>((resolve, reject) => {
-    const removed: string[] = [];
-    const req = historyStore.index("createdAt").openCursor(IDBKeyRange.upperBound(cutoff, true));
-    req.onsuccess = () => {
-      const cursor = req.result;
-      if (!cursor) { resolve(removed); return; }
-      const id = (cursor.value as HistoryRecord).id;
-      removed.push(id);
-      cursor.delete();
-      fullStore.delete(id);
-      cursor.continue();
-    };
-    req.onerror = () => reject(req.error);
-  });
-  await donePromise;
-  await removeLegacyHistoryItems(ids);
-  return ids;
-}
-
-export async function removeHistoryItem(id: string): Promise<void> {
-  await removeLegacyHistoryItems([id]);
-  const { store: historyStore, tx: historyTx } = await openHistoryTx("readwrite");
-  historyStore.delete(id);
-  await txDone(historyTx);
-
-  const { store: fullStore, tx: fullTx } = await openFullTx("readwrite");
-  fullStore.delete(id);
-  await txDone(fullTx);
-}
-
-async function removeLegacyHistoryItems(ids: string[]): Promise<void> {
-  if (ids.length === 0) return;
-  const legacy = await openLegacyDB();
-  try {
-    if (!legacy.objectStoreNames.contains(LEGACY_STORE_NAME)) return;
-    const tx = legacy.transaction(LEGACY_STORE_NAME, "readwrite");
-    const donePromise = txDone(tx);
-    const store = tx.objectStore(LEGACY_STORE_NAME);
-    for (const id of ids) {
-      store.delete(`history:${id}`);
-      store.delete(`history-full:${id}`);
-    }
-    await donePromise;
-  } finally {
-    legacy.close();
-  }
-}
-
-async function clearLegacyHistoryStorage(): Promise<string[]> {
-  const legacy = await openLegacyDB();
-  if (!legacy.objectStoreNames.contains(LEGACY_STORE_NAME)) return [];
-
-  const tx = legacy.transaction(LEGACY_STORE_NAME, "readwrite");
-  const store = tx.objectStore(LEGACY_STORE_NAME);
-  const keysRequest = store.getAllKeys();
-  const keysPromise = reqAsPromise<IDBValidKey[]>(keysRequest);
-  const donePromise = txDone(tx);
-  const keys = await keysPromise;
-  const historyIDs = new Set<string>();
-  for (const key of keys) {
-    if (typeof key !== "string") continue;
-    if (key.startsWith("history-full:")) {
-      historyIDs.add(key.slice("history-full:".length));
-      store.delete(key);
-      continue;
-    }
-    if (key.startsWith("history:")) {
-      historyIDs.add(key.slice("history:".length));
-      store.delete(key);
-    }
-  }
-  await donePromise;
-  return Array.from(historyIDs).filter(Boolean);
-}
-
-export async function clearHistoryStorage(): Promise<string[]> {
-  // Clear the legacy records first so a later migration cannot restore history
-  // that the user explicitly deleted. Other legacy keyval data is preserved.
-  const legacyIDs = await clearLegacyHistoryStorage();
-
-  const db = await openDB();
-  const tx = db.transaction([HISTORY_STORE, HISTORY_FULL_STORE], "readwrite");
-  const historyStore = tx.objectStore(HISTORY_STORE);
-  const fullStore = tx.objectStore(HISTORY_FULL_STORE);
-  const historyKeysPromise = reqAsPromise<IDBValidKey[]>(historyStore.getAllKeys());
-  const fullKeysPromise = reqAsPromise<IDBValidKey[]>(fullStore.getAllKeys());
-  const donePromise = txDone(tx);
-  historyStore.clear();
-  fullStore.clear();
-  const [historyKeys, fullKeys] = await Promise.all([historyKeysPromise, fullKeysPromise]);
-  await donePromise;
-
-  return Array.from(new Set([
-    ...legacyIDs,
-    ...historyKeys.filter((key): key is string => typeof key === "string"),
-    ...fullKeys.filter((key): key is string => typeof key === "string"),
-  ]));
-}
-
-async function migrateLegacyHistoryIfNeeded(): Promise<void> {
-  if (!legacyMigrationPromise) {
-    legacyMigrationPromise = migrateLegacyHistory().catch(() => {
-      // Keep startup usable after a transient failure, but retry on the next
-      // read instead of marking a failed migration permanently complete.
-      legacyMigrationPromise = null;
-    });
-  }
-  await legacyMigrationPromise;
-}
-
-async function migrateLegacyHistory(): Promise<void> {
-  const [historyCount, fullCount] = await Promise.all([withHistoryCount(), withFullCount()]);
-  if (historyCount > 0 && fullCount > 0) return;
-
-  const legacy = await openLegacyDB();
-  try {
-    if (!legacy.objectStoreNames.contains(LEGACY_STORE_NAME)) return;
-    const tx = legacy.transaction(LEGACY_STORE_NAME, "readonly");
-    const done = txDone(tx);
-    const store = tx.objectStore(LEGACY_STORE_NAME);
-    if (!store.getAll || !store.getAllKeys) return;
-    const [keys, values] = await Promise.all([
-      reqAsPromise<IDBValidKey[]>(store.getAllKeys()),
-      reqAsPromise<HistoryRecord[]>(store.getAll()),
-      done,
-    ]);
-    const records = keys.map((k, i) => ({ key: k, value: values[i] }));
-    const historyItems = records.filter(({ key }) => typeof key === "string" && key.startsWith("history:"));
-    const fullItems = records.filter(({ key }) => typeof key === "string" && key.startsWith("history-full:"));
-
-    if (historyCount === 0 && historyItems.length > 0) {
-      const { store: histStore, tx: histTx } = await openHistoryTx("readwrite");
-      for (const { value } of historyItems) {
-        if (!value?.id) continue;
-        histStore.put(normalizeHistoryRecord(value));
-      }
-      await txDone(histTx);
-    }
-
-    if (fullCount === 0 && fullItems.length > 0) {
-      const { store: fullStore, tx: fullTx } = await openFullTx("readwrite");
-      for (const { key, value } of fullItems) {
-        if (typeof key !== "string") continue;
-        const id = key.slice("history-full:".length);
-        if (!id || typeof value !== "string") continue;
-        fullStore.put({ id, image: base64ToBlob(value) });
-      }
-      await txDone(fullTx);
-    }
-  } finally {
-    legacy.close();
-  }
-}
-
-async function withHistoryCount(): Promise<number> {
-  const { store, tx } = await openHistoryTx("readonly");
-  const count = await reqAsPromise<number>(store.count());
-  await txDone(tx);
-  return count;
-}
-
-async function withFullCount(): Promise<number> {
-  const { store, tx } = await openFullTx("readonly");
-  const count = await reqAsPromise<number>(store.count());
-  await txDone(tx);
-  return count;
-}
-
-export async function loadAllHistory(limit?: number): Promise<HistoryItem[]> {
-  await migrateLegacyHistoryIfNeeded();
-  const { store, tx } = await openHistoryTx("readonly");
-  const cappedLimit = typeof limit === "number" && Number.isFinite(limit) && limit > 0
-    ? Math.floor(limit)
-    : undefined;
-  const items = await cursorAsPromise<HistoryRecord>(
-    store.index("createdAt").openCursor(null, "prev"),
-    {
-      limit: cappedLimit,
-      accept: () => true,
-    },
-  );
-  await txDone(tx);
-  return items.map(stripHistoryRecord);
-}
-
-export async function loadHistoryPage(opts?: {
-  cursor?: HistoryPageCursor | null;
-  limit?: number;
-}): Promise<HistoryPageResult> {
-  await migrateLegacyHistoryIfNeeded();
-  const { store, tx } = await openHistoryTx("readonly");
-  const limit = typeof opts?.limit === "number" && Number.isFinite(opts.limit) && opts.limit > 0
-    ? Math.floor(opts.limit)
-    : 24;
-  const boundary = opts?.cursor;
-  const range = boundary ? IDBKeyRange.upperBound(boundary.createdAt) : null;
-  const result = await new Promise<{ records: HistoryRecord[]; nextCursor: HistoryPageCursor | null }>((resolve, reject) => {
-    const out: HistoryRecord[] = [];
-    const req = store.index("createdAt").openCursor(range, "prev");
-    req.onsuccess = () => {
-      const cursor = req.result;
-      if (!cursor) {
-        resolve({ records: out, nextCursor: null });
-        return;
-      }
-      const value = cursor.value as HistoryRecord;
-      if (boundary && value.createdAt === boundary.createdAt) {
-        const order = indexedDB.cmp(cursor.primaryKey, boundary.id);
-        if (order >= 0) {
-          // Seek over timestamp ties instead of materializing each earlier
-          // result. Keep a correct fallback for older embedded webviews.
-          if (order > 0 && typeof cursor.continuePrimaryKey === "function") {
-            cursor.continuePrimaryKey(boundary.createdAt, boundary.id);
-          } else {
-            cursor.continue();
-          }
-          return;
-        }
-      }
-      if (out.length >= limit) {
-        resolve({
-          records: out,
-          nextCursor: { createdAt: out[out.length - 1].createdAt, id: out[out.length - 1].id },
-        });
-        return;
-      }
-      out.push(value);
-      cursor.continue();
-    };
-    req.onerror = () => reject(req.error);
-  });
-  await txDone(tx);
-  return {
-    items: result.records.map(stripHistoryRecord),
-    nextCursor: result.nextCursor,
-  };
-}
-
-export async function loadHistoryByFilters(opts: {
-  mode?: "all" | "generate" | "edit";
-  from?: number;
-  q?: string;
-  limit?: number;
-}): Promise<HistoryItem[]> {
-  await migrateLegacyHistoryIfNeeded();
-  const { store, tx } = await openHistoryTx("readonly");
-  const needle = opts.q?.trim().toLowerCase() ?? "";
-  const from = opts.from ?? 0;
-  const terms = needle ? needle.split(/\s+/).filter(Boolean) : [];
-  const accept = (item: HistoryRecord): boolean => {
-    if (opts.mode && opts.mode !== "all" && item.mode !== opts.mode) return false;
-    if (from > 0 && item.createdAt < from) return false;
-    if (needle && !item.searchText.includes(needle)) return false;
-    return true;
-  };
-
-  let items: HistoryRecord[] = [];
-  if (needle && terms.length > 0) {
-    const candidateIDs = await collectCandidateIDs(store, terms);
-    const records = await Promise.all(candidateIDs.map((id) => reqAsPromise<HistoryRecord | undefined>(store.get(id))));
-    items = records.filter((v): v is HistoryRecord => !!v && accept(v));
-  } else if (opts.mode && opts.mode !== "all") {
-    const range = from > 0
-      ? IDBKeyRange.bound([opts.mode, from], [opts.mode, Number.MAX_SAFE_INTEGER])
-      : IDBKeyRange.bound([opts.mode, 0], [opts.mode, Number.MAX_SAFE_INTEGER]);
-    items = await cursorAsPromise<HistoryRecord>(store.index("createdAt_mode").openCursor(range, "prev"), {
-      limit: opts.limit,
-      accept,
-    });
-  } else if (from > 0) {
-    items = await cursorAsPromise<HistoryRecord>(store.index("createdAt").openCursor(IDBKeyRange.lowerBound(from), "prev"), {
-      limit: opts.limit,
-      accept,
-    });
-  } else {
-    items = await cursorAsPromise<HistoryRecord>(store.openCursor(null, "prev"), {
-      limit: opts.limit,
-      accept,
-    });
-  }
-
-  await txDone(tx);
-  return items.map(stripHistoryRecord);
-}
-
-async function collectCandidateIDs(store: IDBObjectStore, terms: string[]): Promise<string[]> {
-  if (terms.length === 0) return [];
-  const byTerm = await Promise.all(
-    terms.map((term) => reqAsPromise<HistoryRecord[]>(store.index("searchTokens").getAll(term))),
-  );
-  const sets = byTerm.map((items) => new Set(items.map((item) => item.id)));
-  if (sets.length === 0) return [];
-  const [first, ...rest] = sets;
-  const out: string[] = [];
-  for (const id of first) {
-    if (rest.every((set) => set.has(id))) out.push(id);
-  }
-  return out;
 }

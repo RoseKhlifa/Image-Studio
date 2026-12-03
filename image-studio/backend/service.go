@@ -11,6 +11,8 @@
 //	imageops.go  — rotate / flip / crop on disk via Go image stdlib
 //	paths.go     — output / import dir resolution + filename helpers
 //	open.go      — cross-platform "open in OS" shell-out
+//	library.go   — history and settings kept in the SQLite library (see library/)
+//	storage.go   — free disk space checks for the data and output folders
 package backend
 
 import (
@@ -27,6 +29,8 @@ import (
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"github.com/yuanhua/image-gptcodex/pkg/client"
+
+	"image-studio/backend/library"
 )
 
 // Service is the Wails-bound struct. Methods on it are exposed to the frontend
@@ -52,6 +56,9 @@ type Service struct {
 	pendingPromptImportInvalidCount int
 
 	appUpdates appUpdateManager
+
+	libraryMu sync.Mutex
+	library   *library.Store
 }
 
 type job struct {

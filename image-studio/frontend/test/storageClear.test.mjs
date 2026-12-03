@@ -73,7 +73,7 @@ test("clearHistoryStorage bulk-clears current and legacy history without deletin
     "keyval-store": new FakeDatabase({ keyval: legacy }),
   });
 
-  const { clearHistoryStorage } = await import("../src/lib/storage.ts");
+  const { clearHistoryStorage } = await import("../src/lib/historyIndexedDB.ts");
   const clearedIDs = await clearHistoryStorage();
 
   assert.deepEqual(new Set(clearedIDs), new Set(["new-a", "new-b", "orphan-full", "legacy-a"]));

@@ -42,6 +42,8 @@ image-studio/
 - `paths.go`:输出目录、imports 目录、文件名。
 - `credentials.go`:系统安全存储。
 - `app_update*.go`:应用内更新：检查更新、下载并校验安装包，按安装方式(Windows 安装版 / 便携版、macOS、Linux)安装并重启；带平台后缀的文件是各平台实现。
+- `library.go`、`library/`:本地数据库(SQLite)，保存历史记录和设置，格式见[本地数据格式](./local-data.md)。
+- `storage.go`:数据目录和输出目录所在磁盘的剩余空间。
 
 其余文件按功能命名，例如 `persistence.go`(数据目录)、`media.go`(缩略图与预览图)、`prompt_optimize.go`(AI 优化提示词)。
 

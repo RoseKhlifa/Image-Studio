@@ -26,6 +26,7 @@ func (s *Service) Shutdown(_ context.Context) {
 	if err := cleanupManagedRuntimeArtifacts(s.keepLogsEnabled(), s.cleanupPreviewCacheOnExitEnabled(), s.managedRuntimeCleanupDirs()); err != nil {
 		println("Warning:", err.Error())
 	}
+	s.closeLibrary()
 }
 
 func (s *Service) keepLogsEnabled() bool {
