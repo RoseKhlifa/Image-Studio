@@ -30,14 +30,15 @@
 
 不是界面忘了记住你之前的分辨率，而是底层已经没有一个同时满足“仍是 Auto”又“还固定 2K / 4K”的单一 `size` 值可发给上游。
 
-## 两种 API 形态都是同一个语义
+## 各类上游都是同一个语义
 
-无论当前走的是:
+无论当前走的是 Responses API、Images API，还是 Google Gemini、Grok / xAI，本地用的都是同一个尺寸模型，区别只在最后发给上游的字段:
 
-- Responses API
-- Images API
+- OpenAI / 兼容中转(Responses API 与 Images API):发单个 `size` 值。
+- Google Gemini:换算成 `aspect_ratio` 和 `image_size`(512 / 1K / 2K / 4K)。
+- Grok / xAI:换算成 `aspect_ratio` 和 `resolution`(1k / 2k)。
 
-最终发给上游的尺寸都是单个 `size` 值。
+选 `Auto` 时，Google 和 Grok 都不发这两个字段，由上游决定尺寸。
 
 所以这里不是某个平台面板的特殊行为，也不是桌面端和 Android 端语义不一致，而是整个应用共享的尺寸模型就是这样设计的。
 
