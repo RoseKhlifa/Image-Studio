@@ -25,7 +25,7 @@
 
 ### Responses API
 
-调用 `/v1/responses`，通过模型内置的 `image_generation` 工具触发图像生成，SSE 流式接收事件。
+调用 `/v1/responses`，通过模型内置的 `image_generation` 工具触发图像生成，默认通过 HTTP SSE 流式接收事件，也可以在 profile 里切到 WebSocket。
 
 适合:
 
@@ -36,8 +36,9 @@
 特点:
 
 - SSE 事件会持续到达，网关更不容易把连接判定为空闲。
-- 本地有 3 次自动重试和 15 秒 backoff。
-- 如果 final image 未拿到但已经收到 `partial_image_b64`，会尽量保存最后一个部分结果。
+- WebSocket 模式每 25 秒发送一次 Ping；连接意外中断时自动重连一次并重放本次生成；上游不支持 WebSocket 时自动改用 HTTP SSE。
+- 可重试的错误默认自动重试 5 次，每次间隔 15 秒；可以在 **设置 → 运行与网络 → 失败自动重试** 里关闭，或把次数调到 1–10 次。
+- 只收到流式预览帧、没有拿到最终图片时，这次生成算失败并进入重试，预览帧不会当成结果保存；最终图片已经收到、连接随后才断开时，照常保存。
 - 生成请求默认要求上游按原始 prompt 传给图像工具，不再提供提示词改写开关。细节见 [no-prompt-revision](./no-prompt-revision/README.md)。
 
 ### Images API
