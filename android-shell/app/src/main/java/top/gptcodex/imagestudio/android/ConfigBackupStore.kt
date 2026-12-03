@@ -72,18 +72,23 @@ internal class ConfigBackupStore(context: Context) {
         return String(bytes, Charsets.UTF_8)
     }
 
-    /** Keeps writing to a backup the user picked to restore from, instead of starting a second file. */
+    /**
+     * Keeps writing to a file the user picked, either a backup they restored
+     * from or a new file on Android 9, instead of starting a second file.
+     * Returns false when the file cannot be kept, for example a read-only one.
+     */
     @Synchronized
-    fun adopt(uri: Uri) {
+    fun adopt(uri: Uri): Boolean {
         try {
             resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         } catch (_: SecurityException) {
             // Read-only or not persistable; keep using a file of our own.
-            return
+            return false
         }
         val previous = savedTarget()
         prefs.edit().putString(KEY_TARGET, uri.toString()).apply()
         if (previous != null && previous != uri) release(previous)
+        return true
     }
 
     private fun savedTarget(): Uri? = prefs.getString(KEY_TARGET, null)?.let(Uri::parse)
@@ -171,11 +176,22 @@ internal class ConfigBackupStore(context: Context) {
     }
 }
 
+// Documents/ImageStudio on the device's own storage, where the pickers open.
+private fun configBackupFolderUri(): Uri =
+    DocumentsContract.buildDocumentUri(EXTERNAL_STORAGE_AUTHORITY, "primary:Documents/ImageStudio")
+
 /** The system file picker, opened in Documents/ImageStudio where backups are written. */
 internal class OpenConfigBackupContract : ActivityResultContracts.OpenDocument() {
     override fun createIntent(context: Context, input: Array<String>): Intent =
-        super.createIntent(context, input).putExtra(
-            DocumentsContract.EXTRA_INITIAL_URI,
-            DocumentsContract.buildDocumentUri(EXTERNAL_STORAGE_AUTHORITY, "primary:Documents/ImageStudio"),
-        )
+        super.createIntent(context, input).putExtra(DocumentsContract.EXTRA_INITIAL_URI, configBackupFolderUri())
+}
+
+/**
+ * The system save dialog, for Android 9 where the app cannot create a file
+ * in Documents without a storage permission: the user picks where the
+ * backup goes once, and later backups overwrite that file.
+ */
+internal class CreateConfigBackupContract : ActivityResultContracts.CreateDocument("application/json") {
+    override fun createIntent(context: Context, input: String): Intent =
+        super.createIntent(context, input).putExtra(DocumentsContract.EXTRA_INITIAL_URI, configBackupFolderUri())
 }
