@@ -16,6 +16,9 @@ func defaultDocumentsDir() (string, error) {
 }
 
 func platformDefaultOutputDir() (string, error) {
+	if root := dataRootOverride(); root != "" {
+		return root, nil
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return portableFallbackDir(), nil
