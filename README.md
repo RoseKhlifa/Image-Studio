@@ -1,17 +1,20 @@
-<p align="center">
-  <img src="./docs/picture/image-edit-1137ff20.png" alt="Image Studio" width="180" />
-</p>
+<div align="center">
+
+<img src="./docs/picture/logo-256.png" alt="Image Studio" width="128" />
 
 # Image Studio
 
-> 开源图像生成 / 编辑客户端 · Wails(Go + React/TS) 桌面端 + Android WebView 壳层 ·
-> 支持 Responses API SSE / WebSocket mode 与标准 Images API
+**开源的图像生成与编辑客户端，为 OpenAI 兼容的图像接口打造**
 
-![license](https://img.shields.io/badge/license-AGPLv3-b22222)
-![go](https://img.shields.io/badge/go-%3E%3D1.25-00ADD8)
-![react](https://img.shields.io/badge/react-18-61DAFB)
-![wails](https://img.shields.io/badge/wails-v2.12-DF0000)
-![platform](https://img.shields.io/badge/platform-windows%20%7C%20macos%20%7C%20linux%20%7C%20android-lightgrey)
+Responses API（HTTP SSE / WebSocket）与标准 Images API 双模式，长时间推理不再被 524 / 504 打断
+
+[![Release](https://img.shields.io/github/v/release/RoseKhlifa/Image-Studio?style=flat-square&color=4f46e5)](https://github.com/RoseKhlifa/Image-Studio/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/RoseKhlifa/Image-Studio/total?style=flat-square&color=0ea5e9)](https://github.com/RoseKhlifa/Image-Studio/releases)
+[![Stars](https://img.shields.io/github/stars/RoseKhlifa/Image-Studio?style=flat-square&color=f59e0b)](https://github.com/RoseKhlifa/Image-Studio/stargazers)
+[![License](https://img.shields.io/badge/license-AGPL--3.0-b22222?style=flat-square)](./LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-6b7280?style=flat-square)](https://github.com/RoseKhlifa/Image-Studio/releases/latest)
+
+</div>
 
 Image Studio 面向 OpenAI 兼容图像上游，重点解决长时间图像推理在 Cloudflare / Nginx 后面容易遇到的 524/504 断连问题。Responses API 模式支持 `HTTP SSE` 与 `WebSocket mode` 两种传输；Images API 模式则兼容标准 `/v1/images/generations` 与 `/v1/images/edits`。
 
