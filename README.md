@@ -107,29 +107,42 @@ Windows 便携版、MSIX、不依赖 WebView 的 Gio 原生版，以及抢先体
 4. 如果同样的 `BASE_URL + Key + 模型 ID` 在 curl、Postman 或上游自带调试页里也失败，优先联系你的上游服务商，而不是提交本仓库 Issue。
 5. 仍然怀疑是软件问题时，再按 [docs/feedback.md](./docs/feedback.md) 准备最少复现信息提交 Issue。
 
-## 文档导航
+## 文档
 
-| 内容 | 文档 |
+| 文档 | 内容 |
 |---|---|
-| 应用展示、界面截图、能力概览 | [docs/showcase.md](./docs/showcase.md) |
-| 安装包下载、平台差异、产物选择 | [docs/packages.md](./docs/packages.md) |
-| 功能清单、平台能力、快捷键 | [docs/features.md](./docs/features.md) |
-| 图生图批处理的入口、流程、输入输出规则 | [docs/batch-img2img/README.md](./docs/batch-img2img/README.md) |
-| 当前 issue 处理进展与待验证项 | [docs/issue-progress.md](./docs/issue-progress.md) |
-| 本轮修复根因、维护约束和防回归检查 | [docs/issue-fixes-20261006.md](./docs/issue-fixes-20261006.md) |
-| 客户端性能优化、前后基准与复验方法 | [docs/performance-20261006.md](./docs/performance-20261006.md) |
-| 可直接复用的 issue 关单评论模板 | [docs/issue-close-comments.md](./docs/issue-close-comments.md) |
-| 源码构建、验证脚本、CI 产物链路 | [docs/build.md](./docs/build.md) |
-| 真机 / 真实上游手工验证矩阵 | [docs/manual-verification.md](./docs/manual-verification.md) |
-| 首次配置、API 形态选择、参数策略 | [docs/usage.md](./docs/usage.md) |
-| 配套项目 Image-Prompts 与提示词导入 | [docs/prompt-import.md](./docs/prompt-import.md) |
-| 提 Issue 前自查、数据存储位置、524/504、模型权限、字段兼容问题 | [docs/troubleshooting.md](./docs/troubleshooting.md) |
-| 仓库结构、前端分层、内核 / Worker / Android 关系 | [docs/project-structure.md](./docs/project-structure.md) |
-| 原始提示词传递策略 | [docs/no-prompt-revision/README.md](./docs/no-prompt-revision/README.md) |
-| Android 壳层维护说明 | [android-shell/README.md](./android-shell/README.md) |
-| Gio 高性能测试客户端 | [docs/gio-client.md](./docs/gio-client.md) |
-| 跨平台内核计划与验证背景 | [docs/cross-platform-kernel-plan.md](./docs/cross-platform-kernel-plan.md) |
-| 反馈渠道、问题提交、QQ群讨论 | [docs/feedback.md](./docs/feedback.md) |
+| [使用说明](./docs/usage.md) | 首次配置、API 形态怎么选、参数策略 |
+| [功能说明](./docs/features.md) | 完整功能清单、各平台能力、快捷键 |
+| [应用展示](./docs/showcase.md) | 界面截图与能力概览 |
+| [安装包说明](./docs/packages.md) | 各平台安装包、命名规则、怎么选 |
+| [图生图批处理](./docs/batch-img2img/README.md) | 批处理入口、流程、输入输出规则 |
+| [提示词导入](./docs/prompt-import.md) | 配套项目 Image-Prompts 与一键导入 |
+| [输出格式](./docs/gpt-image-26-formats.md) | GPT Image 2.6 的 PNG、JPEG、WebP、GIF、SVG 输出 |
+| [比例 Auto 与分辨率](./docs/size-auto.md) | 比例切到 Auto 后，分辨率为什么不能单独锁定 |
+| [故障排除](./docs/troubleshooting.md) | 数据存放位置、524 / 504、权限与字段兼容问题 |
+| [隐私政策](./docs/privacy-policy.md) | 数据存在哪里、什么时候会联网 |
+| [反馈渠道](./docs/feedback.md) | 提 Issue 的方式、QQ 群 |
+
+<details>
+<summary>开发与维护文档</summary>
+
+| 文档 | 内容 |
+|---|---|
+| [源码构建](./docs/build.md) | 构建、验证脚本、CI 产物 |
+| [项目结构](./docs/project-structure.md) | 仓库结构、前端分层、内核、Worker 与 Android 的关系 |
+| [发版流程](./docs/release.md) | 发版步骤、签名、R2 镜像与应用内更新 |
+| [Android 壳层](./android-shell/README.md) | Android 壳层维护说明 |
+| [MuMu 模拟器调试](./docs/mumu-android-debug.md) | 在 MuMu 模拟器里构建、安装和排错 |
+| [Gio 测试客户端](./docs/gio-client.md) | Gio 原生 GUI 客户端 |
+| [跨平台内核计划](./docs/cross-platform-kernel-plan.md) | 跨平台内核的设计与验证背景 |
+| [原始提示词策略](./docs/no-prompt-revision/README.md) | 为什么按原始提示词生成 |
+| [手工验证矩阵](./docs/manual-verification.md) | 真机与真实上游的手工验证 |
+| [Issue 进展](./docs/issue-progress.md) | 当前 issue 处理进展与待验证项 |
+| [修复记录 2026-10-06](./docs/issue-fixes-20261006.md) | 根因、维护约束和防回归检查 |
+| [性能优化 2026-10-06](./docs/performance-20261006.md) | 前后基准与复验方法 |
+| [关单评论模板](./docs/issue-close-comments.md) | 可直接复用的 issue 关单评论 |
+
+</details>
 
 ## License
 
