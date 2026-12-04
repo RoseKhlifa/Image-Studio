@@ -54,6 +54,7 @@ html.dark :is(#wb-root, #wb-layer) { color-scheme: dark; }
 
 /* ---------- settings kit: Windows 11 settings cards ---------- */
 .wb-spage { display: flex; flex-direction: column; }
+.wb-spage[hidden] { display: none; }
 .wb-s-sub { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; margin: 18px 0 8px; }
 .wb-s-sub > h4 { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--fg); }
 .wb-spage > .wb-s-sub:first-child { margin-top: 6px; }
