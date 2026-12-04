@@ -1,0 +1,145 @@
+/* 两个历史弹窗：完整历史（时间线，.wb-htl-*）和同提示词（.wb-pg-*）。
+   两边共用的方形缩略图是 .wb-hd-*（见 WbHistoryThumb.tsx）。
+   颜色、按钮、标签都来自 workbench.css / wb-dialog.css，这里只排版。 */
+
+/* ---------- 共用：方形缩略图 ---------- */
+.wb-hd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.wb-hd-cell { position: relative; min-width: 0; }
+.wb-hd-thumb {
+  position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 0; overflow: hidden;
+  border-radius: var(--r-md); background: var(--track); box-shadow: 0 0 0 1px var(--line); cursor: pointer;
+}
+.wb-hd-thumb:hover { box-shadow: 0 0 0 1px var(--line-2); }
+.wb-hd-thumb[aria-current="true"] { box-shadow: 0 0 0 2px var(--accent), 0 0 0 5px var(--accent-soft); }
+.wb-hd-thumb.is-compare { box-shadow: 0 0 0 2px var(--warn); }
+
+/* 图没读出来时留个同样大小的空块，列表不会跳。 */
+:is(.wb-hd-thumb, .wb-htl-thumb, .wb-pg-shot) > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+:is(.wb-hd-thumb, .wb-htl-thumb, .wb-pg-shot) > .wb-hd-ph { display: block; width: 100%; height: 100%; }
+
+/* 图片上的角标：模式、序号、对比。 */
+.wb-hd-badge, .wb-hd-idx {
+  position: absolute; display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px;
+  border-radius: 9px; background: rgb(0 0 0 / 0.58); color: #fff;
+  font-size: 10.5px; font-weight: 500; white-space: nowrap; pointer-events: none;
+}
+.wb-hd-badge .lucide, .wb-hd-idx .lucide { width: 11px; height: 11px; }
+.wb-hd-badge.is-mode { left: 6px; top: 6px; }
+.wb-hd-badge.is-cmp { left: 6px; bottom: 6px; }
+.wb-hd-idx { right: 6px; top: 6px; font-family: var(--font-num); }
+.wb-hd-menu {
+  position: absolute; right: 5px; bottom: 5px; width: 24px; height: 24px; border-radius: var(--r-sm);
+  display: grid; place-items: center; background: rgb(0 0 0 / 0.58); color: #fff;
+  opacity: 0; transition: opacity 0.12s;
+}
+.wb-hd-menu:hover { background: rgb(0 0 0 / 0.8); }
+.wb-hd-cell:hover .wb-hd-menu, .wb-hd-menu:focus-visible { opacity: 1; }
+@media (hover: none) { .wb-hd-menu { opacity: 1; } }
+
+/* ---------- 完整历史（时间线） ---------- */
+/* 弹窗体自己分成「工具条 + 滚动列表」两段，所以要盖掉默认的内边距和滚动。 */
+#wb-layer .wb-htl-body { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+
+.wb-htl-tools { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 24px 12px; }
+.wb-htl-search {
+  display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 28px; padding: 0 8px 0 10px;
+  border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--card); color: var(--fg-3);
+}
+.wb-htl-search:focus-within { box-shadow: inset 0 -2px 0 var(--accent); }
+.wb-htl-search .wb-bare { flex: 1; height: 100%; font-size: 12.5px; }
+.wb-htl-tools > .wb-seg { flex: none; }
+/* .wb-input 的基础规则带着 #wb-layer，这里用多一个类名把高度和宽度盖掉。 */
+#wb-layer .wb-htl-tools > .wb-htl-date { width: 146px; height: 28px; flex: none; font-family: var(--font-num); }
+#wb-layer .wb-htl-tools > .wb-htl-date::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.55; }
+#wb-layer .wb-htl-tools > .wb-htl-date:hover::-webkit-calendar-picker-indicator { opacity: 1; }
+
+.wb-htl-list { flex: 1; min-height: 0; padding: 0 24px 18px; }
+.wb-htl-day-h {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px;
+  padding: 10px 2px 8px; background: var(--win); font-size: 12px; font-weight: 500; color: var(--fg-2);
+}
+.wb-htl-day-h > .lucide { color: var(--accent); }
+.wb-htl-day-h .wb-num { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--fg-3); }
+.wb-htl-rows { display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px; }
+
+.wb-htl-row {
+  position: relative; display: grid; grid-template-columns: 132px minmax(0, 1fr) auto; gap: 14px;
+  padding: 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card);
+}
+.wb-htl-row:hover { border-color: var(--line-2); }
+/* 当前画布上的那张：描边加一层淡色（accent-soft 本身带透明度，叠在卡片底色上）。 */
+.wb-htl-row.is-current {
+  border-color: var(--accent-line);
+  background-image: linear-gradient(var(--accent-soft), var(--accent-soft));
+}
+.wb-htl-row.is-compare { border-color: var(--warn-line); }
+
+.wb-htl-thumb {
+  position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; padding: 0; overflow: hidden;
+  align-self: start; border-radius: var(--r-sm); background: var(--track);
+  box-shadow: 0 0 0 1px var(--line); cursor: pointer;
+}
+.wb-htl-thumb:hover { box-shadow: 0 0 0 1px var(--line-2); }
+
+.wb-htl-main { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.wb-htl-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; color: var(--fg-3); }
+.wb-htl-meta .wb-tag { gap: 4px; }
+.wb-htl-time { display: inline-flex; align-items: center; gap: 5px; }
+.wb-htl-prompt {
+  margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--fg); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.wb-htl-rev {
+  margin: 0; padding: 6px 9px; border-radius: var(--r-sm); background: var(--track);
+  font-size: 11.5px; line-height: 1.5; color: var(--fg-2); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.wb-htl-rev > b { margin-right: 6px; font-weight: 500; color: var(--fg-3); }
+
+/* 操作只在鼠标悬停或键盘焦点落在这一行时出现；当前那一行一直显示。 */
+.wb-htl-acts { display: flex; align-items: center; gap: 4px; align-self: start; opacity: 0; transition: opacity 0.12s; }
+.wb-htl-row:hover .wb-htl-acts,
+.wb-htl-row:focus-within .wb-htl-acts,
+.wb-htl-row.is-current .wb-htl-acts { opacity: 1; }
+@media (hover: none) { .wb-htl-acts { opacity: 1; } }
+.wb-htl-del:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
+
+.wb-htl-sub { grid-column: 1 / -1; margin-top: 2px; padding-top: 10px; border-top: 1px solid var(--line); }
+
+.wb-htl-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 56px 16px;
+  text-align: center; font-size: 12px; color: var(--fg-3);
+}
+.wb-htl-empty > .lucide { width: 28px; height: 28px; stroke-width: 1.4; }
+.wb-htl-empty b { font-size: 12.5px; font-weight: 500; color: var(--fg-2); }
+.wb-htl-empty .wb-link { padding: 0; }
+.wb-htl-load { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px 0 4px; font-size: 11.5px; color: var(--fg-3); }
+.wb-htl-more { display: flex; justify-content: center; padding: 12px 0 4px; }
+
+/* ---------- 同提示词 ---------- */
+.wb-pg { display: flex; flex-direction: column; gap: 14px; }
+.wb-pg-hero {
+  display: grid; grid-template-columns: 152px minmax(0, 1fr); gap: 14px; padding: 12px;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
+}
+.wb-pg-hero.is-current {
+  border-color: var(--accent-line);
+  background-image: linear-gradient(var(--accent-soft), var(--accent-soft));
+}
+.wb-pg-hero.is-compare { border-color: var(--warn-line); }
+.wb-pg-shot {
+  position: relative; aspect-ratio: 4 / 3; overflow: hidden; align-self: start;
+  border-radius: var(--r-sm); background: var(--track); box-shadow: 0 0 0 1px var(--line);
+}
+.wb-pg-copy { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.wb-pg-kicker { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 500; color: var(--accent); }
+.wb-pg-prompt {
+  margin: 0; font-size: 13px; line-height: 1.55; color: var(--fg); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.wb-pg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; color: var(--fg-3); }
+.wb-pg-meta .wb-tag { gap: 4px; }
+.wb-pg-time { display: inline-flex; align-items: center; gap: 5px; }
+.wb-pg-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; }
+.wb-pg-sec { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.wb-pg-sec > .wb-num { font-size: 11px; color: var(--fg-3); }

@@ -4,8 +4,8 @@ import {
   LoaderCircle, Search, Trash2,
 } from "lucide-react";
 import { ContextMenu } from "../../../components/common/ContextMenu";
-import { HistoryPromptGroupModal } from "../../../components/history/HistoryPromptGroupModal";
-import { RawResponseModal } from "../../../components/history/RawResponseModal";
+import { WbPromptGroupDialog } from "./WbPromptGroupDialog";
+import { WbRawResponseDialog } from "./WbRawResponseDialog";
 import {
   historyPromptGroupContains,
   type HistoryPromptEntry,
@@ -285,8 +285,8 @@ export function WbHistory() {
       </div>
 
       {menu ? <ContextMenu x={menu.x} y={menu.y} items={buildMenu(menu.item)} onClose={closeMenu} /> : null}
-      {rawPath ? <RawResponseModal path={rawPath} onClose={closeRaw} /> : null}
-      <HistoryPromptGroupModal
+      {rawPath ? <WbRawResponseDialog path={rawPath} onClose={closeRaw} /> : null}
+      <WbPromptGroupDialog
         group={activePromptGroup}
         currentItemId={currentImageId}
         compareItemId={compareItemId}
