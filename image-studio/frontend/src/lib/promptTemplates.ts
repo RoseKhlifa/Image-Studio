@@ -1,5 +1,17 @@
 import type { PromptTemplate } from "../types/domain";
 
+// Built-in style templates, listed after the user's own templates.
+export const BUILTIN_PROMPT_TEMPLATES: { label: string; text: string }[] = [
+  { label: "写实摄影", text: "photorealistic, professional photography, 35mm, natural lighting, sharp focus, high detail" },
+  { label: "电影感", text: "cinematic, dramatic lighting, shallow depth of field, film grain, anamorphic, 2.39:1" },
+  { label: "二次元", text: "anime style, vibrant colors, cel shading, detailed illustration" },
+  { label: "油画", text: "oil painting, thick brush strokes, classical art style, warm tones" },
+  { label: "水彩", text: "watercolor painting, soft edges, pastel colors, paper texture" },
+  { label: "扁平插画", text: "flat illustration, minimalist, geometric shapes, vector style" },
+  { label: "3D 渲染", text: "3D render, octane render, ray tracing, glossy, studio lighting" },
+  { label: "像素风", text: "pixel art, 16-bit, retro game style, limited palette" },
+];
+
 export const PROMPT_TEMPLATES_LS_KEY = "gptcodex.promptTemplates";
 export const NEW_PROMPT_TEMPLATE_ID = "__new_prompt_template__";
 

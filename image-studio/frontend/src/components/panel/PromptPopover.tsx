@@ -3,18 +3,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useStudioStore } from "../../state/studioStore";
 import { usePlatform } from "../../platform/context";
-import { buildPromptHistoryEntries } from "../../lib/promptTemplates";
-
-const PROMPT_TEMPLATES: { label: string; text: string }[] = [
-  { label: "写实摄影", text: "photorealistic, professional photography, 35mm, natural lighting, sharp focus, high detail" },
-  { label: "电影感", text: "cinematic, dramatic lighting, shallow depth of field, film grain, anamorphic, 2.39:1" },
-  { label: "二次元", text: "anime style, vibrant colors, cel shading, detailed illustration" },
-  { label: "油画", text: "oil painting, thick brush strokes, classical art style, warm tones" },
-  { label: "水彩", text: "watercolor painting, soft edges, pastel colors, paper texture" },
-  { label: "扁平插画", text: "flat illustration, minimalist, geometric shapes, vector style" },
-  { label: "3D 渲染", text: "3D render, octane render, ray tracing, glossy, studio lighting" },
-  { label: "像素风", text: "pixel art, 16-bit, retro game style, limited palette" },
-];
+import { BUILTIN_PROMPT_TEMPLATES, buildPromptHistoryEntries } from "../../lib/promptTemplates";
 
 export function PromptPopover({
   anchorRef,
@@ -140,7 +129,7 @@ export function PromptPopover({
             )}
 
             <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-500 dark:text-zinc-400">内置模板</div>
-            {PROMPT_TEMPLATES.map((t) => (
+            {BUILTIN_PROMPT_TEMPLATES.map((t) => (
               <button
                 key={t.label}
                 onClick={() => { onPick(t.text); onClose(); }}
