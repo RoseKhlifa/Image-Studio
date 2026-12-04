@@ -68,10 +68,15 @@ export default function App() {
         </>
       )}
       {dragHover ? <DropImportOverlay /> : null}
-      <CustomAspectRatioGate />
-      <CustomSizeGate />
-      <UpstreamConfigGate />
-      <SettingsPanelGate open={settingsOpen} onClose={closeSettings} />
+      {/* The workbench mounts its own settings, upstream, size and ratio dialogs. */}
+      {useWorkbench ? null : (
+        <>
+          <CustomAspectRatioGate />
+          <CustomSizeGate />
+          <UpstreamConfigGate />
+          <SettingsPanelGate open={settingsOpen} onClose={closeSettings} />
+        </>
+      )}
       <HistoryTimelineModal />
       <ResultDetailGate />
       <SavePromptGate />

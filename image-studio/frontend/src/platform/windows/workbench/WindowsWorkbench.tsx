@@ -5,6 +5,8 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { WindowsTitleBarGate } from "../WindowsTitleBarGate";
 import { WbCanvasNotices, WbCanvasToolbar, WbCanvasViewport, WbOptionsBar } from "./WbCanvas";
 import { WbComposer } from "./WbComposer";
+import { WbConfirmHost } from "./WbConfirm";
+import { WbDialogGates } from "./WbDialogGates";
 import { WbHistory } from "./WbHistory";
 import { WbInspector } from "./WbInspector";
 import { WbStatusBar } from "./WbStatusBar";
@@ -76,6 +78,8 @@ export function WindowsWorkbench({ fullscreen }: { fullscreen: boolean }) {
         {showHistory ? <WbHistory /> : null}
         {fullscreen ? null : <WbStatusBar />}
       </div>
+      <WbDialogGates />
+      <WbConfirmHost />
     </WorkbenchLayoutContext.Provider>
   );
 }
