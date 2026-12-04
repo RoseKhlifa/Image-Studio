@@ -1,13 +1,20 @@
+/* Frameless Windows caption. The drag area holds the app name and any leading
+   content (workspace tabs); interactive children opt out of dragging with
+   --wails-draggable: no-drag. */
 .windows-titlebar {
   --wails-draggable: no-drag;
+  grid-column: 1 / -1;
+  grid-row: 1;
   display: flex;
-  flex: 0 0 32px;
-  height: 32px;
+  flex: 0 0 40px;
+  align-items: stretch;
+  height: 40px;
   min-width: 0;
   position: relative;
   z-index: 11000;
   color: var(--text);
   background: var(--window-titlebar-bg);
+  border-bottom: 1px solid var(--line, var(--border));
   user-select: none;
 }
 
@@ -18,24 +25,26 @@
   min-width: 0;
   align-items: center;
   gap: 8px;
-  padding: 0 10px;
-  font-size: 12px;
+  padding: 0 0 0 12px;
+  font-size: 13px;
   white-space: nowrap;
   overflow: hidden;
 }
 
-.windows-titlebar-drag img {
-  width: 16px;
-  height: 16px;
+.windows-titlebar-logo {
+  width: 18px;
+  height: 18px;
+  flex: none;
   pointer-events: none;
 }
 
-.windows-titlebar-drag span {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.windows-titlebar-name {
+  flex: none;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
-.windows-titlebar[data-active="false"] .windows-titlebar-drag {
+.windows-titlebar[data-active="false"] .windows-titlebar-name {
   color: var(--text-muted);
 }
 
@@ -43,13 +52,14 @@
   --wails-draggable: no-drag;
   display: flex;
   flex-shrink: 0;
+  margin-left: 6px;
 }
 
 .windows-titlebar-buttons button {
   --wails-draggable: no-drag;
   display: flex;
   width: 46px;
-  height: 32px;
+  height: 100%;
   align-items: center;
   justify-content: center;
   border: 0;
@@ -60,7 +70,7 @@
 }
 
 .windows-titlebar-buttons button:hover {
-  background: var(--tool-hover-bg);
+  background: var(--hover, var(--tool-hover-bg));
 }
 
 .windows-titlebar-buttons button:focus-visible {

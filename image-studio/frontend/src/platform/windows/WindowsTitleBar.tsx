@@ -1,9 +1,25 @@
 import { useEffect, useState } from "react";
+import type React from "react";
 import logo from "../../assets/logo.svg";
 import type { WindowsWindowControls } from "./windowControls";
 import "./windows-titlebar.css";
 
-export function WindowsTitleBar({ controls }: { controls: WindowsWindowControls }) {
+// Clicks on tabs, inputs and buttons inside the drag area must not toggle the
+// window size when they are double clicked.
+function isInteractiveTarget(target: EventTarget | null): boolean {
+  const element = target as (EventTarget & { closest?: (selector: string) => Element | null }) | null;
+  return typeof element?.closest === "function" && !!element.closest("button, input, a, [role='tab'], [data-no-drag]");
+}
+
+export function WindowsTitleBar({
+  controls,
+  leading,
+  trailing,
+}: {
+  controls: WindowsWindowControls | null;
+  leading?: React.ReactNode;
+  trailing?: React.ReactNode;
+}) {
   const [maximised, setMaximised] = useState(false);
   const [active, setActive] = useState(() => document.hasFocus());
 
@@ -11,6 +27,7 @@ export function WindowsTitleBar({ controls }: { controls: WindowsWindowControls 
     let disposed = false;
     let query = 0;
     const refresh = () => {
+      if (!controls) return;
       const currentQuery = ++query;
       void controls.WindowIsMaximised().then((value) => {
         if (!disposed && query === currentQuery) setMaximised(value);
@@ -31,24 +48,36 @@ export function WindowsTitleBar({ controls }: { controls: WindowsWindowControls 
   }, [controls]);
 
   return (
-    <div className="windows-titlebar" data-active={active} role="group" aria-label="窗口控制">
-      <div className="windows-titlebar-drag" onDoubleClick={() => controls.WindowToggleMaximise()}>
-        <img src={logo} alt="" draggable={false} />
-        <span>Image Studio</span>
+    <div className="windows-titlebar" data-active={active} role="group" aria-label="标题栏">
+      <div
+        className="windows-titlebar-drag"
+        onDoubleClick={(event) => {
+          if (!controls || isInteractiveTarget(event?.target ?? null)) return;
+          controls.WindowToggleMaximise();
+        }}
+      >
+        <img className="windows-titlebar-logo" src={logo} alt="" draggable={false} />
+        <span className="windows-titlebar-name">Image Studio</span>
+        {leading}
       </div>
-      <div className="windows-titlebar-buttons">
-        <button type="button" aria-label="最小化" title="最小化" onClick={() => controls.WindowMinimise()}>
-          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6.5h10" /></svg>
-        </button>
-        <button type="button" aria-label={maximised ? "还原窗口" : "最大化"} title={maximised ? "还原窗口" : "最大化"} onClick={() => controls.WindowToggleMaximise()}>
-          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-            {maximised ? <path d="M3.5 3.5v-2h7v7h-2M1.5 3.5h7v7h-7z" /> : <path d="M1.5 1.5h9v9h-9z" />}
-          </svg>
-        </button>
-        <button type="button" className="windows-titlebar-close" aria-label="关闭窗口" title="关闭窗口" onClick={() => controls.Quit()}>
-          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m1 1 10 10M11 1 1 11" /></svg>
-        </button>
-      </div>
+      {trailing}
+      {controls ? (
+        <div className="windows-titlebar-buttons">
+          <button type="button" aria-label="最小化" title="最小化" onClick={() => controls.WindowMinimise()}>
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10" /></svg>
+          </button>
+          <button type="button" aria-label={maximised ? "还原窗口" : "最大化"} title={maximised ? "还原窗口" : "最大化"} onClick={() => controls.WindowToggleMaximise()}>
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+              {maximised
+                ? <path d="M2.5 2.5V.5h7v7h-2M.5 2.5h7v7h-7z" />
+                : <rect x=".5" y=".5" width="9" height="9" rx="1" />}
+            </svg>
+          </button>
+          <button type="button" className="windows-titlebar-close" aria-label="关闭窗口" title="关闭窗口" onClick={() => controls.Quit()}>
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M.5.5l9 9M9.5.5l-9 9" /></svg>
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
