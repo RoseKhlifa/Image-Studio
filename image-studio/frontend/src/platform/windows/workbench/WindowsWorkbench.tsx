@@ -2,6 +2,7 @@
 // wins over a generic one of equal weight (e.g. .wb-prompt over .wb-bare).
 import "./workbench.css";
 import { useCallback, useMemo, useRef, useState } from "react";
+import type { PromptImportDialogState } from "../../../app/hooks/useDesktopPromptImport";
 import { WindowsTitleBarGate } from "../WindowsTitleBarGate";
 import { WbCanvasNotices, WbCanvasToolbar, WbCanvasViewport, WbOptionsBar } from "./WbCanvas";
 import { WbComposer } from "./WbComposer";
@@ -19,7 +20,7 @@ import { flashInspectorSection, WorkbenchLayoutContext, type InspectorTarget, ty
 // (toolbar, canvas, prompt composer), history, status bar. Focus mode hides
 // both side panels and the composer; fullscreen keeps only the toolbar and
 // the canvas. Ctrl+Enter still generates in both (useGlobalShortcuts).
-export function WindowsWorkbench({ fullscreen }: { fullscreen: boolean }) {
+export function WindowsWorkbench({ fullscreen, promptImport }: { fullscreen: boolean; promptImport: PromptImportDialogState }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [inspectorOpen, setInspectorOpen] = usePersistentFlag("image-studio.wb.inspector", true);
   const [historyOpen, setHistoryOpen] = usePersistentFlag("image-studio.wb.history", true);
@@ -82,7 +83,7 @@ export function WindowsWorkbench({ fullscreen }: { fullscreen: boolean }) {
         {showHistory ? <WbHistory /> : null}
         {fullscreen ? null : <WbStatusBar />}
       </div>
-      <WbDialogGates />
+      <WbDialogGates promptImport={promptImport} />
       <WbConfirmHost />
     </WorkbenchLayoutContext.Provider>
   );

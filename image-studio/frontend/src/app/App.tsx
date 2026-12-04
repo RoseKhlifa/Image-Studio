@@ -50,7 +50,7 @@ export default function App() {
     <div className="app-root relative">
       {useWorkbench ? (
         <Suspense fallback={null}>
-          <WindowsWorkbench fullscreen={fullscreen} />
+          <WindowsWorkbench fullscreen={fullscreen} promptImport={promptImportDialog} />
         </Suspense>
       ) : (
         <>
@@ -68,21 +68,21 @@ export default function App() {
         </>
       )}
       {dragHover ? <DropImportOverlay /> : null}
-      {/* The workbench mounts its own settings, upstream, size and ratio dialogs. */}
+      {/* The workbench mounts its own versions of these dialogs (WbDialogGates). */}
       {useWorkbench ? null : (
         <>
           <CustomAspectRatioGate />
           <CustomSizeGate />
           <UpstreamConfigGate />
           <SettingsPanelGate open={settingsOpen} onClose={closeSettings} />
+          <HistoryTimelineModal />
+          <ResultDetailGate />
+          <SavePromptGate />
+          <StarPromptGate />
+          <AppUpdateGate />
+          <PromptImportGate dialog={promptImportDialog} />
         </>
       )}
-      <HistoryTimelineModal />
-      <ResultDetailGate />
-      <SavePromptGate />
-      <StarPromptGate />
-      <AppUpdateGate />
-      <PromptImportGate dialog={promptImportDialog} />
     </div>
   );
 }
