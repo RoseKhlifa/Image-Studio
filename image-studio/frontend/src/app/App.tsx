@@ -68,6 +68,7 @@ export default function App() {
         </>
       )}
       {dragHover ? <DropImportOverlay /> : null}
+      <CustomAspectRatioGate />
       <CustomSizeGate />
       <UpstreamConfigGate />
       <SettingsPanelGate open={settingsOpen} onClose={closeSettings} />
