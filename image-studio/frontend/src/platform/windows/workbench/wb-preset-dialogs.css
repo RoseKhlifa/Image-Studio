@@ -1,0 +1,97 @@
+/* 预设弹窗：存为预设（440px 单栏）和预设管理（720×520 左列表右详情）。
+   参数清单（.wb-pkv）两个弹窗共用，见 WbPresetSaveDialog.tsx。 */
+
+/* ---------- 参数清单 ---------- */
+.wb-pkv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; }
+.wb-pkv-i { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.wb-pkv-i.is-wide { grid-column: 1 / -1; }
+.wb-pkv-k { flex: none; font-size: 11.5px; color: var(--fg-3); }
+.wb-pkv-v {
+  min-width: 0; font-size: 12px; color: var(--fg-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* 负向词这种长文本：换行，最多两行。 */
+.wb-pkv-i.is-wide .wb-pkv-v {
+  white-space: normal; line-height: 1.5; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+
+/* ---------- 存为预设 ---------- */
+.wb-ps { display: flex; flex-direction: column; gap: 14px; }
+
+.wb-ps-targets { display: flex; flex-direction: column; gap: 3px; }
+.wb-ps-target {
+  display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px 13px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md);
+  text-align: left; color: var(--fg);
+}
+.wb-ps-target:hover { background: color-mix(in srgb, var(--card), var(--fg) 3%); }
+.wb-ps-target[aria-checked="true"] { border-color: var(--accent-line); background: var(--accent-soft); }
+.wb-ps-target > .wb-radio { flex: none; margin-top: 2px; }
+.wb-ps-target[aria-checked="true"] > .wb-radio { border: 5px solid var(--accent); }
+.wb-ps-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wb-ps-t { font-size: 13px; overflow-wrap: anywhere; }
+.wb-ps-d { font-size: 11.5px; line-height: 1.45; color: var(--fg-3); }
+
+.wb-ps-sum {
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 14px;
+  background: var(--pane); border: 1px solid var(--line); border-radius: var(--r-md);
+}
+.wb-ps-warn { color: var(--warn); }
+
+/* ---------- 预设管理 ---------- */
+/* 弹窗 body 默认有内边距并且自己滚动，这里换成左右两栏，各自滚。 */
+#wb-layer .wb-pm-body {
+  display: grid; grid-template-columns: 236px minmax(0, 1fr);
+  padding: 0; overflow: hidden;
+}
+#wb-layer .wb-pm-body.is-empty { display: flex; align-items: center; justify-content: center; }
+
+.wb-pm-side {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  background: var(--pane); border-right: 1px solid var(--line);
+}
+.wb-pm-side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; padding: 10px 8px 6px 14px; }
+.wb-pm-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; padding: 0 8px 10px; }
+
+.wb-pm-i {
+  position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 46px;
+  padding: 6px 10px; border-radius: var(--r-md); text-align: left; color: var(--fg-2);
+}
+.wb-pm-i:hover { background: var(--hover); color: var(--fg); }
+.wb-pm-i[aria-current="true"] { background: var(--hover); color: var(--fg); }
+.wb-pm-i[aria-current="true"]::before {
+  content: ""; position: absolute; left: 0; top: 11px; bottom: 11px; width: 3px;
+  border-radius: 2px; background: var(--accent);
+}
+.wb-pm-i-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.wb-pm-i-n { font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-pm-i-s { font: 11px var(--font-num); color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-pm-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+
+.wb-pm-main { min-width: 0; min-height: 0; padding: 16px 20px 20px; }
+.wb-pm-top { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 32px; }
+.wb-pm-name {
+  margin: 0; min-width: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.005em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#wb-layer .wb-pm-top > .wb-input { width: 240px; }
+.wb-pm-main > .wb-hint { display: block; margin-top: 3px; }
+.wb-pm-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 16px; }
+
+.wb-pm-card { padding: 0 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); }
+.wb-pm-f { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.wb-pm-f + .wb-pm-f { border-top: 1px solid var(--line); }
+.wb-pm-f > .wb-sel { width: 212px; flex: none; }
+.wb-pm-save { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+.wb-pm-sec { display: block; margin: 20px 0 8px; }
+.wb-pm-none { padding: 24px 4px; font-size: 12px; color: var(--fg-3); }
+
+.wb-pm-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px;
+  text-align: center; font-size: 12px; line-height: 1.6; color: var(--fg-3);
+}
+.wb-pm-empty > .lucide { width: 28px; height: 28px; stroke-width: 1.4; }
+.wb-pm-empty b { font-size: 13px; font-weight: 500; color: var(--fg-2); }
+.wb-pm-empty > .wb-btn-primary { margin-top: 4px; }
