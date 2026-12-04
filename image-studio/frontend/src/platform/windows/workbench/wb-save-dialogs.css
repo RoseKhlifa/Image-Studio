@@ -1,0 +1,136 @@
+/* 三个弹窗：生成后询问另存（单图 / 批量）、邀请 Star、从 Image-Prompts 导入提示词。
+   颜色和控件都来自 workbench.css / wb-dialog.css，这里只排版。
+   最前面的复选框（.wb-check）是工作台第一个勾选控件，其他弹窗也可以直接用。 */
+
+/* ---------- 复选框 ---------- */
+/* 真正的 <input type="checkbox"> 透明地盖在方框上，键盘和读屏都照常工作；
+   方框只画外观。input 带 opacity:0，它自己的焦点框看不见，所以焦点框画在
+   紧跟其后的 .wb-check-box 上。 */
+.wb-check {
+  position: relative; display: inline-flex; align-items: center; gap: 9px; min-width: 0;
+  font-size: 12px; line-height: 1.5; color: var(--fg-2); cursor: pointer;
+}
+:is(#wb-root, #wb-layer) .wb-check > input {
+  position: absolute; left: 0; top: 50%; width: 18px; height: 18px; margin: -9px 0 0; padding: 0;
+  -webkit-appearance: none; appearance: none;
+  border: 0; border-radius: var(--r-sm); background: transparent; box-shadow: none; outline: none;
+  opacity: 0; cursor: pointer;
+}
+.wb-check-box {
+  width: 18px; height: 18px; flex: none; display: grid; place-items: center;
+  border: 1px solid color-mix(in srgb, var(--fg) 55%, transparent); border-radius: var(--r-sm);
+  background: var(--card); color: transparent;
+}
+.wb-check:hover .wb-check-box { border-color: color-mix(in srgb, var(--fg) 75%, transparent); }
+.wb-check-box > .lucide { width: 13px; height: 13px; stroke-width: 3; }
+.wb-check > input:checked + .wb-check-box { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.wb-check > input:focus-visible + .wb-check-box { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wb-check > input:disabled + .wb-check-box { opacity: 0.45; }
+.wb-check:has(> input:disabled) { color: var(--fg-3); cursor: default; }
+
+/* ---------- 生成后询问另存 ---------- */
+.wb-sv { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+/* 批量那版的弹窗体自己分成「工具条 / 网格 / 提示」三层，网格单独滚动，
+   所以要盖掉 .wb-dlg-body 自带的 .wb-scroll。 */
+#wb-layer .wb-sv-body { display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+/* 工具条和平台提示按内容高度，剩下的全给网格。 */
+#wb-layer .wb-sv-body > .wb-s-note { flex: none; }
+
+.wb-sv-top { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 14px; align-items: start; }
+.wb-sv-prev {
+  width: 136px; height: 136px; display: grid; place-items: center; overflow: hidden; padding: 6px;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
+}
+.wb-sv-prev > img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--r-sm); }
+.wb-sv-prev > .lucide { width: 26px; height: 26px; color: var(--fg-3); stroke-width: 1.4; }
+.wb-sv-prev.is-drag { cursor: grab; }
+
+.wb-sv-text { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wb-sv-text > p { margin: 0; }
+.wb-sv-text > p:not(.wb-sv-path) { font-size: 12.5px; line-height: 1.6; color: var(--fg-2); }
+/* 保存路径：等宽字体，可以选中复制。body 上有 user-select:none，这里要打开。 */
+.wb-sv-path {
+  padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
+  font: 11.5px/1.6 var(--font-num); color: var(--fg-3); overflow-wrap: anywhere;
+  -webkit-user-select: text; user-select: text; cursor: text;
+}
+.wb-sv-hint { margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
+
+.wb-sv-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex: none; }
+.wb-sv-bar-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.wb-sv-bar-t { font-size: 12.5px; line-height: 1.55; color: var(--fg-2); }
+.wb-sv-bar-acts { display: flex; align-items: center; gap: 6px; flex: none; }
+
+/* 列数按张数来，由组件写在 style 里。 */
+.wb-sv-grid {
+  flex: 1 1 auto; min-height: 0; display: grid; align-content: start; justify-content: center; gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 168px));
+  padding: 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
+}
+.wb-sv-tile {
+  position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 0; overflow: hidden;
+  border-radius: var(--r-md); background: var(--track); box-shadow: 0 0 0 1px var(--line); cursor: pointer;
+}
+.wb-sv-tile > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.wb-sv-ph { display: block; width: 100%; height: 100%; }
+.wb-sv-tile:hover { box-shadow: 0 0 0 1px var(--line-2); }
+.wb-sv-tile[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
+/* 没勾的压暗一点，一眼能看出这次会存哪几张。 */
+.wb-sv-tile[aria-pressed="false"] > img { opacity: 0.5; }
+.wb-sv-tile[aria-pressed="false"]:hover > img { opacity: 0.75; }
+.wb-sv-mark {
+  position: absolute; top: 6px; left: 6px; width: 20px; height: 20px; border-radius: var(--r-sm);
+  display: grid; place-items: center; background: rgb(0 0 0 / 0.45); color: #fff;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.55);
+}
+.wb-sv-mark > .lucide { width: 13px; height: 13px; stroke-width: 3; }
+.wb-sv-tile[aria-pressed="false"] .wb-sv-mark > .lucide { visibility: hidden; }
+.wb-sv-tile[aria-pressed="true"] .wb-sv-mark { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.wb-sv-i {
+  position: absolute; right: 6px; bottom: 6px; height: 17px; padding: 0 5px; border-radius: 9px;
+  display: inline-flex; align-items: center; background: rgb(0 0 0 / 0.56); color: #fff;
+  font-size: 10.5px; font-weight: 500;
+}
+
+/* ---------- 邀请 Star ---------- */
+.wb-star { display: flex; flex-direction: column; gap: 12px; }
+.wb-star > p { margin: 0; }
+.wb-star > p:not(.wb-hint) { font-size: 12.5px; line-height: 1.65; color: var(--fg-2); }
+.wb-star > p.wb-hint { line-height: 1.6; }
+/* 正文里的那颗星：全局 svg 是 display:block，内联用要掰回来。 */
+.wb-star-in { display: inline-block; color: var(--warn); vertical-align: -2px; }
+.wb-star-repo {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
+}
+.wb-star-repo > .lucide { color: var(--fg-2); }
+.wb-star-name {
+  flex: 1; min-width: 0; font: 12px var(--font-num); color: var(--fg);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.wb-star-heart { color: var(--danger); }
+
+/* ---------- 从 Image-Prompts 导入 ---------- */
+.wb-pi { display: flex; flex-direction: column; gap: 10px; }
+.wb-pi-sec {
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 14px;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
+}
+.wb-pi-h { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12px; font-weight: 600; color: var(--fg); }
+.wb-pi-h > .lucide { color: var(--fg-2); }
+.wb-pi-duo { display: flex; flex-direction: column; gap: 8px; }
+.wb-pi-lang { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.wb-pi-lang > .wb-lbl { font-size: 11px; font-weight: 400; color: var(--fg-3); }
+.wb-pi-txt {
+  max-height: 104px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--card); font-size: 12.5px; line-height: 1.6; color: var(--fg-2);
+  overflow-wrap: anywhere; white-space: pre-wrap;
+  -webkit-user-select: text; user-select: text; cursor: text;
+}
+.wb-pi-txt.is-empty { color: var(--fg-3); }
+.wb-pi-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wb-pi-fact {
+  display: flex; flex-direction: column; gap: 3px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
+}
+.wb-pi-fact-v { font: 500 14px var(--font-num); color: var(--fg); overflow-wrap: anywhere; }
