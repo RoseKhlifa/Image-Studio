@@ -116,6 +116,9 @@ function WbDialogCard({
       if (dialogStack[dialogStack.length - 1] !== id) return;
       // The shared Modal always sits above workbench dialogs and closes itself.
       if (document.querySelector("body > .app-modal-backdrop")) return;
+      // So does the shared right-click menu (it listens on document too, so
+      // it cannot stop this listener): the first Escape only closes the menu.
+      if (document.querySelector("body > .context-menu")) return;
       event.preventDefault();
       onCloseRef.current();
     };
