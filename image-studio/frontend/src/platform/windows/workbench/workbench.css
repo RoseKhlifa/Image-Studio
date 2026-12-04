@@ -1,0 +1,461 @@
+/* Windows 工作台：40px 标题栏 / [参数 | 画布 + 提示词 | 历史] / 28px 状态栏。
+   颜色是偏冷的中性灰加 Windows 系统蓝；字体是 Geist（西文）、思源黑体常用字子集
+   （中文）和 Geist Mono（数字）。所有类名都带 wb- 前缀，避免和旧样式里的
+   .btn / .tab / .chip 等通用类名互相影响。各面板的样式在同目录的 wb-*.css。 */
+
+@font-face {
+  font-family: "Geist";
+  src: url("../../../assets/fonts/geist-latin.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: block;
+  /* 破折号、引号和省略号交给思源黑体，和中文字形对齐。 */
+  unicode-range: U+0020-007E, U+00A0-00FF, U+2010-2013, U+20AC, U+2122, U+2190-2199, U+21B5, U+21E7, U+2212, U+2303, U+2318, U+2325, U+23CE;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("../../../assets/fonts/geist-mono-latin.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: block;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+2010-2013, U+20AC, U+2122, U+2190-2199, U+21B5, U+21E7, U+2212, U+2303, U+2318, U+2325, U+23CE;
+}
+
+@font-face {
+  font-family: "Noto Sans SC";
+  src: url("../../../assets/fonts/noto-sans-sc-common.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: block;
+}
+
+/* ---------- tokens ---------- */
+html[data-platform="windows"][data-ui-family="fluent"] {
+  --win: var(--window-titlebar-bg);
+  --pane: #f8f9fa;
+  --card: #ffffff;
+  --stage: #e3e5e9;
+  --raised: #ffffff;
+  --fg: #17191d;
+  --fg-2: #4b5059;
+  --fg-3: #7d828c;
+  --line: rgb(16 24 40 / 0.09);
+  --line-2: rgb(16 24 40 / 0.16);
+  --hover: rgb(16 24 40 / 0.05);
+  --press: rgb(16 24 40 / 0.085);
+  --track: rgb(16 24 40 / 0.06);
+  --accent: #005fb8;
+  --accent-2: #1a6fc4;
+  --on-accent: #ffffff;
+  --accent-soft: rgb(0 95 184 / 0.09);
+  --accent-line: rgb(0 95 184 / 0.45);
+  --ok: #0e7a0d;
+  --warn: #9a5b00;
+  --danger: #c42b1c;
+  --warn-soft: #fff6d6;
+  --warn-line: rgb(154 91 0 / 0.25);
+  --danger-soft: rgb(196 43 28 / 0.08);
+  --scrim: rgb(10 12 16 / 0.32);
+  --close-bg: #c42b1c;
+  --close-fg: #ffffff;
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.07);
+  --shadow-md: 0 1px 3px rgb(16 24 40 / 0.06), 0 8px 24px rgb(16 24 40 / 0.09);
+  --shadow-lg: 0 8px 20px rgb(16 24 40 / 0.12), 0 28px 72px rgb(16 24 40 / 0.2);
+  --font-ui: "Geist", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --font-num: "Geist Mono", "Noto Sans SC", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace;
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
+  --r-xl: 10px;
+  /* 旧组件（设置、上游配置等弹窗）也跟着换字体。 */
+  --title-font: var(--font-ui);
+  --body-font: var(--font-ui);
+  --mono-font: var(--font-num);
+}
+
+html.dark[data-platform="windows"][data-ui-family="fluent"] {
+  --pane: #1f2023;
+  --card: #2a2b2f;
+  --stage: #131416;
+  --raised: #3b3c41;
+  --fg: #eff0f2;
+  --fg-2: #b3b7be;
+  --fg-3: #80858e;
+  --line: rgb(255 255 255 / 0.075);
+  --line-2: rgb(255 255 255 / 0.13);
+  --hover: rgb(255 255 255 / 0.055);
+  --press: rgb(255 255 255 / 0.09);
+  --track: rgb(255 255 255 / 0.06);
+  --accent: #60cdff;
+  --accent-2: #7ad6ff;
+  --on-accent: #002a40;
+  --accent-soft: rgb(96 205 255 / 0.13);
+  --accent-line: rgb(96 205 255 / 0.5);
+  --ok: #6ccb5f;
+  --warn: #f2c14e;
+  --danger: #ff99a4;
+  --warn-soft: rgb(242 193 78 / 0.1);
+  --warn-line: rgb(242 193 78 / 0.28);
+  --danger-soft: rgb(255 153 164 / 0.1);
+  --scrim: rgb(0 0 0 / 0.5);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
+  --shadow-md: 0 0 0 1px rgb(255 255 255 / 0.03), 0 8px 24px rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 0 0 1px rgb(255 255 255 / 0.05), 0 28px 72px rgb(0 0 0 / 0.62);
+}
+
+/* ---------- shell ---------- */
+.wb {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--wb-insp-w, 296px) minmax(0, 1fr) var(--wb-hist-w, 288px);
+  grid-template-rows: 40px minmax(0, 1fr) 28px;
+  overflow: hidden;
+  background: var(--win);
+  color: var(--fg);
+  font: 400 13px/1.5 var(--font-ui);
+  font-synthesis: none;
+}
+.wb.no-insp { --wb-insp-w: 0px; }
+.wb.no-hist { --wb-hist-w: 0px; }
+.wb.is-fullscreen { grid-template-rows: 0 minmax(0, 1fr) 0; }
+/* Small windows (the minimum is 1100px) give the canvas column the room. */
+@media (max-width: 1279px) {
+  .wb { --wb-insp-w: 272px; --wb-hist-w: 264px; }
+}
+
+.wb *, .wb-pop *, .wb-scrim * { box-sizing: border-box; }
+.wb button:disabled, .wb-pop button:disabled, .wb-scrim button:disabled { cursor: default; opacity: 0.45; }
+.wb :focus-visible, .wb-pop :focus-visible, .wb-scrim :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wb-num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.wb-grow { flex: 1; min-width: 0; }
+.wb-scroll { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+
+/* lucide 图标：默认 16px，.wb-sm 14px，.wb-xs 12px。 */
+:where(.wb, .wb-pop, .wb-tip, .wb-scrim) .lucide {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  stroke-width: 1.75;
+}
+:where(.wb, .wb-pop, .wb-tip, .wb-scrim) .lucide.wb-sm { width: 14px; height: 14px; }
+:where(.wb, .wb-pop, .wb-tip, .wb-scrim) .lucide.wb-xs { width: 12px; height: 12px; }
+.wb-spin { animation: wb-spin 0.9s linear infinite; }
+@keyframes wb-spin { to { transform: rotate(360deg); } }
+
+/* ---------- title bar extras (caption itself lives in windows-titlebar.css) ---------- */
+.wb-tabs { display: flex; align-items: center; gap: 2px; margin-left: 10px; min-width: 0; overflow: hidden; }
+.wb-tab {
+  --wails-draggable: no-drag;
+  display: flex; align-items: center; height: 30px; max-width: 176px; min-width: 0;
+  border-radius: var(--r-md); color: var(--fg-2);
+}
+.wb-tab:hover { background: var(--hover); }
+.wb-tab.is-active { background: var(--card); color: var(--fg); box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--line); }
+.wb-tab-main { display: flex; align-items: center; gap: 7px; height: 100%; padding: 0 4px 0 10px; min-width: 0; font-size: 12px; }
+.wb-tab-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-tab-input { width: 112px; height: 22px; padding: 0 4px; border: 0; border-radius: var(--r-sm); background: var(--hover); color: var(--fg); font: inherit; outline: none; }
+.wb-tab-x {
+  width: 22px; height: 22px; margin-right: 4px; border-radius: var(--r-sm);
+  display: grid; place-items: center; color: var(--fg-3); flex: none; opacity: 0;
+}
+.wb-tab:hover .wb-tab-x, .wb-tab.is-active .wb-tab-x, .wb-tab-x:focus-visible { opacity: 1; }
+.wb-tab-x:hover { background: var(--press); color: var(--fg); }
+.wb-tab-new { --wails-draggable: no-drag; }
+.wb-run-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); flex: none; }
+.wb-tb-right { --wails-draggable: no-drag; display: flex; align-items: center; gap: 2px; padding-left: 8px; flex: none; }
+.wb-up-pill {
+  display: flex; align-items: center; gap: 8px; height: 28px; margin-right: 6px; max-width: 300px;
+  padding: 0 8px 0 10px; border-radius: var(--r-md);
+  border: 1px solid var(--line); background: var(--card); color: var(--fg); font-size: 12px; white-space: nowrap;
+}
+.wb-up-pill:hover, .wb-up-pill[aria-expanded="true"] { border-color: var(--line-2); }
+.wb-up-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.wb-up-model { color: var(--fg-3); font-family: var(--font-num); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.wb-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--fg-3); }
+.wb-dot.is-ok { background: var(--ok); }
+.wb-dot.is-warn { background: var(--warn); }
+.wb-dot.is-busy { background: var(--accent); }
+.wb-dot.is-off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
+
+/* ---------- shared controls ---------- */
+.wb-icon-btn {
+  width: 32px; height: 32px; border-radius: var(--r-md);
+  display: inline-grid; place-items: center; color: var(--fg-2); flex: none;
+}
+.wb-icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
+.wb-icon-btn:active:not(:disabled) { background: var(--press); }
+.wb-icon-btn[aria-pressed="true"], .wb-icon-btn[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
+.wb-icon-btn.is-sm { width: 28px; height: 28px; }
+.wb-icon-btn.has-caret { width: auto; padding: 0 4px 0 7px; display: inline-flex; align-items: center; gap: 1px; }
+
+.wb-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 32px; padding: 0 12px; border-radius: var(--r-md);
+  background: var(--card); border: 1px solid var(--line-2); box-shadow: var(--shadow-sm);
+  color: var(--fg); font-size: 12.5px; font-weight: 500; white-space: nowrap;
+}
+.wb-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--card), var(--fg) 5%); }
+.wb-btn:active:not(:disabled) { background: color-mix(in srgb, var(--card), var(--fg) 9%); }
+.wb-btn.is-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+.wb-btn.is-danger { color: var(--danger); }
+
+.wb-btn-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 34px; padding: 0 10px 0 14px; border-radius: var(--r-md);
+  background: var(--accent); color: var(--on-accent);
+  font-size: 13px; font-weight: 600; white-space: nowrap;
+  box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.16);
+}
+.wb-btn-primary:hover:not(:disabled) { background: var(--accent-2); }
+.wb-btn-primary.is-plain { padding: 0 14px; height: 32px; font-size: 12.5px; }
+.wb-btn-primary kbd {
+  font: 500 10.5px/1 var(--font-num); padding: 4px 5px; border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--on-accent) 16%, transparent);
+}
+.wb-btn-primary.is-blocked { opacity: 0.5; }
+.wb-btn-primary.is-running { background: var(--card); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line-2); padding: 0 14px; }
+.wb-btn-primary.is-running:hover { background: color-mix(in srgb, var(--card), var(--fg) 5%); }
+
+.wb-btn-ghost {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px;
+  border-radius: var(--r-md); color: var(--fg-2); font-size: 12px; white-space: nowrap;
+}
+.wb-btn-ghost:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
+.wb-btn-ghost[aria-pressed="true"] { color: var(--accent); }
+.wb-btn-ghost.is-danger { color: var(--danger); }
+.wb-btn-ghost.is-danger:hover:not(:disabled) { background: var(--danger-soft); }
+
+.wb-link { color: var(--accent); font-size: 12px; }
+.wb-link:hover:not(:disabled) { text-decoration: underline; }
+
+.wb-seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--r-md); background: var(--track); min-width: 0; }
+.wb-seg > button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 28px; padding: 0 10px; border-radius: 5px; color: var(--fg-2);
+  font-size: 12px; white-space: nowrap; min-width: 0;
+}
+.wb-seg > button:hover:not(:disabled) { color: var(--fg); }
+.wb-seg > button[aria-pressed="true"] { background: var(--raised); color: var(--fg); box-shadow: var(--shadow-sm), 0 0 0 1px var(--line); }
+.wb-seg.is-fill { display: flex; }
+.wb-seg.is-fill > button { flex: 1 1 0; padding: 0 4px; }
+.wb-seg.is-sm > button { height: 24px; padding: 0 8px; }
+.wb-seg.is-sm.is-fill > button { padding: 0 4px; }
+.wb-seg.is-icons > button { width: 30px; padding: 0; }
+
+.wb-combo {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; min-width: 0;
+  padding: 0 6px 0 8px; border-radius: var(--r-md);
+  border: 1px solid var(--line); background: var(--card); font-size: 12px; color: var(--fg-2);
+}
+.wb-combo:hover, .wb-combo[aria-expanded="true"] { border-color: var(--line-2); color: var(--fg); }
+.wb-combo > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-combo .lucide.wb-xs { color: var(--fg-3); }
+
+/* 表单控件：全局样式按元素名给 input/textarea/select 加了边框、圆角和背景，
+   这里挂在 #wb-root（工作台）和 #wb-layer（浮层容器）下面，用 id 的优先级统一覆盖。 */
+:is(#wb-root, #wb-layer) :is(.wb-input, .wb-textarea, .wb-select) {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%; min-width: 0; height: 30px; min-height: 0; padding: 0 10px; margin: 0;
+  border: 1px solid var(--line-2); border-bottom-color: color-mix(in srgb, var(--fg) 30%, transparent);
+  border-radius: var(--r-md); background: var(--card); background-image: none; color: var(--fg);
+  font: 400 12.5px/1.4 var(--font-ui); box-shadow: none; outline: none;
+}
+:is(#wb-root, #wb-layer) .wb-textarea { height: auto; padding: 7px 10px; line-height: 1.55; resize: vertical; }
+:is(#wb-root, #wb-layer) .wb-select { padding-right: 30px; cursor: pointer; }
+:is(#wb-root, #wb-layer) :is(.wb-input, .wb-textarea, .wb-select):focus { box-shadow: inset 0 -2px 0 var(--accent); border-bottom-color: var(--accent); }
+:is(#wb-root, #wb-layer) :is(.wb-input, .wb-textarea)::placeholder { color: var(--fg-3); }
+:is(#wb-root, #wb-layer) .wb-input.wb-num { font-family: var(--font-num); }
+/* 不带外框的输入框（搜索框、提示词等）用 .wb-bare 去掉全局样式。 */
+:is(#wb-root, #wb-layer) .wb-bare {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: transparent; background-image: none; box-shadow: none; outline: none;
+  color: var(--fg); font: inherit;
+}
+:is(#wb-root, #wb-layer) .wb-bare:focus { border: 0; box-shadow: none; }
+:is(#wb-root, #wb-layer) .wb-bare::placeholder { color: var(--fg-3); }
+.wb-sel { position: relative; display: inline-flex; min-width: 0; }
+.wb-sel > .lucide { position: absolute; right: 9px; top: 50%; margin-top: -6px; pointer-events: none; color: var(--fg-2); }
+.wb input[type="range"], .wb-pop input[type="range"], .wb-scrim input[type="range"] { accent-color: var(--accent); width: 100%; margin: 0; }
+
+.wb-switch {
+  position: relative; width: 40px; height: 20px; border-radius: 10px; flex: none;
+  border: 1px solid color-mix(in srgb, var(--fg) 55%, transparent);
+}
+.wb-switch::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%;
+  background: color-mix(in srgb, var(--fg) 70%, transparent); transition: transform 0.15s ease;
+}
+.wb-switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+.wb-switch[aria-checked="true"]::after { transform: translateX(20px); background: var(--on-accent); }
+
+.wb-stepper { display: inline-flex; align-items: center; height: 28px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); }
+.wb-stepper > button { width: 28px; height: 26px; display: grid; place-items: center; color: var(--fg-2); border-radius: var(--r-md); }
+.wb-stepper > button:hover:not(:disabled) { color: var(--fg); background: var(--hover); }
+.wb-stepper > output { min-width: 30px; text-align: center; font: 500 12px var(--font-num); }
+
+.wb-sep { width: 1px; height: 20px; background: var(--line-2); margin: 0 6px; flex: none; }
+.wb-tag {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px;
+  font-size: 11px; font-weight: 500; background: var(--track); color: var(--fg-2); white-space: nowrap;
+}
+.wb-tag.is-accent { background: var(--accent-soft); color: var(--accent); }
+.wb-tag.is-ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.wb-tag.is-warn { background: var(--warn-soft); color: var(--warn); }
+.wb-kbd { font: 500 11px var(--font-num); color: var(--fg-3); }
+
+.wb-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.wb-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 11px; border-radius: 14px; border: 1px solid var(--line);
+  background: var(--card); font-size: 12px; color: var(--fg-2); white-space: nowrap;
+}
+.wb-chip:hover:not(:disabled) { border-color: var(--line-2); color: var(--fg); }
+.wb-chip[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); }
+
+/* side panes share a head and a scrolling body */
+.wb-pane-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  height: 48px; padding: 0 10px 0 16px; flex: none;
+}
+.wb-pane-head h2 { margin: 0; font-size: 13px; font-weight: 600; display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.wb-pane-head h2 .wb-num { font-size: 11.5px; font-weight: 400; color: var(--fg-3); }
+.wb-pane-acts { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.wb-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; }
+.wb-lbl { font-size: 12px; font-weight: 500; color: var(--fg-2); white-space: nowrap; }
+.wb-hint { font-size: 11.5px; color: var(--fg-3); }
+.wb-field { display: flex; flex-direction: column; gap: 6px; }
+
+.wb-fold { border-top: 1px solid var(--line); }
+.wb-fold > summary {
+  list-style: none; display: flex; align-items: center; gap: 6px; height: 42px; cursor: pointer;
+  font-size: 12.5px; font-weight: 500; color: var(--fg);
+}
+.wb-fold > summary::-webkit-details-marker { display: none; }
+.wb-fold > summary > .lucide { color: var(--fg-3); transition: transform 0.15s ease; }
+.wb-fold[open] > summary > .lucide { transform: rotate(90deg); }
+.wb-fold-sum { margin-left: auto; font-size: 11.5px; font-weight: 400; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.wb-fold[open] .wb-fold-sum { visibility: hidden; }
+.wb-fold-body { display: flex; flex-direction: column; gap: 12px; padding: 0 0 16px; }
+
+.wb-flash { animation: wb-flash 0.9s ease-out; border-radius: var(--r-md); }
+@keyframes wb-flash {
+  0%, 40% { box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent-line); }
+  100% { box-shadow: 0 0 0 3px transparent; }
+}
+
+/* ---------- status bar ---------- */
+.wb-statusbar {
+  grid-column: 1 / -1; grid-row: 3; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 0 6px; min-width: 0; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--fg-2);
+}
+.wb-sb-l, .wb-sb-r { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.wb-sb-l { flex: 1 1 auto; }
+.wb-sb-r { flex: 0 1 auto; }
+.wb-sb-item {
+  display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 7px; min-width: 0;
+  border-radius: var(--r-sm); white-space: nowrap; color: inherit; text-decoration: none;
+}
+.wb-sb-item .lucide { width: 13px; height: 13px; }
+button.wb-sb-item:hover { background: var(--hover); color: var(--fg); }
+.wb-sb-item.is-accent { color: var(--accent); }
+.wb-sb-text { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.wb-sb-path { overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+.wb-sb-div { width: 1px; height: 12px; background: var(--line-2); margin: 0 3px; flex: none; }
+.wb-sb-star { color: #d99a00; }
+html.dark .wb-sb-star { color: #f2c14e; }
+
+/* ---------- popovers and menus (portaled to body) ---------- */
+.wb-pop {
+  position: fixed; z-index: 9300; min-width: 184px; padding: 4px;
+  background: var(--card); color: var(--fg); border: 1px solid var(--line-2); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-lg); font: 400 12.5px/1.5 var(--font-ui);
+  animation: wb-pop-in 0.12s ease-out;
+}
+@keyframes wb-pop-in { from { opacity: 0; transform: translateY(-4px); } }
+.wb-mi {
+  display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 10px;
+  border-radius: 5px; text-align: left; white-space: nowrap; color: var(--fg);
+}
+.wb-mi:hover:not(:disabled), .wb-mi:focus-visible { background: var(--hover); outline: none; }
+.wb-mi > .lucide { color: var(--fg-2); }
+.wb-mi-label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.wb-mi .wb-kbd, .wb-mi .wb-mi-check, .wb-mi .wb-mi-meta { margin-left: auto; }
+.wb-mi .wb-mi-check { color: var(--accent); visibility: hidden; }
+.wb-mi[aria-checked="true"] .wb-mi-check { visibility: visible; }
+.wb-mi .wb-mi-meta { font: 11px var(--font-num); color: var(--fg-3); }
+.wb-mi.is-danger, .wb-mi.is-danger > .lucide { color: var(--danger); }
+.wb-mi.wb-num { font-family: var(--font-num); }
+.wb-msep { height: 1px; margin: 4px -4px; background: var(--line); }
+.wb-mhead { padding: 8px 10px 4px; font-size: 11.5px; font-weight: 500; color: var(--fg-3); }
+
+.wb-up-fly { width: 340px; padding: 6px; }
+.wb-up-opt {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  width: 100%; padding: 8px 10px; border-radius: var(--r-md); text-align: left; color: var(--fg);
+}
+.wb-up-opt:hover { background: var(--hover); }
+.wb-radio { width: 16px; height: 16px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--fg) 55%, transparent); }
+.wb-up-opt[aria-checked="true"] .wb-radio { border: 5px solid var(--accent); }
+.wb-up-t { display: block; font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-up-m { display: block; font: 11px var(--font-num); color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-up-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px 10px; font-size: 12px; color: var(--fg-2); }
+.wb-up-row .wb-up-m { flex: none; max-width: 50%; }
+.wb-up-empty { padding: 6px 10px 10px; font-size: 12px; color: var(--fg-3); }
+.wb-up-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 4px 2px; margin-top: 4px; border-top: 1px solid var(--line); }
+
+/* ---------- tooltip ---------- */
+.wb-tip {
+  position: fixed; z-index: 9400; pointer-events: none; display: flex; align-items: center; gap: 8px;
+  padding: 5px 8px; border-radius: 5px; background: var(--card); color: var(--fg); border: 1px solid var(--line-2);
+  box-shadow: var(--shadow-md); font: 400 12px/1.4 var(--font-ui); white-space: nowrap; max-width: 320px;
+}
+.wb-tip-sub { color: var(--fg-3); }
+
+/* ---------- existing context menu, restyled for Windows ---------- */
+html[data-platform="windows"][data-ui-family="fluent"] .context-menu {
+  padding: 4px; border: 1px solid var(--line-2); border-radius: var(--r-lg);
+  background: var(--card); box-shadow: var(--shadow-lg); backdrop-filter: none; -webkit-backdrop-filter: none;
+  font-family: var(--font-ui);
+}
+html[data-platform="windows"][data-ui-family="fluent"] .context-menu .context-menu-item {
+  height: 32px; padding: 0 10px; gap: 10px; border-radius: 5px; font-size: 12.5px; color: var(--fg);
+}
+html[data-platform="windows"][data-ui-family="fluent"] .context-menu .context-menu-item:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
+html[data-platform="windows"][data-ui-family="fluent"] .context-menu .context-menu-item.danger { color: var(--danger); }
+html[data-platform="windows"][data-ui-family="fluent"] .context-menu .context-menu-item.danger:hover:not(:disabled) { background: var(--danger-soft); }
+html[data-platform="windows"][data-ui-family="fluent"] .context-menu .context-menu-icon { color: var(--fg-2); }
+html[data-platform="windows"][data-ui-family="fluent"] .context-menu .context-menu-item.danger .context-menu-icon { color: inherit; }
+html[data-platform="windows"][data-ui-family="fluent"] .context-menu .context-menu-separator { margin: 4px -4px; background: var(--line); }
+
+/* ---------- shared Modal (history detail, update, prompt import…) in workbench colours ---------- */
+html[data-platform="windows"][data-ui-family="fluent"] .app-modal-backdrop { background: var(--scrim); }
+html[data-platform="windows"][data-ui-family="fluent"] .app-modal-card {
+  border-color: var(--line-2); border-radius: var(--r-lg); background: var(--win);
+  box-shadow: var(--shadow-lg); font-family: var(--font-ui);
+}
+html[data-platform="windows"][data-ui-family="fluent"] .app-modal-header { border-bottom-color: var(--line); }
+
+/* While any dialog is open the caption keeps working (drag, minimise, close),
+   but the tabs and title actions sit under the same dim as the window. */
+html:has(#wb-layer > .wb-scrim, body > .app-modal-backdrop) .windows-titlebar::after {
+  content: ""; position: absolute; inset: 0; background: var(--scrim); pointer-events: none;
+  animation: wb-fade 0.15s ease-out;
+}
+html:has(#wb-layer > .wb-scrim, body > .app-modal-backdrop) .windows-titlebar :is(.wb-tabs, .wb-tab-new, .wb-tb-right) { pointer-events: none; }
+html:has(#wb-layer > .wb-scrim, body > .app-modal-backdrop) .windows-titlebar-buttons { position: relative; z-index: 1; }
+@keyframes wb-fade { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .wb *, .wb *::before, .wb *::after, .wb-pop, .wb-pop *, .wb-scrim, .wb-scrim *, .windows-titlebar::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

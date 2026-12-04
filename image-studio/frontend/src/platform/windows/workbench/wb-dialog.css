@@ -1,0 +1,115 @@
+/* 工作台弹窗：铺满窗口的暗色遮罩 + 居中卡片，挂在 #wb-layer 里（和浮层同一个容器）。
+   层级：遮罩 9000 < 旧 Modal 9100 < 提示条 9150 < 浮层 9300 < 气泡提示 9400 < 标题栏 11000。
+   下半部分是设置页用的 Windows 11 设置卡片（SettingCard 等，见 WbSettingsKit.tsx）。 */
+
+html.dark :is(#wb-root, #wb-layer) { color-scheme: dark; }
+
+.wb-scrim {
+  position: fixed; inset: 0; z-index: 9000;
+  display: flex; align-items: center; justify-content: center; padding: 32px;
+  background: var(--scrim); color: var(--fg);
+  font: 400 13px/1.5 var(--font-ui); font-synthesis: none;
+  animation: wb-fade 0.15s ease-out;
+}
+
+.wb-dlg {
+  position: relative; display: flex; flex-direction: column;
+  width: min(var(--wb-dlg-w, 480px), 100%); max-height: 100%; min-height: 0;
+  background: var(--card); color: var(--fg);
+  border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: var(--shadow-lg);
+  overflow: hidden; outline: none;
+  animation: wb-dlg-in 0.16s ease-out;
+}
+.wb-dlg.has-h { height: min(var(--wb-dlg-h), 100%); }
+/* The card itself only takes focus as a fallback target; no ring for it. */
+.wb-scrim .wb-dlg:focus-visible { outline: none; }
+.wb-dlg.is-window, .wb-dlg.is-bare { background: var(--win); }
+@keyframes wb-dlg-in { from { opacity: 0; transform: scale(0.98); } }
+
+.wb-dlg-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 12px 4px 24px; flex: none; }
+.wb-dlg-head.is-empty { padding-bottom: 0; }
+.wb-dlg-icon {
+  width: 32px; height: 32px; margin-top: 1px; border-radius: var(--r-md); flex: none;
+  display: grid; place-items: center; background: var(--accent-soft); color: var(--accent);
+}
+.wb-dlg-titles { flex: 1; min-width: 0; padding-top: 4px; }
+.wb-dlg-title { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.4; letter-spacing: -0.005em; }
+.wb-dlg-sub { margin: 2px 0 0; font-size: 12px; line-height: 1.5; color: var(--fg-3); }
+.wb-dlg-x { margin-top: -2px; }
+.wb-dlg-body { flex: 1 1 auto; min-height: 0; padding: 12px 24px 22px; }
+.wb-dlg-foot {
+  display: flex; align-items: center; gap: 8px; flex: none;
+  padding: 14px 24px; background: var(--win); border-top: 1px solid var(--line);
+}
+.wb-dlg.is-window .wb-dlg-foot { background: var(--pane); }
+.wb-dlg-foot-start { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; color: var(--fg-3); }
+.wb-dlg-foot-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.wb-dlg-foot-end > :is(.wb-btn, .wb-btn-primary) { min-width: 88px; }
+
+/* danger primary (confirm boxes) */
+.wb-btn-primary.is-danger { background: #c42b1c; color: #fff; }
+.wb-btn-primary.is-danger:hover:not(:disabled) { background: #b3261a; }
+
+.wb-confirm-msg { font-size: 13px; line-height: 1.6; color: var(--fg-2); white-space: pre-line; overflow-wrap: anywhere; }
+
+/* ---------- settings kit: Windows 11 settings cards ---------- */
+.wb-spage { display: flex; flex-direction: column; }
+.wb-spage[hidden] { display: none; }
+.wb-s-sub { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; margin: 18px 0 8px; }
+.wb-s-sub > h4 { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--fg); }
+.wb-spage > .wb-s-sub:first-child { margin-top: 6px; }
+.wb-s-sub-acts { display: flex; align-items: center; gap: 6px; }
+
+.wb-scards { display: flex; flex-direction: column; gap: 3px; }
+.wb-scard {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 62px; padding: 11px 16px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md);
+  text-align: left; color: var(--fg);
+}
+:is(button, summary).wb-scard:hover { background: color-mix(in srgb, var(--card), var(--fg) 3%); }
+.wb-scard > .lucide { width: 18px; height: 18px; color: var(--fg-2); }
+.wb-sc-pad { width: 18px; flex: none; }
+.wb-sc-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wb-sc-t { font-size: 13px; color: var(--fg); }
+.wb-sc-d { margin-top: 2px; font-size: 11.5px; line-height: 1.45; color: var(--fg-3); overflow-wrap: anywhere; }
+.wb-sc-d.is-warn { color: var(--warn); }
+.wb-sc-d.is-danger { color: var(--danger); }
+.wb-sc-d.is-ok { color: var(--ok); }
+.wb-sc-ctl { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: none; min-width: 0; }
+.wb-sc-ctl > .wb-sel { width: 260px; }
+/* Base .wb-input rules carry an id, so width overrides need one too. */
+#wb-layer .wb-sc-ctl > .wb-input { width: 260px; }
+#wb-layer .wb-sc-ctl > .wb-input.is-short { width: 76px; text-align: center; font-family: var(--font-num); }
+
+.wb-sexp > summary { list-style: none; cursor: pointer; }
+.wb-sexp > summary::-webkit-details-marker { display: none; }
+.wb-scard > .lucide.wb-sexp-chev { width: 16px; height: 16px; color: var(--fg-3); transition: transform 0.15s ease; }
+.wb-sexp[open] > summary .wb-sexp-chev { transform: rotate(180deg); }
+.wb-sexp[open] > summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.wb-sexp-val { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fg-3); }
+.wb-sexp[open] .wb-sexp-val { visibility: hidden; }
+.wb-sexp-body {
+  display: flex; flex-direction: column; background: var(--card);
+  border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--r-md) var(--r-md);
+}
+.wb-sexp-row { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 8px 16px 8px 48px; }
+.wb-sexp-row + .wb-sexp-row { border-top: 1px solid var(--line); }
+.wb-sexp-row > .wb-sc-ctl > .wb-sel { width: 200px; }
+#wb-layer .wb-sexp-row > .wb-sc-ctl > .wb-input { width: 200px; }
+
+.wb-sw { display: inline-flex; align-items: center; gap: 10px; font-size: 12px; color: var(--fg-2); }
+
+.wb-s-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.wb-s-foot-start { display: flex; align-items: center; gap: 8px; min-width: 0; margin-right: auto; font-size: 12px; color: var(--fg-3); }
+
+.wb-s-note {
+  display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card);
+  font-size: 12px; line-height: 1.55; color: var(--fg-2);
+}
+.wb-s-note > .lucide { margin-top: 1px; color: var(--accent); }
+.wb-s-note.is-warn { background: var(--warn-soft); border-color: var(--warn-line); color: var(--fg); }
+.wb-s-note.is-warn > .lucide { color: var(--warn); }
+.wb-s-note.is-danger { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 30%, transparent); color: var(--fg); }
+.wb-s-note.is-danger > .lucide { color: var(--danger); }
+.wb-s-note-body { flex: 1; min-width: 0; }

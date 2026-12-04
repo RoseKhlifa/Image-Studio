@@ -125,7 +125,7 @@ export function FAQModal({ open, onClose }: { open: boolean; onClose: () => void
             </p>
             <ul>
               <li>检查 key 是否过期 / 余额是否充足 / 是否绑对了分组(见第一条)</li>
-              <li>查看历史项右键「📄 查看 raw 响应」看上游具体返回了什么</li>
+              <li>在历史项上右键选「查看原始响应」，看上游具体返回了什么</li>
             </ul>
           </div>
         </details>

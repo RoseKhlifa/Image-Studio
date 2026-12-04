@@ -103,7 +103,20 @@ test("Windows caption routes controls, refreshes restored state, hides in fullsc
 
     mockWindow.runtime = {};
     act(() => view.update(createElement(PlatformProvider, null, createElement(WindowsTitleBarGate))));
-    assert.equal(view.toJSON(), null, "a browser with no window controls has no caption");
+    assert.equal(view.root.findAllByType("button").length, 0, "a browser keeps the bar but gets no caption buttons");
+    act(() => view.root.findByProps({ className: "windows-titlebar-drag" }).props.onDoubleClick());
+    assert.equal(calls.length, 5, "double clicking the bar without window controls does nothing");
+
+    mockWindow.runtime = runtime;
+    act(() => view.update(createElement(PlatformProvider, null, createElement(WindowsTitleBarGate, {
+      leading: createElement("button", { type: "button", "aria-label": "标签" }),
+      trailing: createElement("button", { type: "button", "aria-label": "设置" }),
+    }))));
+    queries.shift()(false);
+    await Promise.resolve();
+    assert.equal(view.root.findAllByType("button").length, 5, "leading and trailing content sit next to the caption buttons");
+    act(() => view.root.findByProps({ className: "windows-titlebar-drag" }).props.onDoubleClick({ target: { closest: () => ({}) } }));
+    assert.equal(calls.length, 5, "double clicking a tab inside the drag area never resizes the window");
 
     act(() => view.unmount());
     view = null;

@@ -18,8 +18,8 @@ test("caption text and background share the app theme and buttons opt out of dra
   const css = await readFile(new URL("../src/platform/windows/windows-titlebar.css", import.meta.url), "utf8");
   const theme = await readFile(new URL("../src/styles/fluent/_windows-theme.css", import.meta.url), "utf8");
   assert.match(css, /\.windows-titlebar\s*\{[^}]*color:\s*var\(--text\);[^}]*background:\s*var\(--window-titlebar-bg\);/);
-  assert.match(theme, /html\[data-platform="windows"\]\[data-ui-family="fluent"\]\s*\{[^}]*--window-titlebar-bg:\s*#f3f3f3;/);
-  assert.match(theme, /html\.dark\[data-platform="windows"\]\[data-ui-family="fluent"\]\s*\{[^}]*--window-titlebar-bg:\s*#202020;/);
+  assert.match(theme, /html\[data-platform="windows"\]\[data-ui-family="fluent"\]\s*\{[^}]*--window-titlebar-bg:\s*#f3f4f6;/);
+  assert.match(theme, /html\.dark\[data-platform="windows"\]\[data-ui-family="fluent"\]\s*\{[^}]*--window-titlebar-bg:\s*#1b1c1f;/);
   assert.match(css, /\.windows-titlebar-drag\s*\{[^}]*--wails-draggable:\s*drag;/);
   assert.match(css, /\.windows-titlebar-buttons button\s*\{[^}]*--wails-draggable:\s*no-drag;/);
 });

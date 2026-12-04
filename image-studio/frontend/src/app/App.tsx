@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { AppHeader } from "../components/layout/AppHeader";
 import { WorkspaceBar } from "../components/layout/WorkspaceBar";
 import { FooterBar } from "../components/layout/FooterBar";
@@ -23,6 +24,12 @@ import { useGlobalShortcuts } from "./hooks/useGlobalShortcuts";
 import { useStudioBootstrap } from "./hooks/useStudioBootstrap";
 import { WindowsTitleBarGate } from "../platform/windows/WindowsTitleBarGate";
 
+// The Windows workbench (and its bundled fonts) only ships in Windows builds;
+// dev servers keep it so ?target=windows previews work on any machine.
+const WindowsWorkbench = import.meta.env.VITE_TARGET_PLATFORM === "windows" || import.meta.env.DEV
+  ? lazy(() => import("../platform/windows/workbench/WindowsWorkbench").then((module) => ({ default: module.WindowsWorkbench })))
+  : null;
+
 export default function App() {
   const fullscreen = useStudioStore((state) => state.fullscreen);
   const importImageFile = useStudioStore((state) => state.importImageFile);
@@ -30,39 +37,52 @@ export default function App() {
   const settingsOpen = useStudioStore((state) => state.settingsOpen);
   const openSettings = useStudioStore((state) => state.openSettings);
   const closeSettings = useStudioStore((state) => state.closeSettings);
-  const { isMac } = usePlatform();
+  const { isMac, isWindows } = usePlatform();
   const { androidView, setAndroidView } = useAndroidView();
   const { dragHover } = useGlobalImageImport(importImageFile, reuseAsSource);
   const promptImportDialog = useDesktopPromptImport();
+  const useWorkbench = isWindows && WindowsWorkbench !== null;
 
   useStudioBootstrap();
   useGlobalShortcuts({ isMac });
 
   return (
     <div className="app-root relative">
-      <div className="liquid-ambient" aria-hidden="true" />
-
-      <WindowsTitleBarGate />
-      <AppHeader onOpenSettings={openSettings} />
-      <WorkspaceBar />
-      <PlatformWorkspace
-        fullscreen={fullscreen}
-        androidView={androidView}
-        onChangeAndroidView={setAndroidView}
-      />
-      <ToastContainer />
+      {useWorkbench ? (
+        <Suspense fallback={null}>
+          <WindowsWorkbench fullscreen={fullscreen} promptImport={promptImportDialog} />
+        </Suspense>
+      ) : (
+        <>
+          <div className="liquid-ambient" aria-hidden="true" />
+          <WindowsTitleBarGate />
+          <AppHeader onOpenSettings={openSettings} />
+          <WorkspaceBar />
+          <PlatformWorkspace
+            fullscreen={fullscreen}
+            androidView={androidView}
+            onChangeAndroidView={setAndroidView}
+          />
+          <ToastContainer />
+          <FooterBar />
+        </>
+      )}
       {dragHover ? <DropImportOverlay /> : null}
-      <FooterBar />
-      <CustomAspectRatioGate />
-      <CustomSizeGate />
-      <UpstreamConfigGate />
-      <SettingsPanelGate open={settingsOpen} onClose={closeSettings} />
-      <HistoryTimelineModal />
-      <ResultDetailGate />
-      <SavePromptGate />
-      <StarPromptGate />
-      <AppUpdateGate />
-      <PromptImportGate dialog={promptImportDialog} />
+      {/* The workbench mounts its own versions of these dialogs (WbDialogGates). */}
+      {useWorkbench ? null : (
+        <>
+          <CustomAspectRatioGate />
+          <CustomSizeGate />
+          <UpstreamConfigGate />
+          <SettingsPanelGate open={settingsOpen} onClose={closeSettings} />
+          <HistoryTimelineModal />
+          <ResultDetailGate />
+          <SavePromptGate />
+          <StarPromptGate />
+          <AppUpdateGate />
+          <PromptImportGate dialog={promptImportDialog} />
+        </>
+      )}
     </div>
   );
 }

@@ -1,0 +1,101 @@
+/* 三个小弹窗：精确尺寸、自定义比例、模板管理。
+   颜色和控件都来自 workbench.css / wb-dialog.css，这里只排版。 */
+
+/* ---------- 精确尺寸 ---------- */
+.wb-sz { display: flex; flex-direction: column; gap: 14px; }
+.wb-sz-now {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
+}
+.wb-sz-duo { display: grid; grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr); align-items: end; gap: 8px; }
+.wb-sz-swap { margin-bottom: 1px; }
+/* 420px 的弹窗放不下原生的数字上下箭头。 */
+.wb-sz input[type="number"]::-webkit-inner-spin-button,
+.wb-sz input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; appearance: none; margin: 0; }
+
+.wb-sz-live {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
+  font-size: 11.5px; line-height: 1.55; color: var(--fg-3);
+}
+.wb-sz-live.is-warn { border-color: var(--warn-line); background: var(--warn-soft); }
+.wb-sz-live.is-bad { border-color: color-mix(in srgb, var(--danger) 30%, transparent); background: var(--danger-soft); }
+.wb-sz-sum { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--fg); }
+.wb-sz-sum > .wb-num { font-size: 13px; font-weight: 500; }
+.wb-sz-msg { overflow-wrap: anywhere; }
+.wb-sz-live.is-warn .wb-sz-msg { color: var(--warn); }
+.wb-sz-live.is-bad .wb-sz-msg { color: var(--danger); }
+
+/* ---------- 自定义比例 ---------- */
+.wb-rt { display: flex; flex-direction: column; gap: 14px; }
+.wb-rt-new { display: flex; align-items: flex-start; gap: 14px; }
+.wb-rt-prev {
+  width: 124px; height: 86px; flex: none; display: grid; place-items: center;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
+}
+.wb-rt-box { border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--accent-soft); }
+.wb-rt-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.wb-rt-duo { display: grid; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr); align-items: end; gap: 8px; }
+.wb-rt-colon { padding-bottom: 7px; text-align: center; font: 500 14px var(--font-num); color: var(--fg-3); }
+.wb-rt-msg { overflow-wrap: anywhere; }
+.wb-rt-msg.is-warn { color: var(--warn); }
+.wb-rt input[type="number"]::-webkit-inner-spin-button,
+.wb-rt input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; appearance: none; margin: 0; }
+
+.wb-rt-list { display: flex; flex-direction: column; gap: 3px; max-height: 232px; margin: 0 -2px; padding: 0 2px; }
+.wb-rt-item {
+  display: flex; align-items: center; gap: 12px; padding: 7px 10px 7px 12px;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card);
+}
+.wb-rt-chip { width: 34px; height: 26px; flex: none; display: grid; place-items: center; border-radius: var(--r-sm); background: var(--accent-soft); }
+.wb-rt-chip > span { border: 1.5px solid var(--accent); border-radius: 2px; }
+.wb-rt-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wb-rt-t { font-size: 12.5px; font-weight: 500; }
+.wb-rt-d { margin-top: 1px; font-size: 11px; color: var(--fg-3); }
+.wb-rt-empty {
+  padding: 18px 12px; border: 1px dashed var(--line-2); border-radius: var(--r-md);
+  text-align: center; font-size: 12px; color: var(--fg-3);
+}
+
+/* ---------- 模板管理 ---------- */
+/* 弹窗体去掉内边距，自己分成左右两栏；左栏灰底通到页脚。
+   .wb-dlg-body 自带 padding 和 overflow，这里用 id 提权盖掉。 */
+#wb-layer .wb-tplm-body { display: grid; grid-template-columns: 252px minmax(0, 1fr); padding: 0; overflow: hidden; }
+.wb-tplm-side {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  background: var(--pane); border-right: 1px solid var(--line);
+}
+.wb-tplm-tools { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
+.wb-tplm-acts { display: flex; gap: 6px; }
+.wb-tplm-acts > .wb-btn { flex: 1 1 0; min-width: 0; }
+.wb-tplm-search {
+  display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px 0 10px;
+  border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--card); color: var(--fg-3);
+}
+.wb-tplm-search:focus-within { box-shadow: inset 0 -2px 0 var(--accent); }
+.wb-tplm-search .wb-bare { flex: 1; height: 100%; font-size: 12.5px; }
+
+.wb-tplm-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; padding: 0 8px 12px; }
+.wb-tplm-grp { padding: 10px 4px 4px; font-size: 11px; font-weight: 500; color: var(--fg-3); }
+.wb-tplm-item {
+  display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 7px 10px;
+  border-radius: var(--r-md); text-align: left; color: var(--fg);
+}
+.wb-tplm-item:hover { background: var(--hover); }
+.wb-tplm-item[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.wb-tplm-item-h { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wb-tplm-item-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 500; }
+.wb-tplm-item-d { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--fg-3); }
+.wb-tplm-item[aria-pressed="true"] .wb-tplm-item-d { color: color-mix(in srgb, var(--accent) 72%, var(--fg-3)); }
+.wb-tplm-empty { padding: 20px 10px; text-align: center; font-size: 12px; line-height: 1.8; color: var(--fg-3); }
+
+.wb-tplm-edit { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; padding: 12px 20px 16px; }
+.wb-tplm-edit-h { min-height: 28px; }
+.wb-tplm-kind { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; font-weight: 600; color: var(--fg); }
+.wb-tplm-area { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+#wb-layer .wb-tplm-area > .wb-textarea {
+  flex: 1 1 0; min-height: 0; resize: none;
+  font-size: 12.5px; line-height: 1.7;
+}
+.wb-tplm-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wb-tplm-foot-note { display: flex; align-items: center; gap: 4px; min-width: 0; }

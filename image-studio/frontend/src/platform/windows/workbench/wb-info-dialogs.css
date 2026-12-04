@@ -1,0 +1,129 @@
+/* 两个说明类弹窗：应用内更新（WbAppUpdateDialog）和接口说明（WbFAQDialog）。
+   颜色、按钮都来自 workbench.css / wb-dialog.css，这里只排版。
+   .wb-dlg-body 自带内边距和滚动，要盖掉它的规则就得带上 #wb-layer 提权。 */
+
+/* ---------- 应用内更新 ---------- */
+#wb-layer .wb-upd { display: flex; flex-direction: column; gap: 14px; }
+
+.wb-upd-id { display: flex; flex-direction: column; gap: 5px; }
+.wb-upd-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.wb-upd-ver { font-size: 22px; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; color: var(--accent); }
+.wb-upd-now { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--fg-2); }
+
+.wb-upd-sec { display: flex; flex-direction: column; gap: 6px; flex: none; min-width: 0; }
+.wb-upd-sec-h { min-height: 24px; }
+.wb-upd-release { display: inline-flex; align-items: center; gap: 4px; }
+
+/* 更新说明：固定高度上限，自己滚动，外面的弹窗不跟着长。 */
+.wb-upd-notes {
+  max-height: min(300px, 38vh); padding: 10px 14px;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
+}
+.wb-upd-blank { margin: 0; font-size: 12.5px; line-height: 1.7; color: var(--fg-3); }
+
+/* ReleaseNotes 渲染出的安全子集（h4-h6 / p / ul / ol / pre / code / a）。
+   它自带的 Tailwind 类都在 utilities 层里，这里不分层的规则会盖住它们。 */
+.wb-upd-md { gap: 9px; font-size: 12.5px; line-height: 1.7; color: var(--fg-2); }
+.wb-upd-md > * { margin: 0; }
+.wb-upd-md :is(h4, h5, h6) { font-weight: 600; color: var(--fg); }
+.wb-upd-md h4 { font-size: 13.5px; }
+.wb-upd-md h5 { font-size: 13px; }
+.wb-upd-md h6 { font-size: 12.5px; }
+.wb-upd-md :is(h4, h5, h6):not(:first-child) { margin-top: 3px; }
+.wb-upd-md :is(ul, ol) { gap: 5px; padding-left: 18px; }
+.wb-upd-md li::marker { color: var(--fg-3); }
+.wb-upd-md strong { font-weight: 600; color: var(--fg); }
+.wb-upd-md a { color: var(--accent); text-decoration: none; }
+.wb-upd-md a:hover { text-decoration: underline; }
+.wb-upd-md code {
+  padding: 1px 4px; border-radius: var(--r-sm); background: var(--track);
+  font: 400 0.92em/1.5 var(--font-num); color: var(--fg);
+}
+.wb-upd-md pre {
+  padding: 8px 10px; border-radius: var(--r-md); background: var(--track);
+  font: 400 11.5px/1.6 var(--font-num); color: var(--fg);
+}
+.wb-upd-md pre code { padding: 0; background: none; font-size: inherit; }
+
+/* 下载进度 */
+.wb-upd-prog { display: flex; flex-direction: column; gap: 6px; }
+.wb-upd-prog-h { font-size: 12px; color: var(--fg-2); }
+.wb-upd-bar { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.wb-upd-fill { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width 0.3s ease; }
+/* 总大小未知时来回滑动，不假装有百分比。 */
+.wb-upd-fill.is-idle { width: 34%; animation: wb-upd-slide 1.5s linear infinite; }
+@keyframes wb-upd-slide { from { transform: translateX(-100%); } to { transform: translateX(295%); } }
+
+/* 状态条：和设置里的信息条（.wb-s-note）一个尺寸，多了「已完成」的绿色。 */
+.wb-upd-note {
+  display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card);
+  font-size: 12px; line-height: 1.55; color: var(--fg-2);
+}
+.wb-upd-note > .lucide { margin-top: 1px; color: var(--fg-2); }
+.wb-upd-note.is-ok {
+  background: color-mix(in srgb, var(--ok) 9%, transparent);
+  border-color: color-mix(in srgb, var(--ok) 26%, transparent);
+}
+.wb-upd-note.is-ok > .lucide { color: var(--ok); }
+.wb-upd-note.is-busy { background: var(--accent-soft); border-color: var(--accent-line); }
+.wb-upd-note.is-busy > .lucide { color: var(--accent); }
+.wb-upd-note.is-danger {
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+}
+.wb-upd-note.is-danger > .lucide { color: var(--danger); }
+.wb-upd-note-body { flex: 1; min-width: 0; }
+.wb-upd-note-t { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--fg); }
+.wb-upd-note-d { margin: 2px 0 0; overflow-wrap: anywhere; }
+
+/* ---------- 接口说明 ---------- */
+/* 左边目录、右边正文；弹窗体自己不滚，两栏各自滚。 */
+#wb-layer .wb-faq-body { display: grid; grid-template-columns: 196px minmax(0, 1fr); padding: 0; overflow: hidden; }
+
+.wb-faq-nav {
+  display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: hidden auto;
+  padding: 12px 8px 16px; background: var(--pane); border-right: 1px solid var(--line);
+}
+.wb-faq-nav > button {
+  position: relative; display: flex; align-items: center; gap: 9px; flex: none;
+  min-height: 34px; padding: 6px 10px; border-radius: var(--r-md);
+  color: var(--fg-2); font-size: 12.5px; line-height: 1.45; text-align: left;
+}
+.wb-faq-nav > button > .lucide { color: var(--fg-3); }
+.wb-faq-nav > button:hover { background: var(--hover); color: var(--fg); }
+.wb-faq-nav > button[aria-current="page"] { background: var(--hover); color: var(--fg); font-weight: 500; }
+.wb-faq-nav > button[aria-current="page"] > .lucide { color: var(--accent); }
+.wb-faq-nav > button[aria-current="page"]::before {
+  content: ""; position: absolute; left: 0; top: 9px; bottom: 9px;
+  width: 3px; border-radius: 2px; background: var(--accent);
+}
+
+.wb-faq-main { min-width: 0; min-height: 0; padding: 18px 24px 24px; }
+.wb-faq-h { margin: 0 0 12px; font-size: 14.5px; font-weight: 600; line-height: 1.5; letter-spacing: -0.005em; color: var(--fg); }
+
+.wb-faq-sec {
+  display: flex; flex-direction: column; gap: 11px;
+  font-size: 12.5px; line-height: 1.8; color: var(--fg-2); overflow-wrap: anywhere;
+}
+.wb-faq-sec p { margin: 0; }
+.wb-faq-sec strong { font-weight: 600; color: var(--fg); }
+.wb-faq-sec :is(ul, ol) { display: flex; flex-direction: column; gap: 7px; margin: 0; padding-left: 18px; }
+.wb-faq-sec li::marker { color: var(--fg-3); }
+.wb-faq-sec li > :is(ul, ol) { margin-top: 7px; }
+.wb-faq-sec .wb-link { font-size: inherit; }
+.wb-faq-sec code {
+  padding: 1px 5px; border-radius: var(--r-sm); background: var(--track);
+  font: 400 11.5px/1.5 var(--font-num); color: var(--fg);
+}
+
+/* 快捷键：左边键帽、右边说明。 */
+.wb-faq-keys { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 9px 16px; margin: 0; }
+.wb-faq-keys > dt { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.wb-faq-keys > dd { margin: 0; }
+.wb-faq-sec kbd {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 6px;
+  border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: var(--r-sm);
+  background: var(--card); box-shadow: var(--shadow-sm);
+  font: 500 11px/1 var(--font-num); color: var(--fg); white-space: nowrap;
+}

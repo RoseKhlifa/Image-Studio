@@ -1,0 +1,249 @@
+import type { ReactNode } from "react";
+import { CircleCheck, Download, ExternalLink, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
+import { ReleaseNotes } from "../../../components/common/ReleaseNotes";
+import { OpenExternalURL } from "../../../platform/runtime/host";
+import { useStudioStore } from "../../../state/studioStore";
+import { useStudioFields } from "../../../state/useStudioFields";
+import { openExternalURLForPlatform } from "../../../platform/android/bridge";
+import { scheduleCompatibilityExport } from "../../../lib/compatState";
+import {
+  IDLE_APP_UPDATE_STATUS,
+  appUpdateProgressPercent,
+  formatReleaseDate,
+  formatUpdateSize,
+} from "../../../lib/appUpdate";
+import { parseReleaseNotes } from "../../../lib/releaseNotes";
+import type { AppUpdateInfo, AppUpdateStatus } from "../../../types/domain";
+import { WbDialog } from "./WbDialog";
+import { SettingsNote } from "./WbSettingsKit";
+import { cx } from "./wbPrimitives";
+import "./wb-info-dialogs.css";
+
+// 应用内更新：版本号 + 更新说明 + 下载 / 安装进度。流程、文案和按钮都跟旧弹窗
+// 一致（WbDialogGates 只在 appUpdateModalOpen 且有更新时挂载它），这里只换外观。
+// 关闭（Esc / × / 点背景）和旧弹窗一样只是收起窗口，下载会在后台继续。
+export function WbAppUpdateDialog() {
+  const {
+    appUpdate: update,
+    appUpdateModalOpen: open,
+    appUpdateStatus: status,
+    dismissAppUpdateModal: dismiss,
+    ignoreAppUpdate: ignore,
+    startAppUpdate: startUpdate,
+    cancelAppUpdate: cancelUpdate,
+    installAppUpdate: installUpdate,
+    pushToast,
+  } = useStudioFields([
+    "appUpdate",
+    "appUpdateModalOpen",
+    "appUpdateStatus",
+    "dismissAppUpdateModal",
+    "ignoreAppUpdate",
+    "startAppUpdate",
+    "cancelAppUpdate",
+    "installAppUpdate",
+    "pushToast",
+  ]);
+
+  if (!open || !update) return null;
+
+  // 进度只属于对应的版本；其他版本留下的状态按空闲处理。
+  const progress = update.canInstall && status.version === update.latestVersion ? status : IDLE_APP_UPDATE_STATUS;
+  const phase = progress.phase;
+  // Android 交给系统安装界面，应用不会自己重启。
+  const android = update.installKind === "android";
+
+  const openURL = (url: string) => {
+    openExternalURLForPlatform(url, OpenExternalURL).catch(() => pushToast("无法打开链接", "error"));
+  };
+  const skipVersion = () => {
+    ignore(update.releaseTag);
+    scheduleCompatibilityExport(useStudioStore.getState());
+    pushToast(`已跳过 v${update.latestVersion}，有更新的版本时会再提醒`, "success");
+  };
+
+  const releaseDate = formatReleaseDate(update.publishedAt);
+  const packageSize = formatUpdateSize(update.downloadSize);
+  const hasNotes = parseReleaseNotes(update.body ?? "").length > 0;
+
+  // 安装中不再提供按钮，进度区已经说明应用即将关闭。
+  let actions: ReactNode = null;
+  if (!update.canInstall) {
+    actions = (
+      <>
+        <button type="button" className="wb-btn-primary is-plain" onClick={() => openURL(update.releaseURL)}>
+          <ExternalLink className="wb-sm" />前往下载
+        </button>
+        {!update.required && <button type="button" className="wb-btn" onClick={skipVersion}>跳过此版本</button>}
+        <button type="button" className="wb-btn" onClick={dismiss}>取消</button>
+      </>
+    );
+  } else if (phase === "downloading") {
+    actions = (
+      <>
+        <button type="button" className="wb-btn-primary is-plain" onClick={dismiss}>后台下载</button>
+        <button type="button" className="wb-btn" onClick={() => void cancelUpdate()}>取消下载</button>
+      </>
+    );
+  } else if (phase === "ready") {
+    actions = (
+      <>
+        <button type="button" className="wb-btn-primary is-plain" onClick={() => void installUpdate()}>
+          {progress.error ? <RotateCw className="wb-sm" /> : <CircleCheck className="wb-sm" />}
+          {progress.error ? "重试安装" : android ? "立即安装" : "立即安装并重启"}
+        </button>
+        <button type="button" className="wb-btn" onClick={dismiss}>稍后</button>
+      </>
+    );
+  } else if (phase === "error") {
+    actions = (
+      <>
+        <button type="button" className="wb-btn-primary is-plain" onClick={() => void startUpdate()}>
+          <RotateCw className="wb-sm" />重试
+        </button>
+        <button type="button" className="wb-btn" onClick={() => openURL(update.releaseURL)}>前往下载</button>
+        <button type="button" className="wb-btn" onClick={dismiss}>取消</button>
+      </>
+    );
+  } else if (phase === "installing") {
+    // 系统安装界面关掉后会回到“已下载”；这里只留一个关闭窗口的按钮。
+    if (android) actions = <button type="button" className="wb-btn" onClick={dismiss}>关闭</button>;
+  } else {
+    actions = (
+      <>
+        <button type="button" className="wb-btn-primary is-plain" onClick={() => void startUpdate()}>
+          <Download className="wb-sm" />立即更新
+        </button>
+        {!update.required && <button type="button" className="wb-btn" onClick={skipVersion}>跳过此版本</button>}
+        <button type="button" className="wb-btn" onClick={dismiss}>取消</button>
+      </>
+    );
+  }
+
+  return (
+    <WbDialog
+      open
+      onClose={dismiss}
+      title="发现新版本"
+      icon={<Download />}
+      width={520}
+      bodyClassName="wb-upd"
+      footer={actions}
+    >
+      <div className="wb-upd-id">
+        <div className="wb-upd-top">
+          <span className="wb-upd-ver wb-num">v{update.latestVersion}</span>
+          {update.required ? <span className="wb-tag is-warn">必须更新</span> : null}
+          {releaseDate ? <span className="wb-tag">发布于 {releaseDate}</span> : null}
+          {packageSize ? <span className="wb-tag">安装包 {packageSize}</span> : null}
+        </div>
+        <p className="wb-upd-now">当前版本 v{update.currentVersion}，新版本已可用。</p>
+      </div>
+
+      {update.required ? <SettingsNote tone="warn">当前版本已停止支持，请更新到新版本。</SettingsNote> : null}
+
+      <section className="wb-upd-sec">
+        <div className="wb-row wb-upd-sec-h">
+          <span className="wb-lbl">更新内容</span>
+          {update.releaseURL ? (
+            <button type="button" className="wb-link wb-upd-release" onClick={() => openURL(update.releaseURL)}>
+              发布页<ExternalLink className="wb-xs" />
+            </button>
+          ) : null}
+        </div>
+        <div className="wb-upd-notes wb-scroll">
+          {hasNotes ? (
+            <ReleaseNotes markdown={update.body ?? ""} onOpenLink={openURL} className="wb-upd-md" />
+          ) : (
+            <p className="wb-upd-blank">这个版本没有附带更新说明，可以在发布页查看详情。</p>
+          )}
+        </div>
+      </section>
+
+      {update.canInstall ? (
+        <UpdateProgress update={update} progress={progress} />
+      ) : (
+        <SettingsNote>{update.manualReason || "请前往发布页下载新版本。"}</SettingsNote>
+      )}
+    </WbDialog>
+  );
+}
+
+function UpdateProgress({ update, progress }: { update: AppUpdateInfo; progress: AppUpdateStatus }) {
+  if (progress.phase === "downloading") {
+    const percent = appUpdateProgressPercent(progress);
+    const received = formatUpdateSize(progress.received) || "0 B";
+    const total = formatUpdateSize(progress.total);
+    return (
+      <div className="wb-upd-prog">
+        <div className="wb-row wb-upd-prog-h">
+          <span>正在下载更新…</span>
+          {percent !== null && <span className="wb-num">{percent}%</span>}
+        </div>
+        <div
+          className="wb-upd-bar"
+          role="progressbar"
+          aria-label="下载进度"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent ?? undefined}
+        >
+          <span
+            className={cx("wb-upd-fill", percent === null && "is-idle")}
+            style={percent === null ? undefined : { width: `${percent}%` }}
+          />
+        </div>
+        <div className="wb-hint">
+          <span className="wb-num">{total ? `${received} / ${total}` : `已下载 ${received}`}</span>
+          {" · 关闭窗口后会在后台继续下载"}
+        </div>
+      </div>
+    );
+  }
+  if (progress.phase === "ready") {
+    return (
+      <>
+        <div className="wb-upd-note is-ok">
+          <CircleCheck aria-hidden="true" />
+          <div className="wb-upd-note-body">
+            <p className="wb-upd-note-t">更新已下载完成</p>
+            <p className="wb-upd-note-d">{readyHint(update.installKind)}</p>
+          </div>
+        </div>
+        {progress.error && <UpdateError status={progress} />}
+      </>
+    );
+  }
+  if (progress.phase === "installing") {
+    return (
+      <div className="wb-upd-note is-busy">
+        <LoaderCircle className="wb-spin" aria-hidden="true" />
+        <div className="wb-upd-note-body">
+          {update.installKind === "android" ? "请在系统界面中完成安装…" : "正在安装更新，Image Studio 即将关闭…"}
+        </div>
+      </div>
+    );
+  }
+  if (progress.phase === "error") {
+    return <UpdateError status={progress} />;
+  }
+  return null;
+}
+
+function readyHint(installKind: string | undefined): string {
+  if (installKind === "windows-installer") return "安装时会请求管理员权限，完成后自动重新打开 Image Studio。";
+  if (installKind === "android") {
+    return "点击安装后会打开系统安装界面，第一次需要允许 Image Studio 安装应用；装好后点「打开」即可使用新版本。";
+  }
+  return "安装时 Image Studio 会自动关闭，更新完成后重新打开。";
+}
+
+function UpdateError({ status }: { status: AppUpdateStatus }) {
+  return (
+    // detail 是底层错误，只放在原生 title 里，便于排查又不占版面。
+    <div className="wb-upd-note is-danger" role="alert" title={status.detail || undefined}>
+      <TriangleAlert aria-hidden="true" />
+      <div className="wb-upd-note-body">{status.error || "更新失败，请稍后重试"}</div>
+    </div>
+  );
+}

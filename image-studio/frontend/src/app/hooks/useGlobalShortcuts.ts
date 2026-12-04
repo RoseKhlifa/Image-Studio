@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { isModalDialogOpen } from "../../components/common/modalState";
 import { useStudioStore } from "../../state/studioStore";
 
 export function useGlobalShortcuts({ isMac }: { isMac: boolean }) {
@@ -7,6 +8,7 @@ export function useGlobalShortcuts({ isMac }: { isMac: boolean }) {
       if (event.defaultPrevented) return;
       const meta = event.ctrlKey || event.metaKey;
       if (!meta) return;
+      if (isModalDialogOpen()) return;
 
       const target = event.target as HTMLElement | null;
       const inField = !!target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);

@@ -21,9 +21,9 @@ import { vibrateForPlatform } from "../bridge";
 
 function IconForAction({ label }: { label: string }) {
   if (label.includes("详情")) return <Info />;
-  if (label.includes("复制 prompt")) return <Clipboard />;
+  if (label.includes("复制提示词")) return <Clipboard />;
   if (label.includes("路径")) return <FolderOpen />;
-  if (label.includes("raw")) return <FileText />;
+  if (label.includes("原始响应")) return <FileText />;
   if (label.includes("应用参数")) return <SlidersHorizontal />;
   if (label.includes("重新生成")) return <RotateCcw />;
   if (label.includes("源图")) return <ImagePlus />;

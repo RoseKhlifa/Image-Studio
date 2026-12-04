@@ -52,6 +52,8 @@ export function RegisterImportedImageAsset(arg1:string):Promise<backend.MediaAss
 
 export function RegisterTrustedOutputDir(arg1:string):Promise<void>;
 
+export function RevealFile(arg1:string):Promise<void>;
+
 export function RotateImage(arg1:string,arg2:number):Promise<backend.ImageTransformResult>;
 
 export function SaveImageAs(arg1:string,arg2:string):Promise<string>;

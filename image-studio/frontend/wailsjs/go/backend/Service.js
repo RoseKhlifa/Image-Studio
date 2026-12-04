@@ -102,6 +102,10 @@ export function RegisterTrustedOutputDir(arg1) {
   return window['go']['backend']['Service']['RegisterTrustedOutputDir'](arg1);
 }
 
+export function RevealFile(arg1) {
+  return window['go']['backend']['Service']['RevealFile'](arg1);
+}
+
 export function RotateImage(arg1, arg2) {
   return window['go']['backend']['Service']['RotateImage'](arg1, arg2);
 }

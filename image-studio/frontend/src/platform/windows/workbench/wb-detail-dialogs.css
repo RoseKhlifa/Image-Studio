@@ -1,0 +1,84 @@
+/* 两个详情弹窗：生成详情（左图右信息）和原始上游响应（等宽 JSON）。
+   颜色和控件都来自 workbench.css / wb-dialog.css，这里只排版。
+   注意 body 上有 user-select: none，提示词、路径、JSON 这些要手动选中复制的
+   块都得自己打开 user-select。 */
+
+/* ---------- 生成详情 ---------- */
+/* 弹窗体去掉内边距，自己分成左右两栏：左边图，右边信息自己滚。
+   .wb-dlg-body 自带 padding 和 overflow，用 id 提权盖掉。
+   行高写成 minmax(0, 1fr)：默认的 auto 行会被右栏的内容撑高，信息栏就不滚了。 */
+#wb-layer .wb-rd-body {
+  display: grid; grid-template-columns: minmax(0, 1fr) 344px; grid-template-rows: minmax(0, 1fr);
+  padding: 0; overflow: hidden;
+}
+
+.wb-rd-view {
+  display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0;
+  padding: 14px; background: var(--pane); border-right: 1px solid var(--line);
+}
+.wb-rd-stage {
+  flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center;
+  padding: 10px; overflow: hidden;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--stage);
+}
+/* 能拖出原图时给个抓手，和画布里拖图一致。 */
+.wb-rd-stage.is-drag { cursor: grab; }
+.wb-rd-stage > img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--r-sm); }
+.wb-rd-view-acts { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
+
+.wb-rd-info { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; padding: 16px 18px 20px; }
+.wb-rd-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wb-rd-h { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; font-weight: 600; color: var(--fg); }
+.wb-rd-h > .lucide { color: var(--accent); }
+.wb-rd-sec > .wb-hint { margin-top: -4px; line-height: 1.5; }
+.wb-rd-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+/* 「用作下次提示词」是重点按钮，但要和同一行的 .wb-btn.is-sm 一样高。 */
+.wb-rd-acts > .wb-btn-primary.is-plain { height: 28px; padding: 0 12px; font-size: 12px; }
+
+/* 参数清单：一行一个键值，键固定宽度，值长了就换行。 */
+.wb-rd-kv {
+  display: flex; flex-direction: column; padding: 0 12px; user-select: text;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card);
+}
+.wb-rd-row { display: flex; align-items: baseline; gap: 12px; min-height: 32px; padding: 6px 0; }
+.wb-rd-row + .wb-rd-row { border-top: 1px solid var(--line); }
+.wb-rd-k { flex: none; width: 56px; font-size: 11.5px; color: var(--fg-3); }
+.wb-rd-v { flex: 1; min-width: 0; font-size: 12px; color: var(--fg-2); overflow-wrap: anywhere; }
+
+/* 提示词和路径：长文本换行，超过一屏自己滚，可以直接选中复制。 */
+.wb-rd-text {
+  margin: 0; max-height: 184px; padding: 9px 11px;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card);
+  font-size: 12px; line-height: 1.6; color: var(--fg-2);
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+}
+.wb-rd-text.is-accent { border-color: var(--accent-line); background: var(--accent-soft); color: var(--fg); }
+.wb-rd-text.is-muted { color: var(--fg-3); }
+.wb-rd-text.is-empty { color: var(--fg-3); font-style: italic; user-select: none; }
+.wb-rd-text.is-path { font-family: var(--font-num); font-size: 11.5px; line-height: 1.7; }
+
+/* ---------- 原始上游响应 ---------- */
+/* 顶上一条路径，下面是自己滚的 JSON 块。 */
+#wb-layer .wb-raw-body { display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.wb-raw-path {
+  flex: none; margin: 0; padding: 8px 11px; user-select: text;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
+  font: 400 11.5px/1.6 var(--font-num); color: var(--fg-3); overflow-wrap: anywhere;
+}
+.wb-raw-pre {
+  flex: 1 1 0; min-height: 0; margin: 0; padding: 12px 14px; user-select: text;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
+  font: 400 11.5px/1.65 var(--font-num); color: var(--fg-2);
+  white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2;
+}
+.wb-raw-state {
+  flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 8px;
+  font-size: 12.5px; color: var(--fg-3);
+}
+.wb-raw-err {
+  flex: none; display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; user-select: text;
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent); border-radius: var(--r-md);
+  background: var(--danger-soft); font-size: 12.5px; line-height: 1.55; color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.wb-raw-err > .lucide { margin-top: 1px; color: var(--danger); }

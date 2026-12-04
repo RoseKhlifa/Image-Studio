@@ -1,0 +1,43 @@
+/* 参数面板（左栏）。滚动区在上，预设区固定在底部，填满左下角。 */
+.wb-insp {
+  grid-column: 1; grid-row: 2; display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  background: var(--pane); border-right: 1px solid var(--line);
+}
+.wb-insp-body { flex: 1; min-height: 0; padding: 0 16px 24px; }
+
+.wb-grp { display: flex; flex-direction: column; gap: 8px; padding: 14px 0 16px; border-top: 1px solid var(--line); }
+.wb-grp:first-child { border-top: 0; padding-top: 2px; }
+.wb-grp > .wb-row + .wb-row,
+.wb-grp > .wb-seg + .wb-row,
+.wb-grp > .wb-ratio-grid + .wb-row { margin-top: 4px; }
+
+.wb-ratio-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.wb-ratio {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0;
+  height: 54px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--card); color: var(--fg-2);
+}
+.wb-ratio:hover:not(:disabled) { border-color: var(--line-2); color: var(--fg); }
+.wb-ratio[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); }
+.wb-ratio-shape { width: var(--w); height: var(--h); border: 1.5px solid currentColor; border-radius: 2px; }
+.wb-ratio-shape.is-auto { border-style: dashed; }
+.wb-ratio-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; font: 500 11.5px/1 var(--font-num); }
+
+/* 行尾的提示 + 链接；长文本（模型名、路径）截断而不是撑开面板。 */
+.wb-insp-end { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wb-insp-ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.wb-insp-warn { color: var(--warn); }
+.wb-insp-duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wb-insp-path { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.wb-insp-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* 296px 的窄栏放不下原生的数字上下箭头。 */
+.wb-insp input[type="number"]::-webkit-inner-spin-button,
+.wb-insp input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; appearance: none; margin: 0; }
+
+/* pinned presets footer */
+.wb-presets {
+  flex: none; display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 16px 12px; border-top: 1px solid var(--line); background: var(--pane);
+}
+.wb-presets-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; }
+.wb-presets-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 62px; overflow: hidden auto; scrollbar-width: thin; }
+.wb-presets-empty { font-size: 11.5px; line-height: 1.5; color: var(--fg-3); }

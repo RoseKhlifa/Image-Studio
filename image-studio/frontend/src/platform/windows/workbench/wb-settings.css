@@ -1,0 +1,39 @@
+/* 设置弹窗：212px 的分类导航 + 右侧分页（对应 demo 的 .dlg / .set-nav / .set-main）。
+   每一条设置的卡片样式（.wb-scard 等）在 wb-dialog.css 里，见 WbSettingsKit.tsx。 */
+
+.wb-dlg.wb-set { display: grid; grid-template-columns: 212px minmax(0, 1fr); }
+
+.wb-set-nav {
+  display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: hidden auto;
+  padding: 16px 8px; background: var(--pane); border-right: 1px solid var(--line);
+}
+.wb-set-nav > h2 { margin: 0 0 12px 10px; font-size: 14px; font-weight: 600; }
+.wb-set-nav > button {
+  position: relative; display: flex; align-items: center; gap: 10px; flex: none;
+  height: 34px; padding: 0 10px; border-radius: var(--r-md);
+  color: var(--fg-2); font-size: 12.5px; text-align: left;
+}
+.wb-set-nav > button:hover { background: var(--hover); color: var(--fg); }
+.wb-set-nav > button[aria-current="page"] { background: var(--hover); color: var(--fg); font-weight: 500; }
+.wb-set-nav > button[aria-current="page"]::before {
+  content: ""; position: absolute; left: 0; top: 10px; bottom: 10px;
+  width: 3px; border-radius: 2px; background: var(--accent);
+}
+
+.wb-set-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.wb-set-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; padding: 18px 14px 6px 28px; }
+.wb-set-top > h3 { margin: 0; min-width: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.wb-set-body { flex: 1 1 auto; min-height: 0; padding: 4px 28px 28px; }
+/* 没在显示的分页要真的藏起来：hidden 得压住 .wb-spage 的 display: flex。 */
+.wb-set-body [hidden] { display: none; }
+
+/* ---------- 关于页顶部的应用卡片 ---------- */
+.wb-about {
+  display: flex; align-items: center; gap: 14px; padding: 16px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md);
+}
+.wb-about-logo { width: 40px; height: 40px; flex: none; }
+.wb-about-name { font-size: 15px; font-weight: 600; }
+.wb-about + .wb-scards { margin-top: 3px; }
+.wb-set-legal { margin: 14px 0 0; line-height: 1.6; }
+.wb-set-legal .wb-link { font-size: inherit; }
