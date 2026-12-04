@@ -1,0 +1,51 @@
+/* 上游接口设置页：渠道卡片（demo 里的 .prof）、模型下拉和粘贴导入弹窗。
+   卡片和表单控件本身用 WbSettingsKit 的 .wb-scard / .wb-sexp 那一套。 */
+
+/* 渠道卡片：整行是一个选择按钮，右边留一个「更多操作」菜单按钮，
+   所以外层用 div 承载边框，选中态挂在外层（aria-current 在里面的按钮上）。 */
+.wb-prof {
+  display: flex; align-items: center; gap: 4px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md);
+}
+.wb-prof:hover { border-color: var(--line-2); }
+/* 整行跟着主按钮一起高亮（右边的「…」按钮有自己的 hover） */
+.wb-prof:has(.wb-prof-main:hover) { background: color-mix(in srgb, var(--card), var(--fg) 3%); }
+.wb-prof.is-current { border-color: var(--accent-line); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.wb-prof-main {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px;
+  min-height: 58px; padding: 10px 2px 10px 16px;
+  border-radius: var(--r-md) 0 0 var(--r-md); text-align: left; color: var(--fg);
+}
+.wb-prof-main > .lucide { width: 18px; height: 18px; color: var(--fg-2); flex: none; }
+.wb-prof-main > .wb-tag, .wb-prof-main > .wb-dot { flex: none; }
+.wb-prof-more { flex: none; margin-right: 10px; }
+/* 键盘焦点框画在整张卡片上，而不是只框住左边的主按钮。 */
+.wb-scrim .wb-prof-main:focus-visible { outline: none; }
+.wb-prof:has(> .wb-prof-main:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* 输入框 + 按钮（API Key 的显示按钮、拉取模型列表）合起来占满 260px 控件列，
+   和上下几行的输入框左右对齐。 */
+.wb-up-pair > .wb-sc-ctl { width: 260px; }
+#wb-layer .wb-up-pair > .wb-sc-ctl > .wb-input { flex: 1 1 0; width: auto; min-width: 0; }
+
+/* 这一页很长：「保存 / 保存并测试连接」钉在可视区底部，样子同弹窗页脚。
+   粘性定位算的是 .wb-set-body 去掉内边距后的区域，所以用负值抵消它 28px 的
+   左右和底部内边距，让页脚贴满整个底边。 */
+.wb-up-page > .wb-s-foot {
+  position: sticky; bottom: -28px; z-index: 1;
+  margin: 16px -28px -28px; padding: 14px 28px;
+  background: var(--win); border-top: 1px solid var(--line);
+}
+
+/* 页面里零散的说明条和空列表提示 */
+.wb-up-note { margin-top: 10px; }
+.wb-up-blank { padding: 14px 16px; }
+
+/* 拉取回来的模型列表：条目多的时候自己滚动（配合 .wb-scroll） */
+.wb-pop.wb-up-models { min-width: 232px; max-width: 360px; max-height: 320px; }
+.wb-up-models-empty { padding: 6px 10px 10px; font-size: 12px; color: var(--fg-3); }
+
+/* 粘贴 JSON 导入弹窗 */
+.wb-up-json { display: flex; flex-direction: column; gap: 12px; }
+.wb-up-json > p { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--fg-2); }
+#wb-layer .wb-up-json .wb-textarea { font-family: var(--font-num); }
