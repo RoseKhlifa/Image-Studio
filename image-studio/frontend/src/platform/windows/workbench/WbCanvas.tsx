@@ -265,7 +265,7 @@ export function WbCanvasToolbar() {
             className="wb-icon-btn"
             aria-label="专注模式"
             aria-pressed={layout.focusMode}
-            data-tip="专注模式|隐藏两侧面板"
+            data-tip="专注模式|隐藏两侧面板和底部输入框"
             onClick={layout.toggleFocusMode}
           >
             <Expand />

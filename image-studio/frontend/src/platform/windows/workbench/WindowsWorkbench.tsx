@@ -16,8 +16,9 @@ import { cx, usePersistentFlag } from "./wbPrimitives";
 import { flashInspectorSection, WorkbenchLayoutContext, type InspectorTarget, type WorkbenchLayout } from "./workbenchLayout";
 
 // Windows main window: caption with tabs, parameter inspector, canvas column
-// (toolbar, canvas, prompt composer), history, status bar. Fullscreen keeps
-// only the toolbar and the canvas.
+// (toolbar, canvas, prompt composer), history, status bar. Focus mode hides
+// both side panels and the composer; fullscreen keeps only the toolbar and
+// the canvas. Ctrl+Enter still generates in both (useGlobalShortcuts).
 export function WindowsWorkbench({ fullscreen }: { fullscreen: boolean }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [inspectorOpen, setInspectorOpen] = usePersistentFlag("image-studio.wb.inspector", true);
@@ -58,6 +59,9 @@ export function WindowsWorkbench({ fullscreen }: { fullscreen: boolean }) {
 
   const showInspector = inspectorOpen && !focusMode && !fullscreen;
   const showHistory = historyOpen && !focusMode && !fullscreen;
+  // Unmounted rather than hidden: the prompt box sizes itself to its text
+  // when it mounts, which a display:none box cannot measure.
+  const showComposer = !focusMode && !fullscreen;
 
   return (
     <WorkbenchLayoutContext.Provider value={layout}>
@@ -73,7 +77,7 @@ export function WindowsWorkbench({ fullscreen }: { fullscreen: boolean }) {
           <WbOptionsBar />
           <WbCanvasNotices />
           <WbCanvasViewport />
-          {fullscreen ? null : <WbComposer />}
+          {showComposer ? <WbComposer /> : null}
         </section>
         {showHistory ? <WbHistory /> : null}
         {fullscreen ? null : <WbStatusBar />}
