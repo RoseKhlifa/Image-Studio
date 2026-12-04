@@ -20,7 +20,7 @@ import { DragExportHandle } from "./DragExportHandle";
 import { MaskOverlayLayer } from "./MaskOverlayLayer";
 import { AnimatedCanvasImage } from "./AnimatedCanvasImage";
 
-function CanvasStageContent() {
+function CanvasStageContent({ emptyState }: { emptyState?: React.ReactNode }) {
   const {
     currentImage, tool, brushSize, brushMode,
     annotationKind, annotationColor,
@@ -453,6 +453,23 @@ function CanvasStageContent() {
     };
   }, [fit.scale, fit.x, fit.y]);
 
+  // Zoom presets from the toolbar: clamped like the wheel and centred on the
+  // image, same as the double-click snap.
+  useEffect(() => {
+    (window as any).__canvasZoomTo = (scale: number) => {
+      if (!image || hostSize.w === 0 || hostSize.h === 0) return;
+      const next = Math.max(0.05, Math.min(8, scale));
+      setUserView({
+        scale: next,
+        x: (hostSize.w - image.width * next) / 2,
+        y: (hostSize.h - image.height * next) / 2,
+      });
+    };
+    return () => {
+      delete (window as any).__canvasZoomTo;
+    };
+  }, [image, hostSize.w, hostSize.h]);
+
   useCanvasShortcuts({
     brushSize,
     brushMode,
@@ -535,7 +552,7 @@ function CanvasStageContent() {
               ? "none"
               : "crosshair" }}
       >
-        {!currentImage && !showingResultGrid && <EmptyState />}
+        {!currentImage && !showingResultGrid && (emptyState ?? <EmptyState />)}
         {streamPreview && currentImage && !showingLiveBatchGrid ? (
           <div className="stream-preview-overlay">
             <StreamPreviewBadge />
