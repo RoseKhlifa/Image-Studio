@@ -41,7 +41,7 @@ export function useHistoryContextMenu({
       isCompare: compareItemId === item.id,
       onOpenDetail: () => onOpenDetail(item),
       onCopyPrompt: () => navigator.clipboard.writeText(item.prompt ?? "").then(
-        () => pushToast("已复制 prompt", "success"),
+        () => pushToast("已复制提示词", "success"),
         () => pushToast("复制失败", "error"),
       ),
       onCopySavedPath: () => navigator.clipboard.writeText(item.savedPath ?? "").then(
