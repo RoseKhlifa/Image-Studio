@@ -236,7 +236,7 @@ export function WbPresetManagerDialog({
       subtitle="这里可以修改预设名称和常用参数。未展示的高级参数会原样保留。"
       icon={<FolderCog />}
       width={720}
-      height={520}
+      height={560}
       surface="window"
       bodyClassName={cx("wb-pm-body", empty && "is-empty")}
       footerStart={<span>{empty ? "还没有预设" : `已保存 ${presets.length} 条`}</span>}
