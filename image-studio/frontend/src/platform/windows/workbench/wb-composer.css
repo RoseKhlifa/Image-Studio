@@ -1,0 +1,67 @@
+/* 提示词输入区：画布下方的一张卡片。 */
+.wb-composer {
+  flex: none; margin: 0 16px 16px; display: flex; flex-direction: column; min-width: 0;
+  background: var(--card); border: 1px solid var(--line-2); border-radius: var(--r-xl); box-shadow: var(--shadow-md);
+  container-type: inline-size; container-name: wb-cmp;
+}
+.wb-composer:focus-within { border-color: var(--accent-line); box-shadow: var(--shadow-md), 0 0 0 3px var(--accent-soft); }
+.wb-cmp-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 0; }
+.wb-cmp-tools { display: flex; gap: 2px; min-width: 0; }
+
+.wb-refs { display: flex; align-items: center; gap: 8px; padding: 10px 12px 0; overflow-x: auto; scrollbar-width: thin; }
+.wb-ref {
+  position: relative; width: 56px; height: 56px; flex: none; border-radius: var(--r-md); overflow: hidden;
+  box-shadow: 0 0 0 1px var(--line-2); background: var(--track);
+}
+.wb-ref > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Sits on top of the thumbnail, so it needs its own dark backing to stay readable. */
+.wb-ref-badge {
+  position: absolute; left: 3px; bottom: 3px; height: 16px; padding: 0 5px; border-radius: 8px;
+  background: rgb(0 0 0 / 0.58); color: #fff; font-size: 10px; font-weight: 500;
+}
+.wb-ref-x {
+  position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; border-radius: 50%;
+  display: grid; place-items: center; background: rgb(0 0 0 / 0.6); color: #fff; opacity: 0;
+}
+.wb-ref:hover .wb-ref-x, .wb-ref-x:focus-visible { opacity: 1; }
+.wb-ref-add {
+  width: 56px; height: 56px; flex: none; display: grid; place-items: center;
+  border-radius: var(--r-md); border: 1px dashed var(--line-2); color: var(--fg-3);
+}
+.wb-ref-add:hover:not(:disabled) { color: var(--accent); border-color: var(--accent-line); }
+.wb-ref-hint { font-size: 11.5px; line-height: 1.45; color: var(--fg-3); max-width: 240px; }
+/* 没有缩略图时顶一个扩展名上去。 */
+.wb-ref-fb { display: grid; place-items: center; width: 100%; height: 100%; font: 500 10px var(--font-num); color: var(--fg-3); }
+/* 批处理那一行只有一句说明和入口，不折行。 */
+.wb-ref-1line { max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+:is(#wb-root, #wb-layer) .wb-prompt {
+  display: block; width: 100%; resize: none;
+  padding: 8px 14px 4px; font-size: 14px; line-height: 1.6;
+  min-height: calc(3 * 1.6em + 12px); max-height: calc(8 * 1.6em + 12px); overflow-y: auto;
+}
+
+.wb-cmp-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px 8px 10px; }
+.wb-sums { display: flex; gap: 4px; min-width: 0; overflow: hidden; }
+.wb-sum {
+  height: 24px; padding: 0 9px; border-radius: 12px; background: var(--track);
+  font-size: 11.5px; color: var(--fg-2); white-space: nowrap;
+}
+.wb-sum:hover { background: var(--press); color: var(--fg); }
+.wb-cmp-go { display: flex; align-items: center; gap: 10px; flex: none; margin-left: auto; }
+/* 提示词为空时按钮是 disabled，收不到指针事件，提示挂在这层外壳上。 */
+.wb-cmp-submit { display: inline-flex; flex: none; }
+.wb-chars { font-size: 11.5px; color: var(--fg-3); }
+@container wb-cmp (max-width: 640px) { .wb-sums { display: none; } }
+@container wb-cmp (max-width: 470px) { .wb-cmp-tools .wb-t { display: none; } .wb-chars { display: none; } }
+
+/* templates and recent prompts flyout */
+.wb-tpl-fly { width: 380px; padding: 0; overflow: hidden; }
+.wb-tpl-head { padding: 8px 8px 6px; border-bottom: 1px solid var(--line); }
+.wb-tpl-list { max-height: 300px; padding: 4px; }
+.wb-tpl { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 10px; border-radius: var(--r-md); text-align: left; color: var(--fg); }
+.wb-tpl:hover { background: var(--hover); }
+.wb-tpl b { font-size: 12.5px; font-weight: 500; }
+.wb-tpl span { font-size: 11.5px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.wb-tpl-empty { padding: 18px 12px; text-align: center; font-size: 12px; color: var(--fg-3); }
+.wb-tpl-foot { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; border-top: 1px solid var(--line); }
