@@ -1,13 +1,16 @@
 import { useEffect } from "react";
 import type React from "react";
+import { wbLayer } from "./wbPrimitives";
 
-// One tooltip for the whole workbench. Any element inside the root with
-// data-tip="标题|副标题" shows it after a short hover (or right away on keyboard
-// focus), centred below the element or above it near the bottom edge.
+// One tooltip for the whole workbench. Any element inside the root or the
+// popover/dialog layer with data-tip="标题|副标题" shows it after a short hover
+// (or right away on keyboard focus), centred below the element or above it
+// near the bottom edge.
 export function useWbTooltip(rootRef: React.RefObject<HTMLElement | null>) {
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
+    const scopes: HTMLElement[] = [root, wbLayer()];
     let tip: HTMLDivElement | null = null;
     let timer = 0;
     let current: HTMLElement | null = null;
@@ -52,7 +55,7 @@ export function useWbTooltip(rootRef: React.RefObject<HTMLElement | null>) {
 
     const tipTarget = (target: EventTarget | null) => {
       const element = (target as Element | null)?.closest?.("[data-tip]") as HTMLElement | null;
-      return element && root.contains(element) ? element : null;
+      return element && scopes.some((scope) => scope.contains(element)) ? element : null;
     };
 
     const onPointerOver = (event: PointerEvent) => {
@@ -72,20 +75,24 @@ export function useWbTooltip(rootRef: React.RefObject<HTMLElement | null>) {
       show(element);
     };
 
-    root.addEventListener("pointerover", onPointerOver);
-    root.addEventListener("pointerleave", hide);
-    root.addEventListener("focusin", onFocusIn);
-    root.addEventListener("focusout", hide);
+    for (const scope of scopes) {
+      scope.addEventListener("pointerover", onPointerOver);
+      scope.addEventListener("pointerleave", hide);
+      scope.addEventListener("focusin", onFocusIn);
+      scope.addEventListener("focusout", hide);
+    }
     window.addEventListener("pointerdown", hide, true);
     window.addEventListener("wheel", hide, true);
     window.addEventListener("keydown", hide, true);
     window.addEventListener("blur", hide);
     return () => {
       hide();
-      root.removeEventListener("pointerover", onPointerOver);
-      root.removeEventListener("pointerleave", hide);
-      root.removeEventListener("focusin", onFocusIn);
-      root.removeEventListener("focusout", hide);
+      for (const scope of scopes) {
+        scope.removeEventListener("pointerover", onPointerOver);
+        scope.removeEventListener("pointerleave", hide);
+        scope.removeEventListener("focusin", onFocusIn);
+        scope.removeEventListener("focusout", hide);
+      }
       window.removeEventListener("pointerdown", hide, true);
       window.removeEventListener("wheel", hide, true);
       window.removeEventListener("keydown", hide, true);

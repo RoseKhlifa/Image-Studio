@@ -142,9 +142,10 @@ export function Fold({
 }
 
 // ---------- flyouts and menus ----------
-// Popovers render into one fixed layer under <body> so pane overflow and
-// content-visibility never clip them. The layer id also scopes form styles.
-function flyoutLayer(): HTMLElement {
+// Popovers and dialogs render into one fixed layer under <body> so pane
+// overflow and content-visibility never clip them. The layer id also scopes
+// form styles and tooltips.
+export function wbLayer(): HTMLElement {
   let layer = document.getElementById("wb-layer");
   if (!layer) {
     layer = document.createElement("div");
@@ -153,6 +154,7 @@ function flyoutLayer(): HTMLElement {
   }
   return layer;
 }
+const flyoutLayer = wbLayer;
 
 export function useFlyout<T extends HTMLElement = HTMLButtonElement>() {
   const anchorRef = useRef<T | null>(null);
