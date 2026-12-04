@@ -1,76 +1,50 @@
-import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useState } from "react";
 import {
   ChevronDown, ChevronRight, Clock3, CopyPlus, Filter, GalleryVerticalEnd,
   Image as ImageIcon, ListFilter, Loader2, RotateCcw, Search, Settings2, Split, Trash2,
 } from "lucide-react";
 import { useStudioStore } from "../../state/studioStore";
 import { useStudioFields } from "../../state/useStudioFields";
-import type { HistoryItem, Mode } from "../../types/domain";
 import { ContextMenu } from "../common/ContextMenu";
 import { RawResponseModal } from "./RawResponseModal";
 import { usePlatform } from "../../platform/context";
 import { AndroidHistoryActionSheet } from "../../platform/android/history/AndroidHistoryActionSheet";
 import { AndroidHistoryPromptGroup } from "../../platform/android/history/AndroidHistoryPromptGroup";
 import { AndroidHistoryTile } from "../../platform/android/history/AndroidHistoryTile";
-import {
-  isHistoryInDateFilter,
-  matchesHistorySearch,
-  type RelativeHistoryDateFilter,
-} from "./historyFilters";
 import { HistoryPromptGroupCard } from "./HistoryPromptGroupCard";
-import { buildHistoryPromptEntries, type HistoryPromptGroup } from "./historyPromptGroups";
 import { HistoryPromptGroupModal } from "./HistoryPromptGroupModal";
 import { HistoryTile } from "./HistoryTile";
-import { useHistoryContextMenu } from "./useHistoryContextMenu";
+import { useHistoryBrowser, type DateFilter, type ModeFilter } from "./useHistoryBrowser";
 import { WindowsHistoryRail } from "./WindowsHistoryRail";
 import { qualityLabel, sizeLabel } from "./historyLabels";
-import { toPreviewOnlyHistoryItem } from "../../state/studioStore.runtime";
 
-export type ModeFilter = "all" | Mode;
-export type DateFilter = RelativeHistoryDateFilter;
+export type { DateFilter, ModeFilter };
 
 export function HistoryRail() {
   const {
-    history, reuseAsSource, deleteHistoryItem, clearHistory, setField,
-    setCompareB, pushToast, fullscreen,
-    applyHistoryParams, regenerateFromHistory,
-    openResultDetail, apiKey, baseURL, apiMode,
+    fullscreen, apiKey, baseURL, apiMode,
     profiles, activeProfileId, setActiveProfile,
-    openUpstreamConfig, openHistoryTimeline, testAPIKey, isTestingKey,
-    historyRailCollapsed, historyHasMore, historyLoading, loadMoreHistory, setHistoryRailCollapsed,
+    openUpstreamConfig, testAPIKey, isTestingKey,
+    historyRailCollapsed, setHistoryRailCollapsed,
   } = useStudioFields([
-    "history", "reuseAsSource", "deleteHistoryItem",
-    "clearHistory", "setField", "setCompareB",
-    "pushToast", "fullscreen", "applyHistoryParams", "regenerateFromHistory",
-    "openResultDetail", "apiKey", "baseURL", "apiMode",
+    "fullscreen", "apiKey", "baseURL", "apiMode",
     "profiles", "activeProfileId", "setActiveProfile", "openUpstreamConfig",
-    "openHistoryTimeline", "testAPIKey", "isTestingKey", "historyRailCollapsed",
-    "historyHasMore", "historyLoading", "loadMoreHistory", "setHistoryRailCollapsed",
+    "testAPIKey", "isTestingKey", "historyRailCollapsed", "setHistoryRailCollapsed",
   ]);
-  const currentImageId = useStudioStore((state) => state.currentImage?.id ?? null);
-  const compareItemId = useStudioStore((state) => state.compareB?.id ?? null);
+  const {
+    history, historyHasMore, historyLoading, historyCountLabel,
+    currentImageId, compareItemId,
+    deleteHistoryItem, reuseAsSource, regenerateFromHistory, openHistoryTimeline, setCompareB,
+    q, setQ, modeF, setModeF, dateF, setDateF,
+    filtered, promptEntries, historyFiltersActive,
+    selectCurrent, clearAllHistory, historyClearing,
+    buildMenu, menu, openMenu, closeMenu, rawPath, closeRaw,
+    activePromptGroup, openPromptGroup, closePromptGroup,
+  } = useHistoryBrowser();
 
-  const [q, setQ] = useState("");
-  const deferredQ = useDeferredValue(q);
-  const [modeF, setModeF] = useState<ModeFilter>("all");
-  const [dateF, setDateF] = useState<DateFilter>("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [historyClearing, setHistoryClearing] = useState(false);
-  const [activePromptGroup, setActivePromptGroup] = useState<HistoryPromptGroup | null>(null);
   const { isAndroidPhone, isAndroidPad, isMac, isWindows, usesFluentUI, usesAndroidUI, usesAppleUI } = usePlatform();
-  // 防快速连点产生竞态:每次点击递增 epoch,后台 materialize 全图 resolve
-  // 时跟当前 epoch 比对,过时的就丢弃。之前的写法是先 await 再 setField,
-  // 慢的请求会在用户已经点了另一张图之后把画布盖回去。
-  const selectEpochRef = useRef(0);
 
-  const filtered = useMemo(() => {
-    return history.filter((h) => {
-      if (modeF !== "all" && h.mode !== modeF) return false;
-      if (!isHistoryInDateFilter(h.createdAt, dateF)) return false;
-      return matchesHistorySearch(h, deferredQ);
-    });
-  }, [history, deferredQ, modeF, dateF]);
-  const promptEntries = useMemo(() => buildHistoryPromptEntries(filtered), [filtered]);
   const visibleDesktopEntries = isWindows ? promptEntries : promptEntries.slice(0, 6);
   const desktopHistoryCollapsed = !isWindows && historyRailCollapsed;
   const androidHistoryEntries = promptEntries.slice(0, isAndroidPad ? 48 : 24);
@@ -79,80 +53,8 @@ export function HistoryRail() {
   const editCount = history.length - generateCount;
   const desktopFilterThreshold = isMac ? 8 : 4;
   const showHistoryFilters = !isMac && (history.length > desktopFilterThreshold || q.trim().length > 0 || modeF !== "all" || dateF !== "all");
-  const historyFiltersActive = q.trim().length > 0 || modeF !== "all" || dateF !== "all";
   const showPhoneFilterToggle = isAndroidPhone && (history.length > 4 || historyFiltersActive);
   const showFilterControls = !isAndroidPhone ? showHistoryFilters : (filtersOpen || historyFiltersActive);
-  const historyCountLabel = historyHasMore ? `${history.length}+` : `${history.length}`;
-
-  useEffect(() => {
-    if (!historyHasMore || historyLoading) return;
-    if (historyFiltersActive) {
-      void loadMoreHistory();
-    }
-  }, [historyFiltersActive, historyHasMore, historyLoading, loadMoreHistory]);
-
-  async function clearAllHistory() {
-    if (historyClearing) return;
-    if (history.length === 0 && !historyHasMore) {
-      pushToast("当前没有可删除的历史", "info");
-      return;
-    }
-    if (!window.confirm("确定删除全部历史记录吗?\n\n此操作会清空本地数据库中的所有历史，且无法撤销。")) return;
-    setHistoryClearing(true);
-    try {
-      const removed = await clearHistory();
-      setActivePromptGroup(null);
-      pushToast(removed > 0 ? `已删除全部 ${removed} 条历史` : "已清空全部历史", "success");
-    } catch (error) {
-      pushToast(`清空历史失败:${error instanceof Error ? error.message : String(error)}`, "error", 5000);
-    } finally {
-      setHistoryClearing(false);
-    }
-  }
-
-  async function selectCurrent(h: HistoryItem) {
-    const myEpoch = ++selectEpochRef.current;
-    // 2) 关键:从历史栏选图 = 显式单图选择,退出批量结果网格 overlay。否则
-    //    刚生成完 9 张批量,grid 一直罩在画板上,用户在历史栏怎么点都只是
-    //    切 grid 里的高亮项,视觉上像「卡在第一张」。grid 可以从工具栏的
-    //    openResultGrid 重新打开。
-    if (useStudioStore.getState().resultGridOpen) {
-      useStudioStore.getState().closeResultGrid();
-    }
-    const previewItem = toPreviewOnlyHistoryItem(h);
-    setField("currentImage", previewItem);
-    try {
-      const full = await useStudioStore.getState().materializeCurrentImage?.(h);
-      if (selectEpochRef.current === myEpoch && full && useStudioStore.getState().currentImage?.id === h.id) {
-        setField("currentImage", full.previewOnly ? toPreviewOnlyHistoryItem(full) : full);
-      }
-    } catch {
-      // 读不出来就维持当前状态,用户可以再点一次
-    }
-  }
-
-  const {
-    buildMenu,
-    closeMenu,
-    closeRaw,
-    menu,
-    openMenu,
-    rawPath,
-  } = useHistoryContextMenu({
-    currentImageId,
-    compareItemId,
-    onOpenDetail: openResultDetail,
-    onApplyParams: applyHistoryParams,
-    onRegenerate: (item) => void regenerateFromHistory(item),
-    onReuseAsSource: (item) => void reuseAsSource(item),
-    onToggleCompare: (item) => setCompareB(compareItemId === item.id ? null : item),
-    onDelete: (item) => {
-      if (window.confirm(`确定删除此历史项?\n\n${item.prompt?.slice(0, 60) || "(无 prompt)"}`)) {
-        deleteHistoryItem(item.id);
-      }
-    },
-    pushToast,
-  });
 
   if (fullscreen) return null;
 
@@ -199,14 +101,14 @@ export function HistoryRail() {
           setModeF={setModeF}
           setQ={setQ}
           testAPIKey={testAPIKey}
-          onOpenPromptGroup={setActivePromptGroup}
+          onOpenPromptGroup={openPromptGroup}
           onClearAllHistory={() => void clearAllHistory()}
         />
         <HistoryPromptGroupModal
           group={activePromptGroup}
           currentItemId={currentImageId}
           compareItemId={compareItemId}
-          onClose={() => setActivePromptGroup(null)}
+          onClose={closePromptGroup}
           onSelect={(item) => void selectCurrent(item)}
           onReuse={reuseAsSource}
           onToggleCompare={(next) => setCompareB(next)}
@@ -361,7 +263,7 @@ export function HistoryRail() {
                       onSelect={selectCurrent}
                       onToggleCompare={(next) => setCompareB(next)}
                       onOpenMenu={(item, x, y) => openMenu(item, x, y)}
-                      onOpenGroup={() => setActivePromptGroup(entry.group)}
+                      onOpenGroup={() => openPromptGroup(entry.group)}
                     />
                   );
                 }
@@ -425,7 +327,7 @@ export function HistoryRail() {
           group={activePromptGroup}
           currentItemId={currentImageId}
           compareItemId={compareItemId}
-          onClose={() => setActivePromptGroup(null)}
+          onClose={closePromptGroup}
           onSelect={(item) => void selectCurrent(item)}
           onReuse={reuseAsSource}
           onToggleCompare={(next) => setCompareB(next)}
@@ -650,7 +552,7 @@ export function HistoryRail() {
                     onSelect={selectCurrent}
                     onToggleCompare={(next) => setCompareB(next)}
                     onOpenMenu={(item, x, y) => openMenu(item, x, y)}
-                    onOpenGroup={() => setActivePromptGroup(entry.group)}
+                    onOpenGroup={() => openPromptGroup(entry.group)}
                   />
                 );
               }
@@ -687,7 +589,7 @@ export function HistoryRail() {
         group={activePromptGroup}
         currentItemId={currentImageId}
         compareItemId={compareItemId}
-        onClose={() => setActivePromptGroup(null)}
+        onClose={closePromptGroup}
         onSelect={(item) => void selectCurrent(item)}
         onReuse={reuseAsSource}
         onToggleCompare={(next) => setCompareB(next)}
