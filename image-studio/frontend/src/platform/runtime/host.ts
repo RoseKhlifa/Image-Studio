@@ -985,6 +985,18 @@ export function OpenFile(path: string): Promise<void> {
   return invokeService<void>(unsupportedMessage, "OpenFile", path);
 }
 
+// Desktop only: show a saved file selected in Explorer / Finder.
+export function canRevealFile(): boolean {
+  return hasServiceMethod("RevealFile");
+}
+
+export function RevealFile(path: string): Promise<void> {
+  if (hasServiceMethod("RevealFile")) {
+    return invokeService<void>(unsupportedMessage, "RevealFile", path);
+  }
+  return Promise.reject(new Error(unsupportedMessage("RevealFile")));
+}
+
 export function ReadTextFile(path: string): Promise<string> {
   if (isVirtualPath(path)) {
     return Promise.resolve(readVirtualText(path));
