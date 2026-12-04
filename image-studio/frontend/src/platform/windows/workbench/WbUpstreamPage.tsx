@@ -29,7 +29,7 @@ import {
   parseUpstreamConfigImportFile,
 } from "../../../lib/upstreamConfigTransfer";
 import type { APIMode, UpstreamProfile, UpstreamProvider } from "../../../types/domain";
-import { FAQModal } from "../../../components/panel/FAQModal";
+import { WbFAQDialog } from "./WbFAQDialog";
 import { wbConfirm } from "./WbConfirm";
 import {
   SettingCard,
@@ -677,7 +677,7 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
         </>
       )}
 
-      <FAQModal open={faqOpen} onClose={() => setFaqOpen(false)} />
+      <WbFAQDialog open={faqOpen} onClose={() => setFaqOpen(false)} />
       {importOpen ? (
         <WbUpstreamImportDialog onClose={() => setImportOpen(false)} onImport={handleQuickImport} />
       ) : null}
