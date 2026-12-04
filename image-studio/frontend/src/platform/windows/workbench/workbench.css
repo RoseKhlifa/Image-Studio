@@ -122,6 +122,10 @@ html.dark[data-platform="windows"][data-ui-family="fluent"] {
 .wb.no-insp { --wb-insp-w: 0px; }
 .wb.no-hist { --wb-hist-w: 0px; }
 .wb.is-fullscreen { grid-template-rows: 0 minmax(0, 1fr) 0; }
+/* Small windows (the minimum is 1100px) give the canvas column the room. */
+@media (max-width: 1279px) {
+  .wb { --wb-insp-w: 272px; --wb-hist-w: 264px; }
+}
 
 .wb *, .wb-pop * { box-sizing: border-box; }
 .wb button:disabled, .wb-pop button:disabled { cursor: default; opacity: 0.45; }
