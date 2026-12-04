@@ -6,6 +6,7 @@ import { useStudioFields } from "../../state/useStudioFields";
 import { HistoryItem } from "../../types/domain";
 import { usePlatform } from "../../platform/context";
 import { ContextMenu, MenuItem } from "../common/ContextMenu";
+import { isModalDialogOpen } from "../common/modalState";
 import { BatchResultGrid, type BatchGridSlot } from "./BatchResultGrid";
 import { CompareOverlay } from "./CompareOverlay";
 import type { Stroke } from "../../state/studioStore.types";
@@ -519,7 +520,7 @@ function CanvasStageContent({ emptyState }: { emptyState?: React.ReactNode }) {
       const t = e.target as HTMLElement | null;
       const isTyping = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
       if (isTyping) return;
-      if (e.code === "Space" && !e.repeat) {
+      if (e.code === "Space" && !e.repeat && !isModalDialogOpen()) {
         e.preventDefault();
         setSpacePan(true);
       }

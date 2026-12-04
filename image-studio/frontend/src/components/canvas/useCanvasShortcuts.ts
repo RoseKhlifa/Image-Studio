@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { HistoryItem } from "../../types/domain";
+import { isModalDialogOpen } from "../common/modalState";
 
 type Tool = "pan" | "mask" | "annotate";
 
@@ -65,6 +66,7 @@ export function useCanvasShortcuts({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       if (isTypingInField(e)) return;
+      if (isModalDialogOpen()) return;
       const meta = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
 
