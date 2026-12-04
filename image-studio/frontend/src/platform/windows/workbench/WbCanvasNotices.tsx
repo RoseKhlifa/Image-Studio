@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { CircleAlert, Copy, FileJson, RotateCw, TriangleAlert, X } from "lucide-react";
-import { RawResponseModal } from "../../../components/history/RawResponseModal";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
+import { WbRawResponseDialog } from "./WbRawResponseDialog";
 
 // Bars between the options row and the canvas: missing upstream config first,
 // then the last request's error (same actions as the old ErrorNotice).
@@ -62,7 +62,7 @@ export function WbCanvasNotices() {
         </div>
       ) : null}
 
-      {rawOpen && errorRawPath ? <RawResponseModal path={errorRawPath} onClose={() => setRawOpen(false)} /> : null}
+      {rawOpen && errorRawPath ? <WbRawResponseDialog path={errorRawPath} onClose={() => setRawOpen(false)} /> : null}
     </>
   );
 }
