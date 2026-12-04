@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { usePlatform } from "../../platform/context";
+import { canRevealFile, RevealFile } from "../../platform/runtime/host";
 import type { HistoryItem, Toast } from "../../types/domain";
 import type { MenuItem } from "../common/ContextMenu";
 import { buildSharedHistoryMenu } from "./historyMenus";
@@ -34,6 +36,9 @@ export function useHistoryContextMenu({
 }: HistoryContextMenuArgs) {
   const [menu, setMenu] = useState<HistoryMenuState | null>(null);
   const [rawPath, setRawPath] = useState<string | null>(null);
+  const { isMac, isWindows } = usePlatform();
+  // Windows selects the file in Explorer and macOS in Finder; Linux opens the folder.
+  const revealLabel = isMac ? "在访达中显示" : isWindows ? "在文件夹中显示" : "打开所在文件夹";
 
   function buildMenu(item: HistoryItem): MenuItem[] {
     return buildSharedHistoryMenu(item, {
@@ -48,6 +53,13 @@ export function useHistoryContextMenu({
         () => pushToast("已复制路径", "success"),
         () => pushToast("复制失败", "error"),
       ),
+      onRevealFile: canRevealFile()
+        ? () => {
+          if (!item.savedPath) return;
+          RevealFile(item.savedPath).catch((error) => pushToast(error?.message ?? "无法打开所在文件夹", "warn"));
+        }
+        : undefined,
+      revealLabel,
       onOpenRaw: () => setRawPath(item.rawPath ?? null),
       onApplyParams: () => onApplyParams(item),
       onRegenerate: () => onRegenerate(item),

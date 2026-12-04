@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import {
-  Columns2, Copy, FileJson, ImagePlus, Info, Link, RefreshCw, SlidersHorizontal, Trash2,
+  Columns2, Copy, FileJson, FolderOpen, ImagePlus, Info, Link, RefreshCw, SlidersHorizontal, Trash2,
 } from "lucide-react";
 import type { HistoryItem } from "../../types/domain";
 import type { MenuItem } from "../common/ContextMenu";
@@ -17,6 +17,9 @@ type SharedHistoryMenuActions = {
   onOpenDetail: () => void;
   onCopyPrompt: () => void;
   onCopySavedPath: () => void;
+  // Desktop only; the label follows the platform (在文件夹中显示 / 在访达中显示).
+  onRevealFile?: () => void;
+  revealLabel?: string;
   onOpenRaw: () => void;
   onApplyParams: () => void;
   onRegenerate: () => void;
@@ -44,6 +47,12 @@ export function buildSharedHistoryMenu(
       disabled: !item.savedPath,
       onClick: actions.onCopySavedPath,
     },
+    ...(actions.onRevealFile ? [{
+      label: actions.revealLabel ?? "在文件夹中显示",
+      icon: icon(FolderOpen),
+      disabled: !item.savedPath,
+      onClick: actions.onRevealFile,
+    }] : []),
     {
       label: "查看原始响应",
       icon: icon(FileJson),

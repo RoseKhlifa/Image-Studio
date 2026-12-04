@@ -1,11 +1,12 @@
 import { useEffect } from "react";
 import {
-  ChevronDown, Columns2, Copy, Crop, Download, Ellipsis, Expand, FlipHorizontal2, FlipVertical2,
+  ChevronDown, Columns2, Copy, Crop, Download, Ellipsis, Expand, FlipHorizontal2, FlipVertical2, FolderOpen,
   Hand, Image as ImageIcon, Info, Link, Maximize, Minimize, Paintbrush, PanelLeft, PanelRight,
   Redo2, RotateCcwSquare, RotateCwSquare, Scan, SquareDashed, Undo2, X,
 } from "lucide-react";
 import { CanvasStage } from "../../../components/canvas/CanvasStage";
 import { copyImageB64ToClipboard, copyImageURLToClipboard } from "../../../components/canvas/canvasImage";
+import { canRevealFile, RevealFile } from "../../../platform/runtime/host";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
 import { copyShortcutLabel, fullscreenShortcutLabel, redoShortcutLabel, undoShortcutLabel } from "../../index";
@@ -53,6 +54,12 @@ function copySavedPath(path: string) {
     () => pushToast("已复制路径", "success"),
     () => pushToast("复制失败", "error"),
   );
+}
+
+function revealSavedFile(path: string) {
+  RevealFile(path).catch((error) => {
+    useStudioStore.getState().pushToast(error?.message ?? "无法打开所在文件夹", "warn");
+  });
 }
 
 export function WbCanvasToolbar() {
@@ -339,6 +346,18 @@ export function WbCanvasToolbar() {
           >
             复制本地路径
           </MenuItem>
+          {canRevealFile() ? (
+            <MenuItem
+              icon={<FolderOpen />}
+              disabled={!savedPath}
+              onSelect={() => {
+                more.close();
+                if (savedPath) revealSavedFile(savedPath);
+              }}
+            >
+              在文件夹中显示
+            </MenuItem>
+          ) : null}
           <MenuSeparator />
           <MenuItem
             icon={fullscreen ? <Minimize /> : <Maximize />}
