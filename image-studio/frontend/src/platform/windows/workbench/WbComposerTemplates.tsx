@@ -6,7 +6,7 @@ import { BUILTIN_PROMPT_TEMPLATES, buildPromptHistoryEntries } from "../../../li
 import { appendPromptTemplateText } from "../../../lib/promptTemplateInsert";
 import { Flyout, Seg, useFlyout, type SegOption } from "./wbPrimitives";
 
-const PromptTemplateManagerModal = lazy(() => import("../../../components/panel/PromptTemplateManagerModal").then((m) => ({ default: m.PromptTemplateManagerModal })));
+const WbTemplateManagerDialog = lazy(() => import("./WbTemplateManagerDialog").then((m) => ({ default: m.WbTemplateManagerDialog })));
 
 type TemplateTab = "templates" | "recent";
 
@@ -66,7 +66,7 @@ export function WbComposerTemplates() {
       </Flyout>
       {managerOpen ? (
         <Suspense fallback={null}>
-          <PromptTemplateManagerModal open={managerOpen} onClose={() => setManagerOpen(false)} />
+          <WbTemplateManagerDialog open={managerOpen} onClose={() => setManagerOpen(false)} />
         </Suspense>
       ) : null}
     </>
