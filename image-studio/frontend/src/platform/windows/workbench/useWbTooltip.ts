@@ -30,7 +30,10 @@ export function useWbTooltip(rootRef: React.RefObject<HTMLElement | null>) {
         tip.setAttribute("role", "tooltip");
         document.body.appendChild(tip);
       }
-      const [title, sub] = text.split("|");
+      // Only the first "|" separates title and subtitle; later ones stay in the subtitle.
+      const split = text.indexOf("|");
+      const title = split < 0 ? text : text.slice(0, split);
+      const sub = split < 0 ? "" : text.slice(split + 1);
       const main = document.createElement("span");
       main.textContent = title;
       tip.replaceChildren(main);
