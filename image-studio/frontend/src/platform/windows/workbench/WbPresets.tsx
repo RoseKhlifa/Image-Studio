@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import {
   findMatchingPresetId,
@@ -6,13 +6,15 @@ import {
   normalizeSelectedPresetId,
   pickPresetStateSnapshot,
 } from "../../../lib/presets";
-import { PresetManagerModal } from "../../../components/panel/PresetManagerModal";
-import { PresetSaveModal } from "../../../components/panel/PresetSaveModal";
 import { formatSizeValue } from "../../../components/panel/sizeCapabilities";
 import type { StudioState } from "../../../state/studioStore.types";
 import { useStudioFields } from "../../../state/useStudioFields";
 import type { Preset } from "../../../types/domain";
 import { qualityTierLabel } from "./WbInspectorFields";
+
+// 两个弹窗都只在打开时才加载，别压进参数面板的首屏。
+const WbPresetSaveDialog = lazy(() => import("./WbPresetSaveDialog").then((module) => ({ default: module.WbPresetSaveDialog })));
+const WbPresetManagerDialog = lazy(() => import("./WbPresetManagerDialog").then((module) => ({ default: module.WbPresetManagerDialog })));
 
 // Only the snapshot fields presets compare, plus the preset list and actions.
 const PRESET_FIELDS = [
@@ -37,7 +39,8 @@ export function WbPresets() {
   const { presets, selectedPresetId, setField, savePreset, overwritePreset, updatePreset, applyPreset, deletePreset } = state;
   const [managerOpen, setManagerOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
-  const matchedPresetId = findMatchingPresetId(presets, pickPresetStateSnapshot(state));
+  const snapshot = pickPresetStateSnapshot(state);
+  const matchedPresetId = findMatchingPresetId(presets, snapshot);
   const normalizedSelectedPresetId = normalizeSelectedPresetId(presets, selectedPresetId);
   const selectedPreset = presets.find((preset) => preset.id === normalizedSelectedPresetId) ?? null;
   const currentPreset = selectedPreset ?? presets.find((preset) => preset.id === matchedPresetId) ?? null;
@@ -48,6 +51,11 @@ export function WbPresets() {
     if (normalizedSelectedPresetId === selectedPresetId) return;
     setField("selectedPresetId", normalizedSelectedPresetId);
   }, [normalizedSelectedPresetId, selectedPresetId, setField]);
+
+  function applySelectedPreset(id: string) {
+    setField("selectedPresetId", id);
+    applyPreset(id);
+  }
 
   const saveChip = (
     <button
@@ -75,10 +83,7 @@ export function WbPresets() {
               className="wb-chip"
               aria-pressed={preset.id === normalizedSelectedPresetId || preset.id === matchedPresetId}
               data-tip={`${preset.name}|${describePreset(preset)}`}
-              onClick={() => {
-                setField("selectedPresetId", preset.id);
-                applyPreset(preset.id);
-              }}
+              onClick={() => applySelectedPreset(preset.id)}
             >
               {preset.name}
             </button>
@@ -92,31 +97,43 @@ export function WbPresets() {
         </>
       )}
 
-      <PresetSaveModal
-        open={saveOpen}
-        mode="save-current"
-        currentPreset={currentPreset ? { id: currentPreset.id, name: currentPreset.name } : null}
-        suggestedName={suggestedName}
-        onClose={() => setSaveOpen(false)}
-        onOverwritePreset={(id) => overwritePreset(id)}
-        onSaveAsNewPreset={(name) => {
-          const id = savePreset(name);
-          if (id) setField("selectedPresetId", id);
-          return id;
-        }}
-      />
+      {saveOpen ? (
+        <Suspense fallback={null}>
+          <WbPresetSaveDialog
+            snapshot={snapshot}
+            presets={presets}
+            currentPreset={currentPreset ? { id: currentPreset.id, name: currentPreset.name } : null}
+            suggestedName={suggestedName}
+            onClose={() => setSaveOpen(false)}
+            onOverwrite={(id) => overwritePreset(id)}
+            onSaveAsNew={(name) => {
+              const id = savePreset(name);
+              if (id) setField("selectedPresetId", id);
+              return id;
+            }}
+          />
+        </Suspense>
+      ) : null}
 
-      <PresetManagerModal
-        open={managerOpen}
-        presets={presets}
-        selectedPresetId={normalizedSelectedPresetId}
-        onClose={() => setManagerOpen(false)}
-        onDeletePreset={(id) => {
-          if (normalizedSelectedPresetId === id) setField("selectedPresetId", null);
-          deletePreset(id);
-        }}
-        onUpdatePreset={(id, patch) => updatePreset(id, patch)}
-      />
+      {managerOpen ? (
+        <Suspense fallback={null}>
+          <WbPresetManagerDialog
+            presets={presets}
+            selectedPresetId={normalizedSelectedPresetId}
+            onClose={() => setManagerOpen(false)}
+            onApply={applySelectedPreset}
+            onUpdate={(id, patch) => updatePreset(id, patch)}
+            onDelete={(id) => {
+              if (normalizedSelectedPresetId === id) setField("selectedPresetId", null);
+              deletePreset(id);
+            }}
+            onCreate={() => {
+              setManagerOpen(false);
+              setSaveOpen(true);
+            }}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 }
