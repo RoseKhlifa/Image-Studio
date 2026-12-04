@@ -127,22 +127,22 @@ html.dark[data-platform="windows"][data-ui-family="fluent"] {
   .wb { --wb-insp-w: 272px; --wb-hist-w: 264px; }
 }
 
-.wb *, .wb-pop * { box-sizing: border-box; }
-.wb button:disabled, .wb-pop button:disabled { cursor: default; opacity: 0.45; }
-.wb :focus-visible, .wb-pop :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wb *, .wb-pop *, .wb-scrim * { box-sizing: border-box; }
+.wb button:disabled, .wb-pop button:disabled, .wb-scrim button:disabled { cursor: default; opacity: 0.45; }
+.wb :focus-visible, .wb-pop :focus-visible, .wb-scrim :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .wb-num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .wb-grow { flex: 1; min-width: 0; }
 .wb-scroll { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 
 /* lucide 图标：默认 16px，.wb-sm 14px，.wb-xs 12px。 */
-:where(.wb, .wb-pop, .wb-tip) .lucide {
+:where(.wb, .wb-pop, .wb-tip, .wb-scrim) .lucide {
   width: 16px;
   height: 16px;
   flex: none;
   stroke-width: 1.75;
 }
-:where(.wb, .wb-pop, .wb-tip) .lucide.wb-sm { width: 14px; height: 14px; }
-:where(.wb, .wb-pop, .wb-tip) .lucide.wb-xs { width: 12px; height: 12px; }
+:where(.wb, .wb-pop, .wb-tip, .wb-scrim) .lucide.wb-sm { width: 14px; height: 14px; }
+:where(.wb, .wb-pop, .wb-tip, .wb-scrim) .lucide.wb-xs { width: 12px; height: 12px; }
 .wb-spin { animation: wb-spin 0.9s linear infinite; }
 @keyframes wb-spin { to { transform: rotate(360deg); } }
 
@@ -282,7 +282,7 @@ html.dark[data-platform="windows"][data-ui-family="fluent"] {
 :is(#wb-root, #wb-layer) .wb-bare::placeholder { color: var(--fg-3); }
 .wb-sel { position: relative; display: inline-flex; min-width: 0; }
 .wb-sel > .lucide { position: absolute; right: 9px; top: 50%; margin-top: -6px; pointer-events: none; color: var(--fg-2); }
-.wb input[type="range"], .wb-pop input[type="range"] { accent-color: var(--accent); width: 100%; margin: 0; }
+.wb input[type="range"], .wb-pop input[type="range"], .wb-scrim input[type="range"] { accent-color: var(--accent); width: 100%; margin: 0; }
 
 .wb-switch {
   position: relative; width: 40px; height: 20px; border-radius: 10px; flex: none;
@@ -434,8 +434,26 @@ html[data-platform="windows"][data-ui-family="fluent"] .context-menu .context-me
 html[data-platform="windows"][data-ui-family="fluent"] .context-menu .context-menu-item.danger .context-menu-icon { color: inherit; }
 html[data-platform="windows"][data-ui-family="fluent"] .context-menu .context-menu-separator { margin: 4px -4px; background: var(--line); }
 
+/* ---------- shared Modal (history detail, update, prompt import…) in workbench colours ---------- */
+html[data-platform="windows"][data-ui-family="fluent"] .app-modal-backdrop { background: var(--scrim); }
+html[data-platform="windows"][data-ui-family="fluent"] .app-modal-card {
+  border-color: var(--line-2); border-radius: var(--r-lg); background: var(--win);
+  box-shadow: var(--shadow-lg); font-family: var(--font-ui);
+}
+html[data-platform="windows"][data-ui-family="fluent"] .app-modal-header { border-bottom-color: var(--line); }
+
+/* While any dialog is open the caption keeps working (drag, minimise, close),
+   but the tabs and title actions sit under the same dim as the window. */
+html:has(#wb-layer > .wb-scrim, body > .app-modal-backdrop) .windows-titlebar::after {
+  content: ""; position: absolute; inset: 0; background: var(--scrim); pointer-events: none;
+  animation: wb-fade 0.15s ease-out;
+}
+html:has(#wb-layer > .wb-scrim, body > .app-modal-backdrop) .windows-titlebar :is(.wb-tabs, .wb-tab-new, .wb-tb-right) { pointer-events: none; }
+html:has(#wb-layer > .wb-scrim, body > .app-modal-backdrop) .windows-titlebar-buttons { position: relative; z-index: 1; }
+@keyframes wb-fade { from { opacity: 0; } }
+
 @media (prefers-reduced-motion: reduce) {
-  .wb *, .wb *::before, .wb *::after, .wb-pop, .wb-pop * {
+  .wb *, .wb *::before, .wb *::after, .wb-pop, .wb-pop *, .wb-scrim, .wb-scrim *, .windows-titlebar::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
