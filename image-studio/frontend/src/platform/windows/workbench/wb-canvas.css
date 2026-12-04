@@ -1,0 +1,113 @@
+/* 中间一栏：工具栏、选项条、提示条、画布和提示词输入区。 */
+.wb-center {
+  grid-column: 2; grid-row: 2; display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  background: var(--stage);
+}
+
+.wb-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  height: 44px; padding: 0 6px; flex: none; background: var(--win); border-bottom: 1px solid var(--line);
+  container: wb-tb / inline-size;
+}
+.wb-tgroup { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.wb-tgroup > * { flex: none; }
+/* Narrow column (small window with both panes open): 另存为 keeps its icon,
+   fit stays in the zoom menu and copy in the more menu, then the dividers go. */
+@container wb-tb (max-width: 680px) { .wb-toolbar .wb-t, .wb-toolbar .wb-tb-fit { display: none; } }
+@container wb-tb (max-width: 600px) { .wb-toolbar .wb-sep, .wb-toolbar .wb-tb-copy { display: none; } }
+.wb-zoom-btn {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 2px;
+  height: 32px; min-width: 62px; padding: 0 5px 0 8px; border-radius: var(--r-md);
+  font: 500 12px var(--font-num); color: var(--fg-2);
+}
+.wb-zoom-btn:hover:not(:disabled), .wb-zoom-btn[aria-expanded="true"] { background: var(--hover); color: var(--fg); }
+
+.wb-optbar {
+  display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; flex: none; min-width: 0;
+  background: var(--pane); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--fg-2);
+  white-space: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  container: wb-opt / inline-size;
+}
+/* Controls keep their size. As the column narrows the hint goes first, then
+   the button labels (icons keep their tips), and only then does the row scroll. */
+.wb-optbar > * { flex: none; }
+.wb-optbar > .wb-grow { flex: 1 1 0; min-width: 8px; }
+.wb-optbar > .wb-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wb-optbar input[type="range"] { width: 120px; flex: none; }
+.wb-optbar input[type="range"].wb-range-sm { width: 92px; }
+.wb-optbar-val { min-width: 44px; font: 500 11.5px var(--font-num); color: var(--fg); }
+@container wb-opt (max-width: 1180px) { .wb-optbar.is-mask > .wb-hint { display: none; } }
+@container wb-opt (max-width: 1000px) { .wb-optbar.is-mask .wb-btn-ghost .wb-t { display: none; } }
+@container wb-opt (max-width: 900px) { .wb-optbar > .wb-hint { display: none; } }
+@container wb-opt (max-width: 640px) {
+  .wb-optbar .wb-t, .wb-optbar .wb-opt-lbl, .wb-optbar > .wb-sep { display: none; }
+  .wb-optbar input[type="range"] { width: 84px; }
+  .wb-optbar input[type="range"].wb-range-sm { width: 64px; }
+  .wb-optbar-val { min-width: 38px; }
+}
+.wb-swatches { display: flex; align-items: center; gap: 6px; flex: none; }
+.wb-swatch {
+  width: 18px; height: 18px; border-radius: 50%; flex: none;
+  box-shadow: 0 0 0 1px var(--line-2); border: 2px solid var(--card); background: var(--c);
+}
+.wb-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
+
+.wb-infobar {
+  display: flex; align-items: center; gap: 10px; margin: 12px 16px 0; padding: 9px 10px 9px 12px; flex: none;
+  border-radius: var(--r-lg); background: var(--warn-soft); border: 1px solid var(--warn-line); font-size: 12.5px;
+}
+.wb-infobar > .lucide { color: var(--warn); }
+.wb-infobar b { font-weight: 600; margin-right: 6px; }
+.wb-infobar .wb-grow { color: var(--fg-2); overflow-wrap: anywhere; }
+.wb-infobar.is-error { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
+.wb-infobar.is-error > .lucide { color: var(--danger); }
+.wb-infobar > .lucide, .wb-infobar > .wb-btn, .wb-infobar > .wb-icon-btn { flex: none; }
+/* Upstream errors can be long; keep the bar one screen-friendly block. */
+.wb-infobar-msg { white-space: pre-wrap; line-height: 1.5; max-height: 96px; }
+
+.wb-viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+/* CanvasStage fills the viewport. A flat stage colour replaces the animated
+   checkerboard, which also stops the idle repaint. */
+#wb-root .wb-viewport > .stage-host {
+  position: absolute; inset: 0; width: auto; height: auto; margin: 0;
+  border: 0; border-radius: 0; background: var(--stage); box-shadow: none;
+  animation: none; will-change: auto;
+}
+
+.wb-empty {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; padding: 24px; text-align: center;
+}
+.wb-empty-ic {
+  width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center;
+  background: var(--card); color: var(--accent); box-shadow: var(--shadow-sm), 0 0 0 1px var(--line);
+}
+.wb-empty-ic .lucide { width: 24px; height: 24px; stroke-width: 1.5; }
+.wb-empty h3 { margin: 4px 0 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+.wb-empty p { margin: 0; max-width: 420px; color: var(--fg-2); font-size: 13px; line-height: 1.65; text-wrap: balance; }
+.wb-empty-acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.wb-sugg { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; margin-top: 4px; }
+.wb-sugg .wb-hint { margin-right: 2px; }
+.wb-quote { position: absolute; left: 24px; right: 24px; bottom: 14px; text-align: center; font-size: 12px; color: var(--fg-3); }
+.wb-quote-btn { color: inherit; font: inherit; }
+.wb-quote-btn:hover { color: var(--fg-2); }
+
+/* notices sit at the top of the canvas, clear of the composer and side panes.
+   The column creates no stacking context, so this layer also clears the
+   portaled dialogs (z-index ~9000) — the workbench has no global toast host. */
+.wb-toasts {
+  position: absolute; top: 12px; left: 12px; right: 12px; z-index: 9050;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
+}
+.wb-toast {
+  pointer-events: auto; display: flex; align-items: center; gap: 10px; min-width: 240px; max-width: min(440px, 100%);
+  padding: 10px 10px 10px 12px; border-radius: var(--r-lg); background: var(--card); border: 1px solid var(--line-2);
+  box-shadow: var(--shadow-lg); font-size: 12.5px; animation: wb-toast-in 0.18s ease-out;
+}
+.wb-toast-msg { flex: 1; min-width: 0; line-height: 1.45; overflow-wrap: anywhere; cursor: pointer; }
+.wb-toast > .wb-btn, .wb-toast > .wb-icon-btn { flex: none; }
+.wb-toast > .lucide.is-success { color: var(--ok); }
+.wb-toast > .lucide.is-warn { color: var(--warn); }
+.wb-toast > .lucide.is-error { color: var(--danger); }
+.wb-toast > .lucide.is-info { color: var(--accent); }
+@keyframes wb-toast-in { from { opacity: 0; transform: translateY(-6px); } }
