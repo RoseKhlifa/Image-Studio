@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Activity,
   ClipboardPaste,
   Download,
   HelpCircle,
@@ -569,12 +570,22 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
               ].filter(Boolean).join(" · ") || "已保存",
             };
 
-  // 「渠道」小标题和右边的导入 / 新建 / 更多：空列表时在最上面，有配置时排在「分工」下面。
+  // 「渠道」小标题和右边的统计 / 导入 / 新建 / 更多：空列表时在最上面，有配置时排在「分工」下面。
   const channelsHeader = (
     <SettingsSub
       title="渠道"
       actions={(
         <>
+          {profiles.length > 0 ? (
+            <button
+              type="button"
+              className="wb-btn is-sm"
+              data-tip="上游统计|各渠道的成功率、耗时和花费"
+              onClick={() => useStudioStore.getState().openUpstreamStats()}
+            >
+              <Activity className="wb-sm" aria-hidden="true" />统计
+            </button>
+          ) : null}
           <button type="button" className="wb-btn is-sm" onClick={() => void handleImportConfigs()}>
             <Upload className="wb-sm" aria-hidden="true" />导入
           </button>

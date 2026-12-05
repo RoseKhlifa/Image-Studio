@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type React from "react";
-import { ChevronDown, LoaderCircle, Monitor, Moon, Plus, RefreshCw, Settings, Sun, WandSparkles, X } from "lucide-react";
+import { Activity, ChevronDown, LoaderCircle, Monitor, Moon, Plus, RefreshCw, Settings, Sun, WandSparkles, X } from "lucide-react";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
 import { aiChannelUnavailableReason, aiTextModelOf, canServeAI, describeAIChannel } from "../../../lib/profiles";
@@ -102,19 +102,29 @@ export function WbTitleActions() {
   return (
     <div className="wb-tb-right">
       <WbUpstreamPill />
+      <WbStatsButton />
       <WbThemeButton />
       <WbSettingsButton />
     </div>
   );
 }
 
+function WbStatsButton() {
+  const openUpstreamStats = useStudioStore((state) => state.openUpstreamStats);
+  return (
+    <button type="button" className="wb-icon-btn" aria-label="上游统计" data-tip="上游统计|成功率、耗时、花费和每个请求" onClick={openUpstreamStats}>
+      <Activity />
+    </button>
+  );
+}
+
 function WbUpstreamPill() {
   const {
     profiles, activeProfileId, aiProfileId, apiKey, baseURL, imageModelID, isTestingKey,
-    setActiveProfile, setAIProfile, testAPIKey, openUpstreamConfig, pushToast,
+    setActiveProfile, setAIProfile, testAPIKey, openUpstreamConfig, openUpstreamStats, pushToast,
   } = useStudioFields([
     "profiles", "activeProfileId", "aiProfileId", "apiKey", "baseURL", "imageModelID", "isTestingKey",
-    "setActiveProfile", "setAIProfile", "testAPIKey", "openUpstreamConfig", "pushToast",
+    "setActiveProfile", "setAIProfile", "testAPIKey", "openUpstreamConfig", "openUpstreamStats", "pushToast",
   ]);
   const flyout = useFlyout();
   const active = profiles.find((profile) => profile.id === activeProfileId) ?? null;
@@ -233,16 +243,29 @@ function WbUpstreamPill() {
             {isTestingKey ? <LoaderCircle className="wb-sm wb-spin" /> : <RefreshCw className="wb-sm" />}
             {isTestingKey ? "正在测试" : "测试连接"}
           </button>
-          <button
-            type="button"
-            className="wb-btn is-sm"
-            onClick={() => {
-              flyout.close();
-              openUpstreamConfig("app");
-            }}
-          >
-            管理上游…
-          </button>
+          <div className="wb-up-foot-end">
+            <button
+              type="button"
+              className="wb-btn is-sm"
+              onClick={() => {
+                flyout.close();
+                openUpstreamStats();
+              }}
+            >
+              <Activity className="wb-sm" />
+              统计
+            </button>
+            <button
+              type="button"
+              className="wb-btn is-sm"
+              onClick={() => {
+                flyout.close();
+                openUpstreamConfig("app");
+              }}
+            >
+              管理上游…
+            </button>
+          </div>
         </div>
       </Flyout>
     </>

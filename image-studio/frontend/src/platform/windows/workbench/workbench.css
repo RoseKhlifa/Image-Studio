@@ -387,6 +387,7 @@ html.dark .wb-sb-star { color: #f2c14e; }
 .wb-up-empty.is-warn { display: flex; align-items: flex-start; gap: 6px; padding-top: 4px; color: var(--warn); line-height: 1.45; }
 .wb-up-empty.is-warn svg { flex: none; margin-top: 2px; }
 .wb-up-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 4px 2px; margin-top: 4px; border-top: 1px solid var(--line); }
+.wb-up-foot-end { display: flex; align-items: center; gap: 6px; }
 
 /* ---------- tooltip ---------- */
 .wb-tip {
