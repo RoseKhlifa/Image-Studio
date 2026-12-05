@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { PromptImportDialogState } from "../../../app/hooks/useDesktopPromptImport";
 import { useStudioStore } from "../../../state/studioStore";
+import { WbRawResponseDialog } from "./WbRawResponseDialog";
 import { onWbSettingsPageRequest, type WbSettingsPageId } from "./wbSettingsPages";
 
 const WbSettingsDialog = lazy(() => import("./WbSettingsDialog").then((module) => ({ default: module.WbSettingsDialog })));
@@ -38,6 +39,7 @@ export function WbDialogGates({ promptImport }: { promptImport: PromptImportDial
       <WbStoreGate when={(state) => state.appUpdateModalOpen && state.appUpdate !== null}>
         <WbAppUpdateDialog />
       </WbStoreGate>
+      <WbRawErrorGate />
       {promptImport.open ? (
         <Suspense fallback={null}>
           <WbPromptImportDialog dialog={promptImport} />
@@ -48,6 +50,15 @@ export function WbDialogGates({ promptImport }: { promptImport: PromptImportDial
 }
 
 type StudioState = ReturnType<typeof useStudioStore.getState>;
+
+// The raw text behind a friendly error toast (the connection test's
+// 「原始报错」).
+function WbRawErrorGate() {
+  const view = useStudioStore((state) => state.rawErrorView);
+  const close = useStudioStore((state) => state.closeRawError);
+  if (!view) return null;
+  return <WbRawResponseDialog text={view.text} path={view.path} onClose={close} />;
+}
 
 // Mounts its child only while the store condition holds.
 function WbStoreGate({ when, children }: { when: (state: StudioState) => boolean; children: React.ReactNode }) {
