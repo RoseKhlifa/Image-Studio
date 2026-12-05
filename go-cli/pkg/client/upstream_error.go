@@ -53,3 +53,15 @@ func isPermanentHTTPFailure(err error) bool {
 	}
 	return false
 }
+
+// withUpstreamCode appends the upstream's error code to its message unless
+// the message already names it. The code (insufficient_quota,
+// invalid_api_key, ...) still says what went wrong when the message is
+// localized or vague, and the app reads it to explain the error.
+func withUpstreamCode(message, code string) string {
+	code = strings.TrimSpace(code)
+	if code == "" || strings.Contains(message, code) {
+		return message
+	}
+	return fmt.Sprintf("%s (code: %s)", message, code)
+}

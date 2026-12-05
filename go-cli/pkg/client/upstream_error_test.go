@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -88,5 +89,39 @@ func TestUpstreamBodyPreviewFoldsAndCutsLongBodies(t *testing.T) {
 	}
 	if (&UpstreamHTTPError{StatusCode: 502}).Error() != "upstream HTTP 502" {
 		t.Fatal("an empty body should leave just the status")
+	}
+}
+
+func TestImagesAPIErrorKeepsTheUpstreamCode(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTooManyRequests)
+		fmt.Fprint(w, `{"error":{"message":"You exceeded your current quota.","type":"insufficient_quota","code":"insufficient_quota"}}`)
+	}))
+	defer srv.Close()
+
+	_, err := RequestImagesAPIWithPartial(context.Background(), Options{
+		APIKey:  "sk-test",
+		Prompt:  "cat",
+		BaseURL: srv.URL,
+		APIMode: APIModeImages,
+	}, &bytes.Buffer{}, nil, nil)
+	// A 429 alone could be a rate limit; the code says the money ran out.
+	want := "上游返回 429:You exceeded your current quota. (code: insufficient_quota)"
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+}
+
+func TestWithUpstreamCodeLeavesMessagesThatNameTheirCode(t *testing.T) {
+	cases := map[[2]string]string{
+		{"Invalid API key", "invalid_api_key"}:        "Invalid API key (code: invalid_api_key)",
+		{"model_not_found: gpt-x", "model_not_found"}: "model_not_found: gpt-x",
+		{"Invalid API key", "  "}:                     "Invalid API key",
+	}
+	for in, want := range cases {
+		if got := withUpstreamCode(in[0], in[1]); got != want {
+			t.Fatalf("withUpstreamCode(%q, %q) = %q, want %q", in[0], in[1], got, want)
+		}
 	}
 }
