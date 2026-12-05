@@ -361,6 +361,8 @@ html.dark .wb-sb-star { color: #f2c14e; }
 .wb-mi > .lucide { color: var(--fg-2); }
 .wb-mi-label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .wb-mi .wb-kbd, .wb-mi .wb-mi-check, .wb-mi .wb-mi-meta { margin-left: auto; }
+/* 有数字又有勾：数字靠右贴着勾，不要被两个 auto 边距挤到中间。 */
+.wb-mi .wb-mi-meta + .wb-mi-check { margin-left: 0; }
 .wb-mi .wb-mi-check { color: var(--accent); visibility: hidden; }
 .wb-mi[aria-checked="true"] .wb-mi-check { visibility: visible; }
 .wb-mi .wb-mi-meta { font: 11px var(--font-num); color: var(--fg-3); }
