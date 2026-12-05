@@ -719,6 +719,35 @@ html.dark .stream-preview-badge {
   font-size: 11px;
   white-space: nowrap;
 }
+/* 生成失败的那一格:保留在原位,不可点选。 */
+.batch-grid-tile.failed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px;
+  cursor: default;
+  border-color: color-mix(in srgb, var(--danger) 36%, var(--border));
+  background: color-mix(in srgb, var(--danger) 7%, var(--surface));
+}
+.batch-grid-failed-label {
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 700;
+}
+.batch-grid-failed-note {
+  max-width: 100%;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
 .batch-grid-overlay.single-pending {
   padding: 22px 24px 24px;
   gap: 14px;

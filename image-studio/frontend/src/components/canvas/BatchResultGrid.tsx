@@ -2,10 +2,24 @@ import type { HistoryItem } from "../../types/domain";
 import { historyPreviewSrc, isGIFImage, useBlobURL } from "../../lib/images";
 import { DragExportHandle } from "./DragExportHandle";
 
-export type BatchGridSlot =
-  | { type: "result"; item: HistoryItem }
-  | { type: "preview"; item: HistoryItem }
-  | { type: "pending"; id: string };
+// 格子的定义和排布逻辑放在 state/runGridSlots.ts,桌面端和安卓端共用。
+import type { BatchGridSlot } from "../../state/runGridSlots";
+
+export type { BatchGridSlot };
+
+export type BatchResultGridProps = {
+  items: HistoryItem[];
+  slots?: BatchGridSlot[];
+  currentId: string | null;
+  onSelect: (item: HistoryItem) => void | Promise<void>;
+  onClose: () => void;
+  showClose?: boolean;
+  title?: string;
+  selectedIds?: Set<string>;
+  onToggleSelect?: (item: HistoryItem) => void;
+  selectionMode?: boolean;
+  livePreview?: boolean;
+};
 
 export function BatchResultGrid({
   items,
@@ -19,22 +33,11 @@ export function BatchResultGrid({
   onToggleSelect,
   selectionMode = false,
   livePreview = false,
-}: {
-  items: HistoryItem[];
-  slots?: BatchGridSlot[];
-  currentId: string | null;
-  onSelect: (item: HistoryItem) => void | Promise<void>;
-  onClose: () => void;
-  showClose?: boolean;
-  title?: string;
-  selectedIds?: Set<string>;
-  onToggleSelect?: (item: HistoryItem) => void;
-  selectionMode?: boolean;
-  livePreview?: boolean;
-}) {
+}: BatchResultGridProps) {
   const gridSlots = slots ?? items.map((item) => ({ type: "result", item }) satisfies BatchGridSlot);
   const singlePendingPreview = livePreview && gridSlots.length === 1 && gridSlots[0]?.type === "pending";
-  const singleLivePreview = livePreview && gridSlots.length === 1 && gridSlots[0]?.type !== "pending";
+  const singleLivePreview = livePreview && gridSlots.length === 1
+    && (gridSlots[0]?.type === "preview" || gridSlots[0]?.type === "result");
   const columns = singleLivePreview || singlePendingPreview ? 1 : gridSlots.length <= 4 ? 2 : 3;
   const rows = Math.min(3, Math.ceil(Math.max(gridSlots.length, 1) / columns));
   const scrollGrid = !singleLivePreview && !singlePendingPreview && gridSlots.length > 9;
@@ -83,6 +86,9 @@ export function BatchResultGrid({
         {gridSlots.map((slot, index) => {
           if (slot.type === "pending") {
             return <PendingGridTile key={slot.id} index={index} singleLayout={singleLivePreview} />;
+          }
+          if (slot.type === "failed") {
+            return <FailedGridTile key={slot.id} index={index} message={slot.message} />;
           }
           return (
             <BatchGridTile
@@ -175,6 +181,17 @@ function PendingGridTile({ index, singleLayout }: { index: number; singleLayout:
       <span className="batch-grid-pending-ring" />
       <span className="batch-grid-pending-label">{singleLayout ? "等待第一张预览" : "等待预览"}</span>
       {singleLayout ? <span className="batch-grid-single-note pending-note">收到首帧后，这里会自动切成实时预览画面。</span> : null}
+    </div>
+  );
+}
+
+// 失败的那一路留在原位,不能点选;完整原因放在 title 里悬停可看。
+function FailedGridTile({ index, message }: { index: number; message: string }) {
+  return (
+    <div className="batch-grid-tile failed" aria-label={`第 ${index + 1} 张生成失败`} title={message}>
+      <span className="batch-grid-index">{index + 1}</span>
+      <span className="batch-grid-failed-label">生成失败</span>
+      <span className="batch-grid-failed-note">{message}</span>
     </div>
   );
 }
