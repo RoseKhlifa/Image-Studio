@@ -1,8 +1,9 @@
 import { useState } from "react";
 import {
-  ArchiveRestore, FileText, ListPlus, RotateCw, ScanSearch, Settings, Sparkles, X,
+  ArchiveRestore, FileJson, FileText, ListPlus, RotateCw, ScanSearch, Settings, Sparkles, X,
 } from "lucide-react";
 import { useStudioStore } from "../../state/studioStore";
+import { UpstreamErrorSummary, UpstreamRawError, useUpstreamErrorView } from "../../components/common/UpstreamErrorDetails";
 import { pickAIProfile } from "../../lib/profiles";
 import { useStudioFields } from "../../state/useStudioFields";
 import { OpenFile } from "../runtime/host";
@@ -69,6 +70,7 @@ export function AndroidPhoneComposePanel({
   ]);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [templateManagerOpen, setTemplateManagerOpen] = useState(false);
+  const errorView = useUpstreamErrorView(errorMessage ?? "");
   const [parametersOpen, setParametersOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const promptTemplates = useStudioStore((s) => s.promptTemplates);
@@ -204,7 +206,9 @@ export function AndroidPhoneComposePanel({
       {errorMessage ? (
         <section className="platform-card border border-red-500/18 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-200">
           <div className="flex items-start gap-2">
-            <div className="flex-1 whitespace-pre-wrap leading-relaxed">{errorMessage}</div>
+            <div className="flex-1 whitespace-pre-wrap leading-relaxed">
+              {errorView.info ? <UpstreamErrorSummary info={errorView.info} /> : errorMessage}
+            </div>
             <button
               type="button"
               onClick={clearError}
@@ -214,7 +218,7 @@ export function AndroidPhoneComposePanel({
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-          {(errorCanRetry && lastPayload && !isRunning) || errorRawPath ? (
+          {(errorCanRetry && lastPayload && !isRunning) || errorRawPath || errorView.info ? (
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {errorCanRetry && lastPayload && !isRunning ? (
                 <button
@@ -223,6 +227,16 @@ export function AndroidPhoneComposePanel({
                   className="platform-pill inline-flex items-center gap-1 bg-red-500/15 px-2.5 py-1 text-[11px] transition-colors hover:bg-red-500/25"
                 >
                   <RotateCw className="h-3 w-3" /> 重试
+                </button>
+              ) : null}
+              {errorView.info ? (
+                <button
+                  type="button"
+                  onClick={errorView.toggleRaw}
+                  aria-expanded={errorView.showRaw}
+                  className="platform-pill inline-flex items-center gap-1 px-2.5 py-1 text-[11px] ring-1 ring-red-500/30 transition-colors hover:bg-red-500/10"
+                >
+                  <FileJson className="h-3 w-3" /> {errorView.showRaw ? "收起原始报错" : "原始报错"}
                 </button>
               ) : null}
               {errorRawPath ? (
@@ -237,6 +251,7 @@ export function AndroidPhoneComposePanel({
               ) : null}
             </div>
           ) : null}
+          {errorView.info && errorView.showRaw ? <UpstreamRawError message={errorMessage} /> : null}
         </section>
       ) : null}
 
