@@ -354,16 +354,23 @@ function isLocalFailure(p: Parsed): boolean {
   return p.status === undefined && p.codes.length === 0 && !/返回/.test(p.text);
 }
 
+// The first rule that matches, or null. The status rules come last and only
+// when asked for.
+function classify(text: string, byStatus: boolean): { kind: UpstreamErrorKind; parsed: Parsed } | null {
+  const parsed = parse(text);
+  if (LEAVE_AS_IS.test(parsed.text)) return null;
+  const rules = isLocalFailure(parsed) ? [...NETWORK_RULES, ...MESSAGE_RULES] : MESSAGE_RULES;
+  const match = rules.find(([, test]) => test(parsed)) ?? (byStatus ? STATUS_RULES.find(([, test]) => test(parsed)) : undefined);
+  return match ? { kind: match[0], parsed } : null;
+}
+
 // Returns null when nothing matches; callers then show the raw text as is.
 export function describeUpstreamError(raw: string | null | undefined): UpstreamErrorInfo | null {
   const text = String(raw ?? "").trim();
   if (!text) return null;
-  const parsed = parse(text);
-  if (LEAVE_AS_IS.test(parsed.text)) return null;
-  const rules = isLocalFailure(parsed) ? [...NETWORK_RULES, ...MESSAGE_RULES, ...STATUS_RULES] : [...MESSAGE_RULES, ...STATUS_RULES];
-  const match = rules.find(([, test]) => test(parsed));
-  if (!match) return null;
-  const kind = match[0];
+  const found = classify(text, true);
+  if (!found) return null;
+  const { kind, parsed } = found;
   const copy = COPY[kind];
   return {
     kind,
@@ -373,6 +380,14 @@ export function describeUpstreamError(raw: string | null | undefined): UpstreamE
     ...(parsed.status ? { status: parsed.status } : {}),
     raw: text,
   };
+}
+
+// What the current rules read from the wording of a saved error, leaving the
+// status out. Saved texts are cut short, so a kind that rests on the status
+// alone may be worse than the one saved with the full text; null then.
+export function upstreamErrorKindFromMessage(raw: string | null | undefined): UpstreamErrorKind | null {
+  const text = String(raw ?? "").trim();
+  return text ? classify(text, false)?.kind ?? null : null;
 }
 
 // One line for toasts and notifications: the title, plus the status when

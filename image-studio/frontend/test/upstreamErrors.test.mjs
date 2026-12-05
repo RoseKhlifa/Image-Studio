@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { describeUpstreamError, upstreamErrorHeadline } from "../src/lib/upstreamErrors.ts";
+import { describeUpstreamError, upstreamErrorHeadline, upstreamErrorKindFromMessage } from "../src/lib/upstreamErrors.ts";
 
 // A relay in front of ChatGPT's image tool turns its refusal into an SSE
 // error event, after a few empty keep-alive events. The Go client puts the
@@ -223,4 +223,13 @@ test("links and request paths in a message do not count as keywords", () => {
   assert.equal(describeUpstreamError("上游返回 429:Please try again in 20s. See https://platform.openai.com/account/billing").kind, "rate_limited");
   // "/v1/models" in the probe's text is a path, not a model error.
   assert.equal(describeUpstreamError("上游 /v1/models 返回 404: Not Found").kind, "endpoint_unsupported");
+});
+
+test("a saved error is read again from its wording, not from its status", () => {
+  assert.equal(upstreamErrorKindFromMessage(policyRefusal(POLICY_REFUSAL_EN)), "content_blocked");
+  assert.equal(upstreamErrorKindFromMessage("post: Post \"https://api.example.top/v1/responses\": context deadline exceeded"), "network_timeout");
+  assert.equal(describeUpstreamError("上游返回 HTTP 400").kind, "bad_request");
+  assert.equal(upstreamErrorKindFromMessage("上游返回 HTTP 400"), null);
+  assert.equal(upstreamErrorKindFromMessage("context canceled"), null);
+  assert.equal(upstreamErrorKindFromMessage(""), null);
 });
