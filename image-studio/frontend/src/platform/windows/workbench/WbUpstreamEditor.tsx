@@ -12,6 +12,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Tag,
+  WandSparkles,
 } from "lucide-react";
 import {
   REASONING_EFFORT_OPTIONS,
@@ -22,7 +23,7 @@ import {
   type UpstreamProfile,
   type UpstreamProvider,
 } from "../../../types/domain";
-import { apiModeLabel, requestPolicyLabel, upstreamProviderLabel } from "../../../lib/profiles";
+import { DEFAULT_TEXT_MODEL, apiModeLabel, requestPolicyLabel, upstreamProviderLabel } from "../../../lib/profiles";
 import {
   formatUpstreamModelLabel,
   preferredModelsForAPIMode,
@@ -42,8 +43,9 @@ import {
 import { Flyout, MenuHeader, MenuItem, MenuSeparator, useFlyout } from "./wbPrimitives";
 
 // 单条上游配置的编辑区。字段和老的 UpstreamProfileEditor 一一对应：
-// 主卡片放名称、服务商、BASE_URL、API Key、请求模型 ID（和 Responses 的推理
-// 强度），其余按「兼容与传输」「并发与失败切换」两个折叠卡分组。
+// 主卡片放名称、服务商、BASE_URL、API Key、模型（Images API 时生图模型和 AI
+// 文字模型分开填，Responses API 时一个请求模型两边共用，外加推理强度），其余按
+// 「兼容与传输」「并发与失败切换」两个折叠卡分组。
 // 改字段只动草稿，点保存才落盘。
 
 const PROVIDER_OPTIONS: ReadonlyArray<SettingSelectOption<UpstreamProvider>> = [
@@ -52,9 +54,11 @@ const PROVIDER_OPTIONS: ReadonlyArray<SettingSelectOption<UpstreamProvider>> = [
   { value: "grok", label: upstreamProviderLabel("grok") },
 ];
 
+// 生图默认走 Images API（兼容面最广），放在前面。AI 优化和反推不受这个影响，
+// 始终走 Responses。
 const API_MODE_OPTIONS: ReadonlyArray<SettingSelectOption<APIMode>> = [
+  { value: "images", label: "Images API（推荐）" },
   { value: "responses", label: "Responses API" },
-  { value: "images", label: "Images API" },
 ];
 
 const TRANSPORT_OPTIONS: ReadonlyArray<SettingSelectOption<ResponsesTransport>> = [
@@ -121,12 +125,17 @@ export function WbUpstreamEditor({
     : [];
   const modelValue = isResponses ? draft.textModelID : draft.imageModelID;
   const modelPlaceholder = isResponses
-    ? "留空=默认 gpt-5.5"
+    ? `留空=默认 ${DEFAULT_TEXT_MODEL}`
     : provider === "google"
       ? "例如 gemini-3.1-flash-image"
       : provider === "grok"
         ? "例如 grok-imagine-image"
         : "留空=默认 gpt-image-2.6-sunburst";
+  // Images API 的 OpenAI 兼容渠道也能兼任 AI 渠道（走 /v1/responses），
+  // 所以文字模型单独一栏；Responses 时请求模型两边共用，不再重复。
+  const showTextModel = isOpenAI && !isResponses;
+  const textModels = modelCatalog ? (modelCatalog.text.length > 0 ? modelCatalog.text : modelCatalog.all) : [];
+  const modelTitle = !isOpenAI ? "请求模型 ID" : isResponses ? "请求模型" : "生图模型";
 
   const fallbackOptions: Array<SettingSelectOption<string>> = [{ value: "", label: "不自动切备用上游" }];
   for (const profile of profiles) {
@@ -227,13 +236,15 @@ export function WbUpstreamEditor({
 
         <SettingCard
           icon={<ImageIcon aria-hidden="true" />}
-          title="请求模型 ID"
-          description={<>留空就用默认模型。拉取列表走宿主侧请求 <span className="wb-num">{provider === "google" ? "/v1beta/models" : "/v1/models"}</span>，不受浏览器跨域影响</>}
+          title={modelTitle}
+          description={isResponses
+            ? <>Responses 请求用这个模型，AI 优化和反推也用它。拉取列表走宿主侧请求 <span className="wb-num">/v1/models</span>，不受浏览器跨域影响</>
+            : <>留空就用默认模型。拉取列表走宿主侧请求 <span className="wb-num">{provider === "google" ? "/v1beta/models" : "/v1/models"}</span>，不受浏览器跨域影响</>}
           className="wb-up-pair"
         >
           <input
             className="wb-input wb-num"
-            aria-label="请求模型 ID"
+            aria-label={modelTitle}
             value={modelValue}
             placeholder={modelPlaceholder}
             spellCheck={false}
@@ -248,6 +259,32 @@ export function WbUpstreamEditor({
             onSelect={(id) => onPatch(isResponses ? { textModelID: id } : { imageModelID: id })}
           />
         </SettingCard>
+
+        {showTextModel ? (
+          <SettingCard
+            icon={<WandSparkles aria-hidden="true" />}
+            title="AI 文字模型"
+            description={<>这条渠道负责 AI 优化和反推时用，请求走 <span className="wb-num">/v1/responses</span>。留空就用默认模型</>}
+            className="wb-up-pair"
+          >
+            <input
+              className="wb-input wb-num"
+              aria-label="AI 文字模型"
+              value={draft.textModelID}
+              placeholder={`留空=默认 ${DEFAULT_TEXT_MODEL}`}
+              spellCheck={false}
+              onChange={(event) => onPatch({ textModelID: event.target.value })}
+            />
+            <ModelPicker
+              loading={loadingModels}
+              loaded={!!modelCatalog}
+              models={textModels}
+              selectedId={draft.textModelID}
+              onLoad={onLoadModels}
+              onSelect={(id) => onPatch({ textModelID: id })}
+            />
+          </SettingCard>
+        ) : null}
 
         {isResponses ? (
           <SettingCard
@@ -274,8 +311,8 @@ export function WbUpstreamEditor({
             <SettingRow
               title="请求协议"
               description={draft.apiMode === "responses"
-                ? "需要 key 拥有所填请求模型的权限。SSE 保活可防 Cloudflare 524"
-                : "标准 generations / edits，兼容性最广；key 用 image-2 / image API 分组"}
+                ? "生图走 Responses 的 image_generation 工具，需要 key 有所填请求模型的权限。SSE 保活可防 Cloudflare 524"
+                : "生图走标准 generations / edits，兼容性最广，推荐。AI 优化和反推不受影响，始终走 Responses"}
             >
               <SettingSelect<APIMode>
                 label="请求协议"
