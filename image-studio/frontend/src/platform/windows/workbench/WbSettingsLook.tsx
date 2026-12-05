@@ -2,6 +2,7 @@ import { Palette, ZoomIn } from "lucide-react";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
 import type { ThemeMode } from "../../../types/domain";
+import { systemAppearanceHint } from "../../index";
 import { SettingCard, SettingSelect, SettingsGroup, SettingsPage, type SettingSelectOption } from "./WbSettingsKit";
 import { Seg, type SegOption } from "./wbPrimitives";
 
@@ -26,7 +27,7 @@ export function WbSettingsLook({ hidden }: { hidden?: boolean }) {
   return (
     <SettingsPage hidden={hidden}>
       <SettingsGroup>
-        <SettingCard icon={<Palette />} title="主题" description="跟随系统会随 Windows 的浅色、深色设置切换">
+        <SettingCard icon={<Palette />} title="主题" description={systemAppearanceHint}>
           <SettingSelect
             label="主题"
             value={theme}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type React from "react";
 import { FolderOpen, ImagePlus } from "lucide-react";
 import { useStudioStore } from "../../../state/studioStore";
+import { pasteShortcutLabel, submitShortcutLabel } from "../../index";
 
 // Prompt starters, same wording as the approved demo.
 const SUGGESTIONS: ReadonlyArray<{ label: string; text: string }> = [
@@ -62,7 +63,7 @@ export function WbEmptyState() {
         <ImagePlus />
       </div>
       <h3>从一句话开始</h3>
-      <p>在下面写提示词，按 Ctrl+Enter 生成。也可以把图片拖进来或按 Ctrl+V 粘贴，直接改成图生图。</p>
+      <p>在下面写提示词，按 {submitShortcutLabel} 生成。也可以把图片拖进来或按 {pasteShortcutLabel} 粘贴，直接改成图生图。</p>
       <div className="wb-empty-acts">
         <button type="button" className="wb-btn" onClick={() => fileRef.current?.click()}>
           <FolderOpen className="wb-sm" />

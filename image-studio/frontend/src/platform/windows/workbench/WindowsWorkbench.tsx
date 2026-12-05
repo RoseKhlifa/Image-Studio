@@ -1,8 +1,11 @@
 // Shared tokens and controls load before the panel styles, so a panel rule
 // wins over a generic one of equal weight (e.g. .wb-prompt over .wb-bare).
 import "./workbench.css";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
 import type { PromptImportDialogState } from "../../../app/hooks/useDesktopPromptImport";
+import { usePlatform } from "../../context";
+import { MacTitleBarGate } from "../../macos/MacTitleBar";
+import { useMacAppMenu } from "../../macos/useMacAppMenu";
 import { WindowsTitleBarGate } from "../WindowsTitleBarGate";
 import { WbCanvasNotices, WbCanvasToolbar, WbCanvasViewport, WbOptionsBar } from "./WbCanvas";
 import { WbComposer } from "./WbComposer";
@@ -16,12 +19,19 @@ import { useWbTooltip } from "./useWbTooltip";
 import { cx, usePersistentFlag } from "./wbPrimitives";
 import { flashInspectorSection, WorkbenchLayoutContext, type InspectorTarget, type WorkbenchLayout } from "./workbenchLayout";
 
-// Windows main window: caption with tabs, parameter inspector, canvas column
-// (toolbar, canvas, prompt composer), history, status bar. Focus mode hides
-// both side panels and the composer; fullscreen keeps only the toolbar and
-// the canvas. Ctrl+Enter still generates in both (useGlobalShortcuts).
+const WbFAQDialog = lazy(() => import("./WbFAQDialog").then((module) => ({ default: module.WbFAQDialog })));
+
+// Main window on Windows and macOS: title bar with tabs, parameter inspector,
+// canvas column (toolbar, canvas, prompt composer), history, status bar.
+// Focus mode hides both side panels and the composer; fullscreen keeps only
+// the toolbar and the canvas. Ctrl/⌘+Enter still generates in both
+// (useGlobalShortcuts). On macOS the window keeps its traffic lights and the
+// native menu bar drives the same commands (useMacAppMenu).
 export function WindowsWorkbench({ fullscreen, promptImport }: { fullscreen: boolean; promptImport: PromptImportDialogState }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const { platform } = usePlatform();
+  const macWindow = platform === "macos";
+  const [helpOpen, setHelpOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = usePersistentFlag("image-studio.wb.inspector", true);
   const [historyOpen, setHistoryOpen] = usePersistentFlag("image-studio.wb.history", true);
   const [focusMode, setFocusMode] = useState(false);
@@ -64,6 +74,14 @@ export function WindowsWorkbench({ fullscreen, promptImport }: { fullscreen: boo
   // when it mounts, which a display:none box cannot measure.
   const showComposer = !focusMode && !fullscreen;
 
+  useMacAppMenu({
+    enabled: macWindow,
+    handlers: { layout, openHelp: () => setHelpOpen(true) },
+    inspectorShown: showInspector,
+    historyShown: showHistory,
+    focusMode,
+  });
+
   return (
     <WorkbenchLayoutContext.Provider value={layout}>
       <div
@@ -71,7 +89,9 @@ export function WindowsWorkbench({ fullscreen, promptImport }: { fullscreen: boo
         ref={rootRef}
         className={cx("wb", !showInspector && "no-insp", !showHistory && "no-hist", fullscreen && "is-fullscreen")}
       >
-        <WindowsTitleBarGate leading={<WbWorkspaceTabs />} trailing={<WbTitleActions />} />
+        {macWindow
+          ? <MacTitleBarGate leading={<WbWorkspaceTabs />} trailing={<WbTitleActions />} />
+          : <WindowsTitleBarGate leading={<WbWorkspaceTabs />} trailing={<WbTitleActions />} />}
         {showInspector ? <WbInspector /> : null}
         <section className="wb-center" aria-label="画布">
           <WbCanvasToolbar />
@@ -84,6 +104,11 @@ export function WindowsWorkbench({ fullscreen, promptImport }: { fullscreen: boo
         {fullscreen ? null : <WbStatusBar />}
       </div>
       <WbDialogGates promptImport={promptImport} />
+      {helpOpen ? (
+        <Suspense fallback={null}>
+          <WbFAQDialog open onClose={() => setHelpOpen(false)} />
+        </Suspense>
+      ) : null}
       <WbConfirmHost />
     </WorkbenchLayoutContext.Provider>
   );

@@ -2,6 +2,7 @@ import { Plus, X } from "lucide-react";
 import type { SourceImage } from "../../../types/domain";
 import { useBlobURL } from "../../../lib/images";
 import { useStudioFields } from "../../../state/useStudioFields";
+import { pasteShortcutLabel } from "../../index";
 import { useWorkbenchLayout } from "./workbenchLayout";
 
 // Source thumbnails for 图生图: the first image is the source, the rest ride
@@ -42,7 +43,7 @@ export function WbComposerSources() {
         <Plus />
       </button>
       {sources.length === 0 ? (
-        <span className="wb-ref-hint">点 + 选图，或把图片拖进窗口、按 Ctrl+V 粘贴</span>
+        <span className="wb-ref-hint">点 + 选图，或把图片拖进窗口、按 {pasteShortcutLabel} 粘贴</span>
       ) : null}
     </div>
   );

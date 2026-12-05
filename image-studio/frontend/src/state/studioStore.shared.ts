@@ -6,7 +6,8 @@ import {
 } from "../platform/runtime/host";
 import type { ThemeMode, HistoryItem, Annotation } from "../types/domain";
 import type { ModeConfig } from "./studioStore.types";
-import { isWindows } from "../platform";
+import { isWindows, platform } from "../platform";
+import { setMacAppearance } from "../platform/macos/macWindow";
 import { ACTIVE_PROFILE_LS_KEY, PROFILES_LS_KEY, tryParseProfile } from "../lib/profiles";
 export { loadStoredAIProfileId, persistAIProfileId } from "../lib/profiles";
 import type { UpstreamProfile } from "../types/domain";
@@ -67,6 +68,8 @@ export function applyTheme(theme: ThemeMode) {
     else if (theme === "dark") WindowSetDarkTheme();
     else WindowSetLightTheme();
   }
+  // Traffic lights, menus and open/save panels follow the in-app theme.
+  if (platform === "macos") setMacAppearance(theme);
   if (theme === "system") bindSystemThemeListener();
 }
 

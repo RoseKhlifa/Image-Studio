@@ -1,0 +1,447 @@
+/* macOS 工作台：布局和 Windows 版相同（标题栏 / [参数 | 画布 + 提示词 | 历史] / 状态栏），
+   换成 macOS 的系统字体、系统配色和控件形状：
+   - 窗口保留系统的红绿灯（TitleBarHiddenInset），标题栏高度和左侧留白按红绿灯的实际位置计算
+     （--mac-titlebar-h / --mac-lights-w，见 macWindow.ts），全屏时不留白；
+   - 菜单和右键菜单是半透明毛玻璃、悬停蓝色高亮，勾选标记在左侧；
+   - 输入框聚焦时是外圈的蓝色焦点环，开关、单选、复选框、分段控件按 macOS 的样子画；
+   - 设置页是系统设置那样的分组列表；滚动条用系统的浮动滚动条（index.css 里不套自绘样式）。
+   所有规则都挂在 html[data-platform="macos"] 下面，开发服务器同时加载 Windows 样式也互不影响。 */
+
+/* ---------- tokens ---------- */
+html[data-platform="macos"][data-ui-family="apple"] {
+  --win: #ececec;
+  --pane: #f3f3f3;
+  --card: #ffffff;
+  --stage: #dedede;
+  --raised: #ffffff;
+  --fg: #1d1d1f;
+  --fg-2: #5f5f64;
+  --fg-3: #8e8e93;
+  --line: rgb(0 0 0 / 0.1);
+  --line-2: rgb(0 0 0 / 0.17);
+  --hover: rgb(0 0 0 / 0.05);
+  --press: rgb(0 0 0 / 0.09);
+  --track: rgb(0 0 0 / 0.065);
+  --accent: #007aff;
+  --accent-2: #0a6fe0;
+  --on-accent: #ffffff;
+  --accent-soft: rgb(0 122 255 / 0.12);
+  --accent-line: rgb(0 122 255 / 0.5);
+  --focus-ring: rgb(0 122 255 / 0.45);
+  --ok: #248a3d;
+  --warn: #b25000;
+  --danger: #d70015;
+  --danger-fill: #ff3b30;
+  --warn-soft: #fff3df;
+  --warn-line: rgb(178 80 0 / 0.24);
+  --danger-soft: rgb(255 59 48 / 0.09);
+  --scrim: rgb(0 0 0 / 0.18);
+  --close-bg: #ff3b30;
+  --close-fg: #ffffff;
+  --menu-bg: rgb(246 246 246 / 0.84);
+  --menu-edge: 0 0 0 0.5px rgb(0 0 0 / 0.18);
+  --tip-bg: rgb(248 248 248 / 0.96);
+  --selection: #b3d7ff;
+  --ctl-edge: 0 0 0 0.5px rgb(0 0 0 / 0.16), 0 0.5px 1.5px rgb(0 0 0 / 0.1);
+  --shadow-sm: 0 0.5px 1.5px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.05);
+  --shadow-md: 0 1px 3px rgb(0 0 0 / 0.07), 0 8px 24px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 0 0 0.5px rgb(0 0 0 / 0.14), 0 12px 32px rgb(0 0 0 / 0.18), 0 32px 80px rgb(0 0 0 / 0.14);
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+  --font-num: ui-monospace, "SF Mono", SFMono-Regular, Menlo, "PingFang SC", monospace;
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 10px;
+  --r-xl: 12px;
+  /* 旧组件（右键菜单、共用弹窗）也跟着换字体。 */
+  --title-font: var(--font-ui);
+  --body-font: var(--font-ui);
+  --mono-font: var(--font-num);
+}
+
+html.dark[data-platform="macos"][data-ui-family="apple"] {
+  --win: #2a2a2a;
+  --pane: #242424;
+  --card: #323232;
+  --stage: #191919;
+  --raised: #5e5e62;
+  --fg: #f5f5f7;
+  --fg-2: #b2b2b7;
+  --fg-3: #86868b;
+  --line: rgb(255 255 255 / 0.1);
+  --line-2: rgb(255 255 255 / 0.16);
+  --hover: rgb(255 255 255 / 0.07);
+  --press: rgb(255 255 255 / 0.11);
+  --track: rgb(255 255 255 / 0.08);
+  --accent: #0a84ff;
+  --accent-2: #3a9bff;
+  --on-accent: #ffffff;
+  --accent-soft: rgb(10 132 255 / 0.2);
+  --accent-line: rgb(10 132 255 / 0.6);
+  --focus-ring: rgb(10 132 255 / 0.55);
+  --ok: #32d74b;
+  --warn: #ff9f0a;
+  --danger: #ff453a;
+  --danger-fill: #ff453a;
+  --warn-soft: rgb(255 159 10 / 0.12);
+  --warn-line: rgb(255 159 10 / 0.3);
+  --danger-soft: rgb(255 69 58 / 0.14);
+  --scrim: rgb(0 0 0 / 0.4);
+  --menu-bg: rgb(42 42 42 / 0.8);
+  --menu-edge: 0 0 0 0.5px rgb(0 0 0 / 0.7), inset 0 0 0 0.5px rgb(255 255 255 / 0.14);
+  --tip-bg: rgb(44 44 46 / 0.97);
+  --selection: #3f638b;
+  --ctl-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.1), 0 0 0 0.5px rgb(0 0 0 / 0.45), 0 0.5px 1.5px rgb(0 0 0 / 0.3);
+  --shadow-sm: 0 0.5px 1.5px rgb(0 0 0 / 0.4), 0 0 0 0.5px rgb(0 0 0 / 0.3);
+  --shadow-md: 0 0 0 0.5px rgb(255 255 255 / 0.06), 0 8px 24px rgb(0 0 0 / 0.45);
+  --shadow-lg: 0 0 0 0.5px rgb(255 255 255 / 0.1), 0 0 0 1px rgb(0 0 0 / 0.5), 0 28px 72px rgb(0 0 0 / 0.6);
+}
+
+/* ---------- shell ---------- */
+html[data-platform="macos"] .wb {
+  grid-template-rows: var(--mac-titlebar-h, 52px) minmax(0, 1fr) 28px;
+  font: 400 13px/1.45 var(--font-ui);
+}
+html[data-platform="macos"] .wb.is-fullscreen { grid-template-rows: 0 minmax(0, 1fr) 0; }
+html[data-platform="macos"] :is(.wb, .wb-pop, .wb-scrim) :focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 0; }
+html[data-platform="macos"] :is(.wb, .wb-pop, .wb-scrim, .wb-tip) ::selection { background: var(--selection); }
+/* 系统的浮动滚动条：滚动时出现，跟随「显示滚动条」设置。 */
+html[data-platform="macos"] .wb-scroll { scrollbar-width: auto; scrollbar-color: auto; }
+/* Mac 应用里只有链接才用手形光标；折叠行、缩略图、复选框、下拉框都用箭头。 */
+html[data-platform="macos"] :is(
+  .wb-fold > summary, .wb-sexp > summary, .wb-check, .wb-tile, .wb-tile .wb-b-count, .wb-hd-thumb,
+  .wb-htl-thumb, .wb-sv-tile, .wb-run-hit, .wb-toast-msg, .cursor-pointer
+) { cursor: default; }
+html[data-platform="macos"] :is(#wb-root, #wb-layer) :is(.wb-select, .wb-check > input) { cursor: default; }
+
+/* ---------- title bar ---------- */
+html[data-platform="macos"] .mac-titlebar {
+  --wails-draggable: no-drag;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  position: relative;
+  z-index: 11000;
+  display: flex;
+  align-items: center;
+  height: var(--mac-titlebar-h, 52px);
+  min-width: 0;
+  padding-right: 10px;
+  color: var(--fg);
+  background: var(--win);
+  border-bottom: 1px solid var(--line);
+  user-select: none;
+  -webkit-user-select: none;
+}
+html[data-platform="macos"] .mac-titlebar-drag {
+  --wails-draggable: drag;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* 红绿灯所在的位置，只占地方。 */
+html[data-platform="macos"] .mac-titlebar-lights { flex: none; width: var(--mac-lights-w, 84px); height: 100%; }
+html[data-platform="macos"] .mac-titlebar-name { flex: none; padding-left: 4px; font-size: 13px; font-weight: 600; letter-spacing: -0.01em; }
+/* 窗口不在前台时标题和工具栏内容变淡，和系统窗口一样。 */
+html[data-platform="macos"] .mac-titlebar[data-active="false"] .mac-titlebar-name { color: var(--fg-3); }
+html[data-platform="macos"] .mac-titlebar[data-active="false"] :is(.wb-tabs, .wb-tb-right) { opacity: 0.6; }
+html[data-platform="macos"] .mac-titlebar .wb-tabs { margin-left: 8px; gap: 4px; }
+html[data-platform="macos"] .mac-titlebar .wb-tab { height: 28px; border-radius: 7px; }
+html[data-platform="macos"] .mac-titlebar .wb-tab.is-active { background: rgb(255 255 255 / 0.72); box-shadow: var(--shadow-sm); }
+html.dark[data-platform="macos"] .mac-titlebar .wb-tab.is-active { background: rgb(255 255 255 / 0.12); box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.08), 0 0 0 0.5px rgb(0 0 0 / 0.4); }
+html[data-platform="macos"] .mac-titlebar .wb-tb-right { gap: 4px; }
+html[data-platform="macos"] .mac-titlebar .wb-icon-btn { width: 30px; height: 28px; }
+html[data-platform="macos"] .mac-titlebar .wb-up-pill { height: 28px; border: 0; border-radius: 7px; box-shadow: var(--ctl-edge); }
+html.dark[data-platform="macos"] .mac-titlebar .wb-up-pill { background: rgb(255 255 255 / 0.09); }
+
+/* While a dialog is open the title bar still drags the window, but its
+   buttons sit under the same dim as the page. */
+html[data-platform="macos"]:has(#wb-layer > .wb-scrim, body > .app-modal-backdrop) .mac-titlebar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  pointer-events: none;
+  animation: wb-fade 0.15s ease-out;
+}
+html[data-platform="macos"]:has(#wb-layer > .wb-scrim, body > .app-modal-backdrop) .mac-titlebar :is(.wb-tabs, .wb-tab-new, .wb-tb-right) { pointer-events: none; }
+
+/* ---------- buttons ---------- */
+html[data-platform="macos"] .wb-btn {
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--card);
+  box-shadow: var(--ctl-edge);
+  font-size: 13px;
+  font-weight: 400;
+}
+html.dark[data-platform="macos"] .wb-btn { background: rgb(255 255 255 / 0.14); }
+html[data-platform="macos"] .wb-btn:active:not(:disabled) { background: color-mix(in srgb, var(--card), var(--fg) 10%); }
+html.dark[data-platform="macos"] .wb-btn:active:not(:disabled) { background: rgb(255 255 255 / 0.22); }
+html[data-platform="macos"] .wb-btn.is-sm { font-size: 12px; }
+
+/* The default button: accent fill with the faint top sheen of an Aqua button. */
+html[data-platform="macos"] .wb-btn-primary {
+  background-color: var(--accent);
+  background-image: linear-gradient(rgb(255 255 255 / 0.14), rgb(255 255 255 / 0));
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 0.5px 1.5px rgb(0 0 0 / 0.16);
+  font-weight: 500;
+}
+html[data-platform="macos"] .wb-btn-primary:hover:not(:disabled) { background-color: var(--accent-2); }
+html[data-platform="macos"] .wb-btn-primary.is-running {
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: var(--ctl-edge);
+}
+html.dark[data-platform="macos"] .wb-btn-primary.is-running { background: rgb(255 255 255 / 0.14); }
+html[data-platform="macos"] .wb-btn-primary.is-running:hover:not(:disabled) { background: color-mix(in srgb, var(--card), var(--fg) 5%); }
+html.dark[data-platform="macos"] .wb-btn-primary.is-running:hover:not(:disabled) { background: rgb(255 255 255 / 0.2); }
+html[data-platform="macos"] .wb-btn-primary.is-danger { background-color: var(--danger-fill); color: #fff; }
+html[data-platform="macos"] .wb-btn-primary.is-danger:hover:not(:disabled) { background-color: color-mix(in srgb, var(--danger-fill), #000 8%); }
+html[data-platform="macos"] .wb-btn-primary kbd { font-family: var(--font-ui); font-size: 11px; letter-spacing: 0.04em; }
+
+html[data-platform="macos"] .wb-icon-btn[aria-pressed="true"],
+html[data-platform="macos"] .wb-icon-btn[aria-expanded="true"] { background: var(--press); color: var(--accent); }
+
+/* ---------- segmented control ---------- */
+html[data-platform="macos"] .wb-seg { padding: 2px; gap: 0; border-radius: 7px; background: var(--track); }
+html[data-platform="macos"] .wb-seg > button { border-radius: 5px; font-size: 12px; }
+html[data-platform="macos"] .wb-seg > button[aria-pressed="true"] { background: var(--raised); box-shadow: var(--shadow-sm); }
+html.dark[data-platform="macos"] .wb-seg > button[aria-pressed="true"] { box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.12), 0 0.5px 1.5px rgb(0 0 0 / 0.4); }
+
+/* ---------- text fields, pop-up buttons ---------- */
+html[data-platform="macos"] :is(#wb-root, #wb-layer) :is(.wb-input, .wb-textarea, .wb-select) {
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background-color: var(--card);
+  font-size: 13px;
+}
+html.dark[data-platform="macos"] :is(#wb-root, #wb-layer) :is(.wb-input, .wb-textarea) { background-color: rgb(255 255 255 / 0.05); }
+html[data-platform="macos"] :is(#wb-root, #wb-layer) :is(.wb-input, .wb-textarea, .wb-select):focus {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+html[data-platform="macos"] :is(#wb-root, #wb-layer) .wb-input.wb-num { font-family: var(--font-num); font-size: 12px; }
+/* 下拉框画成 macOS 的弹出按钮：白底、细边、右侧上下双箭头。 */
+html[data-platform="macos"] :is(#wb-root, #wb-layer) .wb-select {
+  border-color: transparent;
+  box-shadow: var(--ctl-edge);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12' viewBox='0 0 8 12' fill='none' stroke='%23000' stroke-opacity='.6' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.25 4.5 4 1.75 6.75 4.5M1.25 7.5 4 10.25 6.75 7.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 8px 12px;
+}
+html.dark[data-platform="macos"] :is(#wb-root, #wb-layer) .wb-select {
+  background-color: rgb(255 255 255 / 0.14);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12' viewBox='0 0 8 12' fill='none' stroke='%23fff' stroke-opacity='.75' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.25 4.5 4 1.75 6.75 4.5M1.25 7.5 4 10.25 6.75 7.5'/%3E%3C/svg%3E");
+}
+html[data-platform="macos"] :is(#wb-root, #wb-layer) .wb-select:focus { border-color: transparent; box-shadow: var(--ctl-edge), 0 0 0 3px var(--focus-ring); }
+html[data-platform="macos"] .wb-sel > .lucide { display: none; }
+/* 搜索框：聚焦时外圈焦点环，代替 Windows 的底部蓝线。 */
+html[data-platform="macos"] :is(.wb-search, .wb-mdl-search) { border-radius: 7px; }
+html[data-platform="macos"] :is(.wb-search, .wb-mdl-search):focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--focus-ring); }
+
+/* ---------- switch, radio, checkbox ---------- */
+html[data-platform="macos"] .wb-switch {
+  width: 32px;
+  height: 18px;
+  border: 0;
+  border-radius: 9px;
+  background: rgb(0 0 0 / 0.1);
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.08);
+  transition: background-color 0.18s ease;
+}
+html.dark[data-platform="macos"] .wb-switch { background: rgb(255 255 255 / 0.17); box-shadow: none; }
+html[data-platform="macos"] .wb-switch::after {
+  top: 1px;
+  left: 1px;
+  width: 16px;
+  height: 16px;
+  background: #fff;
+  box-shadow: 0 0.5px 1.5px rgb(0 0 0 / 0.3), 0 0 0 0.5px rgb(0 0 0 / 0.06);
+  transition: transform 0.18s ease;
+}
+html[data-platform="macos"] .wb-switch[aria-checked="true"] { background: var(--accent); box-shadow: none; }
+html[data-platform="macos"] .wb-switch[aria-checked="true"]::after { transform: translateX(14px); background: #fff; }
+
+html[data-platform="macos"] .wb-radio {
+  border: 0;
+  background: var(--card);
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.28), inset 0 0.5px 1px rgb(0 0 0 / 0.06);
+}
+html.dark[data-platform="macos"] .wb-radio { background: rgb(255 255 255 / 0.12); box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.1), 0 0 0 0.5px rgb(0 0 0 / 0.4); }
+html[data-platform="macos"] :is(.wb-up-opt, .wb-ps-target)[aria-checked="true"] .wb-radio {
+  border: 0;
+  background: radial-gradient(circle, #fff 0 3px, transparent 3.5px), var(--accent);
+  box-shadow: none;
+}
+
+html[data-platform="macos"] .wb-check-box {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--card);
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.28), inset 0 0.5px 1px rgb(0 0 0 / 0.06);
+}
+html.dark[data-platform="macos"] .wb-check-box { background: rgb(255 255 255 / 0.12); box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.1), 0 0 0 0.5px rgb(0 0 0 / 0.4); }
+html[data-platform="macos"] .wb-check > input:checked + .wb-check-box { background: var(--accent); box-shadow: none; color: #fff; }
+html[data-platform="macos"] .wb-check > input:focus-visible + .wb-check-box { outline: 3px solid var(--focus-ring); outline-offset: 0; }
+html[data-platform="macos"] .wb-check-box > .lucide { width: 12px; height: 12px; }
+
+/* ---------- menus and popovers: translucent, accent highlight ---------- */
+/* The title bar is 52px tall and stays above dialogs (z-index 11000) so it can
+   drag the window. Menus and tooltips opened from it drop over its lower edge,
+   so on macOS they sit above it. */
+html[data-platform="macos"] .wb-pop {
+  z-index: 11100;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: var(--menu-bg);
+  -webkit-backdrop-filter: blur(28px) saturate(1.8);
+  backdrop-filter: blur(28px) saturate(1.8);
+  box-shadow: var(--menu-edge), 0 10px 30px rgb(0 0 0 / 0.2), 0 2px 6px rgb(0 0 0 / 0.08);
+  font: 400 13px/1.45 var(--font-ui);
+  animation: wb-mac-pop-in 0.12s ease-out;
+}
+@keyframes wb-mac-pop-in { from { opacity: 0; } }
+/* Menu items keep a left gutter for the checkmark, like every Mac menu. */
+html[data-platform="macos"] .wb-mi {
+  position: relative;
+  height: 24px;
+  padding: 0 12px 0 24px;
+  gap: 8px;
+  border-radius: 5px;
+  font-size: 13px;
+}
+html[data-platform="macos"] .wb-mi:hover:not(:disabled),
+html[data-platform="macos"] .wb-mi:focus-visible { background: var(--accent); color: #fff; outline: none; }
+html[data-platform="macos"] .wb-mi:is(:hover:not(:disabled), :focus-visible) :is(.lucide, .wb-kbd, .wb-mi-meta) { color: inherit; }
+html[data-platform="macos"] .wb-mi.is-danger:is(:hover:not(:disabled), :focus-visible) { color: #fff; }
+html[data-platform="macos"] .wb-mi .wb-mi-check {
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0;
+  color: inherit;
+  stroke-width: 2.4;
+}
+html[data-platform="macos"] .wb-mi .wb-kbd { font-family: var(--font-ui); font-size: 12.5px; color: var(--fg-3); letter-spacing: 0.06em; }
+html[data-platform="macos"] .wb-msep { height: 1px; margin: 5px 10px; background: var(--line); }
+html[data-platform="macos"] .wb-mhead { padding: 6px 10px 3px; font-size: 11.5px; font-weight: 600; color: var(--fg-3); }
+html[data-platform="macos"] .wb-up-opt { border-radius: 6px; }
+
+/* The shared right-click menu (history thumbnails). */
+html[data-platform="macos"][data-ui-family="apple"] .context-menu {
+  z-index: 11100;
+  padding: 5px;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: var(--menu-bg);
+  -webkit-backdrop-filter: blur(28px) saturate(1.8);
+  backdrop-filter: blur(28px) saturate(1.8);
+  box-shadow: var(--menu-edge), 0 10px 30px rgb(0 0 0 / 0.2), 0 2px 6px rgb(0 0 0 / 0.08);
+  font-family: var(--font-ui);
+}
+html[data-platform="macos"][data-ui-family="apple"] .context-menu .context-menu-item {
+  height: 24px;
+  padding: 0 12px 0 8px;
+  gap: 8px;
+  border-radius: 5px;
+  font-size: 13px;
+  color: var(--fg);
+}
+html[data-platform="macos"][data-ui-family="apple"] .context-menu .context-menu-item:hover:not(:disabled) { background: var(--accent); color: #fff; }
+html[data-platform="macos"][data-ui-family="apple"] .context-menu .context-menu-icon { color: var(--fg-2); }
+html[data-platform="macos"][data-ui-family="apple"] .context-menu .context-menu-item:hover:not(:disabled) .context-menu-icon { color: inherit; }
+html[data-platform="macos"][data-ui-family="apple"] .context-menu .context-menu-item.danger { color: var(--danger); }
+html[data-platform="macos"][data-ui-family="apple"] .context-menu .context-menu-item.danger .context-menu-icon { color: inherit; }
+html[data-platform="macos"][data-ui-family="apple"] .context-menu .context-menu-item.danger:hover:not(:disabled) { background: var(--accent); color: #fff; }
+html[data-platform="macos"][data-ui-family="apple"] .context-menu .context-menu-separator { margin: 5px 10px; background: var(--line); }
+
+/* ---------- tooltip ---------- */
+html[data-platform="macos"] .wb-tip {
+  z-index: 11200;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--tip-bg);
+  box-shadow: var(--menu-edge), 0 4px 14px rgb(0 0 0 / 0.14);
+  font: 400 12px/1.35 var(--font-ui);
+}
+html[data-platform="macos"] .wb-tip.is-long { padding: 8px 10px; line-height: 1.55; }
+
+/* ---------- dialogs ---------- */
+html[data-platform="macos"] .wb-scrim { background: var(--scrim); font-family: var(--font-ui); }
+html[data-platform="macos"] .wb-dlg {
+  border: 0;
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-lg);
+}
+html[data-platform="macos"] .wb-dlg-title { font-size: 15px; letter-spacing: -0.01em; }
+html[data-platform="macos"] .wb-dlg-foot { background: transparent; }
+html[data-platform="macos"] .wb-dlg.is-window .wb-dlg-foot { background: transparent; }
+html[data-platform="macos"] .wb-dlg-icon { border-radius: 8px; }
+
+/* Shared Modal (old dialogs still opened from the workbench). */
+html[data-platform="macos"][data-ui-family="apple"] .app-modal-backdrop { background: var(--scrim); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-platform="macos"][data-ui-family="apple"] .app-modal-card {
+  border-color: transparent;
+  border-radius: var(--r-xl);
+  background: var(--card);
+  box-shadow: var(--shadow-lg);
+  font-family: var(--font-ui);
+}
+html[data-platform="macos"][data-ui-family="apple"] .app-modal-header { border-bottom-color: var(--line); }
+
+/* ---------- settings: sidebar + grouped lists, as in System Settings ---------- */
+html[data-platform="macos"] .wb-set-nav { gap: 1px; padding: 14px 10px; }
+html[data-platform="macos"] .wb-set-nav > h2 { margin: 2px 0 12px 8px; font-size: 13px; }
+html[data-platform="macos"] .wb-set-nav > button { height: 28px; padding: 0 8px; gap: 8px; border-radius: 6px; font-size: 13px; color: var(--fg); }
+html[data-platform="macos"] .wb-set-nav > button > .lucide { color: var(--accent); }
+html[data-platform="macos"] .wb-set-nav > button[aria-current="page"] { background: var(--accent); color: #fff; font-weight: 400; }
+html[data-platform="macos"] .wb-set-nav > button[aria-current="page"] > .lucide { color: inherit; }
+html[data-platform="macos"] .wb-set-nav > button[aria-current="page"]::before { display: none; }
+html[data-platform="macos"] .wb-set-top > h3 { font-size: 17px; font-weight: 600; }
+
+html[data-platform="macos"] .wb-scards { gap: 0; }
+html[data-platform="macos"] .wb-scards,
+html[data-platform="macos"] .wb-about {
+  border: 0;
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: 0 0 0 0.5px var(--line-2), 0 0.5px 1px rgb(0 0 0 / 0.04);
+  overflow: hidden;
+}
+html.dark[data-platform="macos"] :is(.wb-scards, .wb-about) { background: rgb(255 255 255 / 0.045); box-shadow: 0 0 0 0.5px var(--line-2); }
+html[data-platform="macos"] .wb-about + .wb-scards { margin-top: 12px; }
+html[data-platform="macos"] .wb-scard {
+  min-height: 46px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+/* 行与行之间一条细线，从文字开始，左侧图标那一列不画。 */
+html[data-platform="macos"] .wb-scards > * + * { box-shadow: inset 46px 0 0 var(--card), inset 0 1px 0 var(--line); }
+html.dark[data-platform="macos"] .wb-scards > * + * { box-shadow: inset 0 1px 0 var(--line); }
+html[data-platform="macos"] .wb-sexp-body { border: 0; border-radius: 0; background: transparent; box-shadow: inset 0 1px 0 var(--line); }
+html[data-platform="macos"] .wb-scard > .lucide { color: var(--accent); }
+html[data-platform="macos"] .wb-s-sub > h4 { font-size: 13px; }
+html[data-platform="macos"] .wb-s-note { border-radius: 8px; }
+
+/* ---------- panes, status bar ---------- */
+html[data-platform="macos"] .wb-pane-head h2 { font-size: 13px; }
+html[data-platform="macos"] .wb-statusbar { font-size: 11.5px; }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-platform="macos"] :is(.wb-pop, .wb-switch, .wb-switch::after, .mac-titlebar::after) {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

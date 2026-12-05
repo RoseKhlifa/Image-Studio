@@ -21,6 +21,8 @@ import { historyFullSrc, isGIFImage, orderedNavigationItemsForCurrent, sortHisto
 import { DragExportHandle } from "./DragExportHandle";
 import { MaskOverlayLayer } from "./MaskOverlayLayer";
 import { AnimatedCanvasImage } from "./AnimatedCanvasImage";
+import { macWheelZoomFactor, wheelZoomFactor, zoomCanvasViewAt } from "./canvasZoom";
+import { useMacPinchZoom } from "./useMacPinchZoom";
 
 // 画布的三个可替换件:空状态、运行 / 结果网格、流式预览角标。不传就用各平台
 // 现有的那一套(macOS / Linux / 安卓),Windows 工作台传自己的版本。
@@ -186,6 +188,11 @@ function CanvasStageContent({
   // centered by default. userView is reset whenever currentImage.id changes.
   const [userView, setUserView] = useState<{ scale: number; x: number; y: number } | null>(null);
   const view = userView ?? { scale: fit.scale, x: fit.x, y: fit.y };
+  // The view the next wheel or pinch step builds on. setView updates it at
+  // once, so a burst of events (trackpad momentum) that arrives before React
+  // renders again still adds up instead of each starting from the same view.
+  const latestViewRef = useRef(view);
+  latestViewRef.current = view;
 
   // Imperatively push the latest fit onto the Konva Stage *after* React commits
   // and *before* paint. This is the belt-and-suspenders fix: even if React
@@ -277,30 +284,28 @@ function CanvasStageContent({
   // setView is the only writer of userView. Treat any explicit pan/zoom as a
   // user override; auto-recenter happens by resetting to null elsewhere.
   function setView(v: { scale: number; x: number; y: number }) {
+    latestViewRef.current = v;
     setUserView(v);
   }
 
-  // Mouse wheel zoom around cursor.
+  // Mouse wheel zoom around cursor. On a Mac the zoom follows the distance
+  // scrolled, so trackpads and Magic Mice zoom smoothly; a sideways scroll
+  // leaves the zoom alone everywhere.
   function onWheel(e: Konva.KonvaEventObject<WheelEvent>) {
     e.evt.preventDefault();
     const stage = stageRef.current;
     if (!stage) return;
-    const oldScale = view.scale;
     const pointer = stage.getPointerPosition();
     if (!pointer) return;
-    const mousePointTo = {
-      x: (pointer.x - view.x) / oldScale,
-      y: (pointer.y - view.y) / oldScale,
-    };
-    const direction = e.evt.deltaY > 0 ? -1 : 1;
-    const factor = 1.15;
-    const newScale = Math.max(0.05, Math.min(8, direction > 0 ? oldScale * factor : oldScale / factor));
-    setView({
-      scale: newScale,
-      x: pointer.x - mousePointTo.x * newScale,
-      y: pointer.y - mousePointTo.y * newScale,
-    });
+    const factor = isMac ? macWheelZoomFactor(e.evt) : wheelZoomFactor(e.evt);
+    if (factor === 1) return;
+    const current = latestViewRef.current;
+    setView(zoomCanvasViewAt(current, pointer, current.scale * factor));
   }
+
+  // Trackpad pinch on a Mac.
+  const [canvasWrap, setCanvasWrap] = useState<HTMLDivElement | null>(null);
+  useMacPinchZoom({ element: canvasWrap, enabled: isMac, getView: () => latestViewRef.current, setView });
 
   function stagePointerToImageCoord(): { x: number; y: number } | null {
     const stage = stageRef.current;
@@ -605,7 +610,7 @@ function CanvasStageContent({
         // its (potentially very large) layout footprint cannot push back on the
         // stage-host's grid-derived width. stage-host stays bounded by the grid
         // track; this wrapper takes whatever size stage-host gives it via inset:0.
-        <div className="stage-canvas-wrap" style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
+        <div ref={setCanvasWrap} className="stage-canvas-wrap" style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
         {animated && image ? <AnimatedCanvasImage image={image} stageRef={stageRef} view={view} /> : null}
         <Stage
           ref={stageRef}

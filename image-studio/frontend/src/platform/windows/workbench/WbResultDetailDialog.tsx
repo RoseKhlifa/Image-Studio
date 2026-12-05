@@ -10,6 +10,7 @@ import {
 import { historyPreviewSrc, isGIFImage, useBlobURL } from "../../../lib/images";
 import { saveHistoryItemAs } from "../../../lib/saveResultImage";
 import { openOutputLocationForPlatform } from "../../../platform/android/bridge";
+import { revealInFolderLabel } from "../../../platform";
 import { usePlatform } from "../../../platform/context";
 import { canRevealFile, OpenOutputDir, RevealFile } from "../../../platform/runtime/host";
 import { useStudioFields } from "../../../state/useStudioFields";
@@ -216,7 +217,7 @@ export function WbResultDetailDialog() {
                 {canRevealFile() ? (
                   <button type="button" className="wb-btn is-sm" onClick={() => revealInFolder(savedPath)}>
                     <FolderOpen className="wb-sm" />
-                    在文件夹中显示
+                    {revealInFolderLabel}
                   </button>
                 ) : null}
               </div>
