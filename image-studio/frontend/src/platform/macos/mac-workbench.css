@@ -106,6 +106,12 @@ html[data-platform="macos"] :is(.wb, .wb-pop, .wb-scrim) :focus-visible { outlin
 html[data-platform="macos"] :is(.wb, .wb-pop, .wb-scrim, .wb-tip) ::selection { background: var(--selection); }
 /* 系统的浮动滚动条：滚动时出现，跟随「显示滚动条」设置。 */
 html[data-platform="macos"] .wb-scroll { scrollbar-width: auto; scrollbar-color: auto; }
+/* Mac 应用里只有链接才用手形光标；折叠行、缩略图、复选框、下拉框都用箭头。 */
+html[data-platform="macos"] :is(
+  .wb-fold > summary, .wb-sexp > summary, .wb-check, .wb-tile, .wb-tile .wb-b-count, .wb-hd-thumb,
+  .wb-htl-thumb, .wb-sv-tile, .wb-run-hit, .wb-toast-msg, .cursor-pointer
+) { cursor: default; }
+html[data-platform="macos"] :is(#wb-root, #wb-layer) :is(.wb-select, .wb-check > input) { cursor: default; }
 
 /* ---------- title bar ---------- */
 html[data-platform="macos"] .mac-titlebar {
