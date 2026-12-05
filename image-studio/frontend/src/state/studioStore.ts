@@ -853,6 +853,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   resultGridOpen: false,
   historyRailCollapsed: false,
   historyTimelineOpen: false,
+  upstreamStatsOpen: false,
 
   tool: "pan",
   brushSize: 30,
@@ -2655,6 +2656,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     mediaActions.openHistoryTimeline();
   },
   closeHistoryTimeline: () => mediaActions.closeHistoryTimeline(),
+  openUpstreamStats: () => set({ upstreamStatsOpen: true }),
+  closeUpstreamStats: () => set({ upstreamStatsOpen: false }),
   pruneHistoryOlderThanDays: async (days) => mediaActions.pruneHistoryOlderThanDays(days),
   rotateCurrent: async (degrees) => mediaActions.rotateCurrent(degrees),
   flipCurrent: async (horizontal) => mediaActions.flipCurrent(horizontal),
