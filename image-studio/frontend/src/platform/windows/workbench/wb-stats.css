@@ -211,7 +211,8 @@ html[data-platform="macos"] .wb-st-tip {
 .wb-st-table col.c-time { width: 120px; }
 .wb-st-table col.c-model { width: 164px; }
 .wb-st-table col.c-tier { width: 62px; }
-.wb-st-table col.c-status { width: 200px; }
+/* 状态要放下「上游暂时不可用 503 第 2 次」这样最长的一组，原因不被挤成省略号。 */
+.wb-st-table col.c-status { width: 240px; }
 .wb-st-table col.c-num { width: 78px; }
 .wb-st-table col.c-count { width: 84px; }
 .wb-st-table col.c-rate { width: 140px; }
