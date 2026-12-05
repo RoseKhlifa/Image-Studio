@@ -85,6 +85,13 @@ export interface Stroke {
   erase?: boolean;
 }
 
+export interface RawErrorView {
+  // The error as the app received it.
+  text: string;
+  // The raw response file the request wrote, when there is one.
+  path?: string | null;
+}
+
 export interface UndoEntry {
   label: string;
   undo: (s: StudioState) => Partial<StudioState>;
@@ -339,6 +346,12 @@ export interface StudioState {
   // without changing which profile generates or optimizes.
   testAPIKey: (profileId?: string) => Promise<void>;
   isTestingKey: boolean;
+  // An error's original text (and its raw response file, when the request
+  // wrote one), opened from a toast or a notice that shows the friendly
+  // version.
+  rawErrorView: RawErrorView | null;
+  showRawError: (view: RawErrorView) => void;
+  closeRawError: () => void;
   isOptimizingPrompt: boolean;
   isInferringPrompt: boolean;
   optimizePrompt: () => Promise<void>;

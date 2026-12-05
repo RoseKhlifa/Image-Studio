@@ -67,9 +67,11 @@ function startJob(options) {
   }
   return { jobId: options.requestedJobId };
 }
+let probeError = "";
 globalThis.window = { runtime: {}, go: { backend: { Service: {
   Generate: startJob, Edit: startJob,
   Cancel(jobId) { emitLocalEvent(`error:${jobId}`, { message: "context canceled" }); },
+  async ProbeUpstream() { throw new Error(probeError); },
 } } } };
 
 const bundle = await import(pathToFileURL(`${output}/store.mjs`));
@@ -87,8 +89,8 @@ test.beforeEach(async () => {
     imageModelID: "gpt-image-1", mode: "generate", batchCount: 1, savePromptSuppressed: true,
     completionSound: { enabled: true, mode: "default", customName: "", customDataURL: "" },
     completionNotification: { enabled: true },
-    pushToast(text, kind) {
-      store.setState((state) => ({ toasts: [...state.toasts, { text, kind }] }));
+    pushToast(text, kind, ttl, action) {
+      store.setState((state) => ({ toasts: [...state.toasts, { text, kind, action }] }));
     },
   });
 });
@@ -131,8 +133,12 @@ test("concurrent generation failures alert once and settle the real counters", a
   assert.equal(sounds.length, 1);
   assert.equal(notifications.length, 1);
   assert.match(notifications[0].title, /生成失败/);
-  assert.equal(notifications[0].body, "HTTP 503");
-  assert.equal(store.getState().toasts.filter((toast) => toast.kind === "error").length, 1);
+  // The toast and the notification name the cause and what to do; the slots
+  // keep the raw text for the tooltip and the raw view.
+  assert.match(notifications[0].body, /^上游暂时不可用（HTTP 503）\n.*稍后再试/);
+  const errorToasts = store.getState().toasts.filter((toast) => toast.kind === "error");
+  assert.equal(errorToasts.length, 1);
+  assert.equal(errorToasts[0].text, "生成失败:上游暂时不可用（HTTP 503）");
   // 三路全失败:格子数保持 3,每格记一条原因,网格照样是三格。
   const failedSlots = store.getState().runSlots[store.getState().activeWorkspaceId];
   assert.equal(failedSlots.count, 3);
@@ -165,4 +171,25 @@ test("user cancellation through the real native event route stays silent", async
   assert.equal(notifications.length, 0);
   // 主动取消不算失败:格子上不留「生成失败」。
   assert.deepEqual(store.getState().runSlots[store.getState().activeWorkspaceId].failures, {});
+});
+
+test("a failed connection test names the cause and keeps the raw error one click away", async () => {
+  probeError = "上游 /v1/models 返回 401: Invalid API key";
+  await store.getState().testAPIKey();
+  assert.equal(store.getState().isTestingKey, false);
+  const failures = store.getState().toasts.filter((toast) => toast.kind === "error");
+  assert.equal(failures.length, 1);
+  assert.match(failures[0].text, /^连接失败:API Key 无效（HTTP 401）。上游拒绝了这个 Key/);
+  assert.equal(failures[0].action.label, "原始报错");
+  failures[0].action.onClick();
+  assert.deepEqual(store.getState().rawErrorView, { text: "上游 /v1/models 返回 401: Invalid API key" });
+  store.getState().closeRawError();
+  assert.equal(store.getState().rawErrorView, null);
+});
+
+test("a connection error nobody recognizes is shown as it came", async () => {
+  probeError = "something odd happened";
+  await store.getState().testAPIKey();
+  const failures = store.getState().toasts.filter((toast) => toast.kind === "error");
+  assert.deepEqual(failures.map((toast) => [toast.text, toast.action]), [["连接失败:something odd happened", undefined]]);
 });

@@ -228,6 +228,7 @@ import { createConfigBackupActions } from "./studioStore.configBackup";
 import { createWorkspaceActions } from "./studioStore.workspaces";
 import { createImageActions } from "./studioStore.images";
 import { saveHistoryItemToDirectory, saveHistoryItemToDirectoryAs } from "../lib/saveResultImage";
+import { describeUpstreamError, upstreamErrorHeadline } from "../lib/upstreamErrors";
 import {
   currentImageIdForWorkspaceSnapshot,
   removeStreamPreview,
@@ -978,6 +979,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   openSettings: () => set({ settingsOpen: true, upstreamModalOpen: false }),
   closeSettings: () => set({ settingsOpen: false }),
   isTestingKey: false,
+  rawErrorView: null,
+  showRawError: (view) => set({ rawErrorView: view }),
+  closeRawError: () => set({ rawErrorView: null }),
   isOptimizingPrompt: false,
   isInferringPrompt: false,
   upstreamModalOpen: false,
@@ -2707,7 +2711,17 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       }
     } catch (e: any) {
       set({ isTestingKey: false });
-      s.pushToast(`${label}连接失败:${e?.message ?? e}`, "error", 6000);
+      const message = String(e?.message ?? e);
+      const info = describeUpstreamError(message);
+      if (!info) {
+        s.pushToast(`${label}连接失败:${message}`, "error", 6000);
+        return;
+      }
+      // The cause and what to do, with the upstream's own words one click away.
+      s.pushToast(`${label}连接失败:${upstreamErrorHeadline(info)}。${info.hint}`, "error", 12000, {
+        label: "原始报错",
+        onClick: () => get().showRawError({ text: message }),
+      });
     }
   },
 
@@ -2916,11 +2930,15 @@ async function launchOneJob(
   const notifyFailure = (message: string) => {
     if (!snapshot.failureAlert(message)) return;
     const state = store.getState();
-    state.pushToast(`生成失败:${message}`, "error", 8000);
+    // A recognized upstream error reads as its cause ("API Key 无效（HTTP 401）");
+    // the error notice keeps the raw text and the raw response.
+    const info = describeUpstreamError(message);
+    const headline = info ? upstreamErrorHeadline(info) : message;
+    state.pushToast(`生成失败:${headline}`, "error", 8000);
     void playCompletionSound(state.completionSound).catch(() => undefined);
     if (state.completionNotification.enabled && typeof document !== "undefined"
         && document.visibilityState !== "visible") {
-      showSystemNotification("Image Studio · 生成失败", message);
+      showSystemNotification("Image Studio · 生成失败", info ? `${headline}\n${info.hint}` : message);
     }
   };
   const jobId = cryptoIDFallback();
