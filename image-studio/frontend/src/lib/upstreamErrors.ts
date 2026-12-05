@@ -280,9 +280,12 @@ const MESSAGE_RULES: Rule[] = [
     hasCode(p, "unsupported_country_region_territory", "failed_precondition")
     || /country, region,? or territory not supported|user location is not supported|not available in your (?:country|region|location)|(?:region|country) (?:is )?not supported|不支持.{0,8}(?:地区|国家)|(?:地区|国家).{0,8}不支持/.test(p.text)],
   ["org_verification", (p) => /must be verified to use|verify (?:your )?organization|organization (?:verification|must be verified|is not verified)/.test(p.text)],
+  // Relays in front of ChatGPT's image tool send its refusal ("may violate our
+  // content policies") as invalid_request_error with their own code; without
+  // this rule it would read as a bad request.
   ["content_blocked", (p) =>
-    hasCode(p, "moderation_blocked", "content_policy_violation", "content_filter", "sensitive_words_detected", "request_rejected", "response_rejected", "prompt_blocked", "responsibleaipolicyviolation", "image_safety")
-    || /safety system|rejected by (?:the |our )?safety|content policy|content management policy|sensitive words detected|(?:block|finish)_?reason"?\s*[:=]\s*"?(?:safety|prohibited_content|image_safety|blocklist)|内容审核|内容政策|内容安全|敏感词|内容违规|违规内容|请求被策略拒绝|回复被策略中止|审核未通过/.test(p.text)],
+    hasCode(p, "moderation_blocked", "content_policy_violation", "content_filter", "sensitive_words_detected", "request_rejected", "response_rejected", "prompt_blocked", "responsibleaipolicyviolation", "image_safety", "upstream_policy_refusal_text")
+    || /safety system|rejected by (?:the |our )?safety|content polic(?:y|ies)|content management policy|sensitive words detected|(?:block|finish)_?reason"?\s*[:=]\s*"?(?:safety|prohibited_content|image_safety|blocklist)|内容审核|内容政策|内容安全|敏感词|内容违规|违规内容|请求被策略拒绝|回复被策略中止|审核未通过/.test(p.text)],
   ["permission_denied", (p) =>
     hasCode(p, "permission_denied", "permission-denied", "permission_error", "access_denied", "forbidden")
     || /用户已被封禁|has been banned|account (?:has been )?(?:suspended|disabled|deactivated)|\bip\b.{0,40}not allowed|不在令牌允许访问的列表|只能在指定网段使用|无权访问.{0,24}分组|分组.{0,24}已被弃用|access denied|not authorized|\bforbidden\b/.test(p.text)],
