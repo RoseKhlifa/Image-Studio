@@ -1,6 +1,6 @@
 import { ImageIcon, LoaderCircle, ScanText, Sparkles, WandSparkles } from "lucide-react";
 import type { Mode } from "../../../types/domain";
-import { pickAIProfile } from "../../../lib/profiles";
+import { aiChannelUnavailableReason, describeAIChannel } from "../../../lib/profiles";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
 import { Seg, type SegOption } from "./wbPrimitives";
@@ -11,7 +11,8 @@ const MODES: SegOption<Mode>[] = [
   { value: "edit", label: <><ImageIcon className="wb-sm" />图生图</> },
 ];
 
-const NO_AI_TIP = "还没有 AI 渠道|在上游配置里指定一个 Responses 配置";
+// AI 渠道用不了时的提示放长文本气泡里，原因可能带渠道名，单行放不下。
+const NO_AI_TIP_SUB = "点标题栏的上游按钮可以换 AI 渠道";
 
 // Mode switch plus the three prompt tools.
 export function WbComposerTools() {
@@ -22,23 +23,29 @@ export function WbComposerTools() {
   // changes between empty and non-empty.
   const hasPrompt = useStudioStore((state) => state.prompt.trim().length > 0);
   const hasCanvasImage = useStudioStore((state) => state.currentImage !== null);
-  // Same fallback order the store uses when it resolves the AI 渠道.
-  const aiReady = useStudioStore((state) => {
-    const profile = pickAIProfile(state.profiles, state.aiProfileId, state.activeProfileId);
-    return !!profile?.baseURL.trim();
+  // Why optimize / describe can't run (same rule the store uses when it
+  // resolves the AI 渠道); empty = ready. A string, so this only re-renders
+  // when the reason changes.
+  const aiBlock = useStudioStore((state) => {
+    const channel = describeAIChannel(state.profiles, state.aiProfileId, state.activeProfileId);
+    if (channel.kind === "follow-unavailable") return aiChannelUnavailableReason(channel);
+    if (!channel.profile.baseURL.trim()) return `AI 渠道「${channel.profile.name}」还没填 BASE_URL`;
+    return "";
   });
+  const aiReady = !aiBlock;
   const busy = isOptimizingPrompt || isInferringPrompt;
+  const noAITip = { "data-tip": aiBlock, "data-tip-long": "", "data-tip-sub": NO_AI_TIP_SUB };
 
   const optimizeTip = !hasPrompt
-    ? "先写提示词|优化会在现有内容上改写"
+    ? { "data-tip": "先写提示词|优化会在现有内容上改写" }
     : !aiReady
-      ? NO_AI_TIP
-      : "AI 优化提示词|用 AI 渠道改写";
+      ? noAITip
+      : { "data-tip": "AI 优化提示词|用 AI 渠道改写" };
   const inferTip = !hasCanvasImage
-    ? "画布上还没有图|先生成或打开一张图"
+    ? { "data-tip": "画布上还没有图|先生成或打开一张图" }
     : !aiReady
-      ? NO_AI_TIP
-      : "图片反推|把画布上的图写成提示词";
+      ? noAITip
+      : { "data-tip": "图片反推|把画布上的图写成提示词" };
 
   return (
     <div className="wb-cmp-top">
@@ -49,7 +56,7 @@ export function WbComposerTools() {
           type="button"
           className="wb-btn-ghost"
           disabled={!hasPrompt || !aiReady || busy}
-          data-tip={optimizeTip}
+          {...optimizeTip}
           onClick={() => void optimizePrompt()}
         >
           {isOptimizingPrompt ? <LoaderCircle className="wb-sm wb-spin" /> : <WandSparkles className="wb-sm" />}
@@ -59,7 +66,7 @@ export function WbComposerTools() {
           type="button"
           className="wb-btn-ghost"
           disabled={!hasCanvasImage || !aiReady || busy}
-          data-tip={inferTip}
+          {...inferTip}
           onClick={() => void inferPromptFromCanvas()}
         >
           {isInferringPrompt ? <LoaderCircle className="wb-sm wb-spin" /> : <ScanText className="wb-sm" />}
