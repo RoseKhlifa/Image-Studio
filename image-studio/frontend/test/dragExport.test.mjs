@@ -197,6 +197,7 @@ test("all persisted drag export surfaces use the shared native file drag route",
   // the shared hook above instead of repeating the route.
   for (const surface of [
     "../src/components/canvas/DragExportHandle.tsx",
+    "../src/platform/windows/workbench/WbCanvas.tsx",
   ]) {
     const source = await readFile(new URL(surface, import.meta.url), "utf8");
     assert.match(source, /useImageDragOut\(/, `${surface} must drag through useImageDragOut`);
