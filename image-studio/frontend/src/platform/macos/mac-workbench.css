@@ -103,6 +103,8 @@ html[data-platform="macos"] .wb {
 }
 html[data-platform="macos"] .wb.is-fullscreen { grid-template-rows: 0 minmax(0, 1fr) 0; }
 html[data-platform="macos"] :is(.wb, .wb-pop, .wb-scrim) :focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 0; }
+/* 弹窗本身拿到焦点（从菜单栏或快捷键打开）时不画外框，和 Windows 一样。 */
+html[data-platform="macos"] .wb-scrim .wb-dlg:focus-visible { outline: none; }
 html[data-platform="macos"] :is(.wb, .wb-pop, .wb-scrim, .wb-tip) ::selection { background: var(--selection); }
 /* 系统的浮动滚动条：滚动时出现，跟随「显示滚动条」设置。 */
 html[data-platform="macos"] .wb-scroll { scrollbar-width: auto; scrollbar-color: auto; }
