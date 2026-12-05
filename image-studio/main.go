@@ -60,6 +60,9 @@ func main() {
 			WindowIsTranslucent:  false,
 			OnUrlOpen:            svc.HandlePromptImportURL,
 		}
+		// Without a menu macOS shows an empty menu bar: no Edit menu (copy and
+		// paste in text fields), no ⌘Q, ⌘H or ⌘,.
+		appOptions.Menu = backend.MacAppMenu(svc)
 	}
 	if runtime.GOOS == "windows" {
 		webviewUserDataPath, err := backend.WindowsWebviewUserDataPath()
