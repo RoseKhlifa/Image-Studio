@@ -386,20 +386,22 @@ html.dark[data-ui-family="android"] body {
 }
 button, input, textarea, select { font-family: inherit; }
 
-/* 全局滚动条 —— 模仿 fuckwangui 的圆角 thumb */
-*::-webkit-scrollbar { width: 10px; height: 10px; }
-*::-webkit-scrollbar-track { background: transparent; }
-*::-webkit-scrollbar-thumb {
+/* 全局滚动条 —— 模仿 fuckwangui 的圆角 thumb。macOS 不套用：一旦写了
+   ::-webkit-scrollbar，WebKit 就换成常驻的自绘滚动条，系统那种滚动时才出现、
+   跟随「显示滚动条」设置的浮动滚动条就没了。:where() 保持原来的优先级。 */
+:where(html:not([data-platform="macos"])) *::-webkit-scrollbar { width: 10px; height: 10px; }
+:where(html:not([data-platform="macos"])) *::-webkit-scrollbar-track { background: transparent; }
+:where(html:not([data-platform="macos"])) *::-webkit-scrollbar-thumb {
   background: rgb(193 193 199);
   border-radius: 8px;
   border: 2px solid var(--bg);
 }
-*::-webkit-scrollbar-thumb:hover { background: rgb(143 143 149); }
-html.dark *::-webkit-scrollbar-thumb {
+:where(html:not([data-platform="macos"])) *::-webkit-scrollbar-thumb:hover { background: rgb(143 143 149); }
+html.dark:where(:not([data-platform="macos"])) *::-webkit-scrollbar-thumb {
   background: rgb(82 82 88);
   border-color: var(--bg);
 }
-html.dark *::-webkit-scrollbar-thumb:hover { background: rgb(108 108 114); }
+html.dark:where(:not([data-platform="macos"])) *::-webkit-scrollbar-thumb:hover { background: rgb(108 108 114); }
 
 /* Emerald 高亮的文字选区 */
 ::selection {
