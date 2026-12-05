@@ -7,6 +7,11 @@
 1. 推送 `vX.Y.Z` tag，`Release` workflow 会构建全部平台。
 2. 构建完成后，workflow 会创建一个**草稿** release，附带全部安装包和自动生成的 `SHA256SUMS.txt`。草稿对用户不可见，旧版客户端的更新检查也看不到它。
 3. 在 GitHub 上编辑草稿，填写更新说明。更新说明使用 Markdown，后续版本会直接显示在应用内的更新弹窗里。
+   应用内的更新弹窗会把双语说明拆成中文、英文两份，用户可以切换，所以请按下面的格式写：
+   - 二级标题写成「中文 / English」，例如 `## 新功能 / What's new`，斜杠两边留空格。
+   - 同一节里先写中文的段落或列表，空一行再写英文的。含汉字的段落和列表项算中文，只有英文字母的算英文；只写了一种语言的节，两份里都会显示。
+   - 子项用两个空格缩进，弹窗里显示成二级列表。
+   - `## 下载 / Downloads` 和 `## 源码与验证 / Source and validation` 两节只在发布页显示，应用内弹窗会跳过。
 4. 点击 **Publish release**。发布后会自动触发 `Mirror release to R2`，把安装包同步到 `https://update.imagestudio.ink/image-studio/releases/<tag>/`。同步结果和每个文件的公开地址会写在该 workflow 的 Summary 里。
 
 补充说明：
