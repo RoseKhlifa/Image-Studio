@@ -102,7 +102,7 @@ test("parseUpstreamConfigImportFile adapts newapi_channel_conn template", async 
     {
       id: "template-1",
       name: "NewAPI · api.linzefeng.top",
-      apiMode: "responses",
+      apiMode: "images",
       responsesTransport: "sse",
       requestPolicy: "openai",
       imagesNewAPICompat: false,
@@ -156,7 +156,7 @@ test("parseUpstreamConfigImportFile adapts opencode provider template", async ()
     {
       id: "template-1",
       name: "OpenCode · openai · gptcodex.top",
-      apiMode: "responses",
+      apiMode: "images",
       responsesTransport: "sse",
       requestPolicy: "openai",
       imagesNewAPICompat: false,

@@ -192,7 +192,8 @@ function parseNewAPIChannelConnTemplate(raw: Record<string, unknown>): ParsedUps
       {
         id: profileId,
         name: buildTemplateProfileName("NewAPI", baseURL),
-        apiMode: "responses",
+        // 生图优先走 Images API；AI 优化和反推始终走 Responses，不受影响。
+        apiMode: "images",
         responsesTransport: "sse",
         requestPolicy: "openai",
         imagesNewAPICompat: false,
@@ -251,7 +252,9 @@ function parseOpenCodeProviderTemplate(raw: Record<string, unknown>): ParsedUpst
     const catalog = buildOpenCodeModelCatalog(provider?.models);
     const hasTextModels = catalog.text.length > 0;
     const hasImageModels = catalog.image.length > 0;
-    const apiMode: APIMode = hasTextModels ? "responses" : hasImageModels ? "images" : "responses";
+    // 生图一律先走 Images API（兼容面最广）。模板里的文字模型照样记下来，
+    // AI 优化和反推用它走 Responses。
+    const apiMode: APIMode = "images";
     const textModelID = hasTextModels ? catalog.text[0]?.id ?? "" : "";
     const imageModelID = hasImageModels ? catalog.image[0]?.id ?? "" : "";
     const profileId = nextTemplateProfileId(nextIndex);
