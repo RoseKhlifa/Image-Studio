@@ -250,7 +250,7 @@ export function AndroidSettingsPanel({
         ) : null}
         <div className="android-settings-action-grid android-settings-upstream-actions">
           <button type="button" onClick={onOpenUpstream}>管理配置</button>
-          <button type="button" onClick={testAPIKey} disabled={!upstreamReady || isTestingKey}>
+          <button type="button" onClick={() => testAPIKey()} disabled={!upstreamReady || isTestingKey}>
             {isTestingKey ? "检查中..." : "测试连通性"}
           </button>
         </div>
