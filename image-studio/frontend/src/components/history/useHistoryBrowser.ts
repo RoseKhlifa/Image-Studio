@@ -9,18 +9,25 @@ import {
   matchesHistorySearch,
   type RelativeHistoryDateFilter,
 } from "./historyFilters";
-import { buildHistoryPromptEntries, type HistoryPromptGroup } from "./historyPromptGroups";
+import { buildHistoryPromptEntries, buildHistoryPromptGroups, type HistoryPromptGroup } from "./historyPromptGroups";
+import { HISTORY_ENTRIES_PER_LOAD, loadMoreHistoryEntries } from "./historyPaging";
 import { useHistoryContextMenu } from "./useHistoryContextMenu";
 
 export type ModeFilter = "all" | Mode;
 export type DateFilter = RelativeHistoryDateFilter;
+
+function matchesHistoryFilters(item: HistoryItem, mode: ModeFilter, date: DateFilter, query: string): boolean {
+  if (mode !== "all" && item.mode !== mode) return false;
+  if (!isHistoryInDateFilter(item.createdAt, date)) return false;
+  return matchesHistorySearch(item, query);
+}
 
 // Everything a history browser needs on any platform: search and filters, the
 // grouped list, selection, clearing, the context menu and the group modal.
 // Platform shells (Windows workbench, macOS/Android rails) only do layout.
 export function useHistoryBrowser() {
   const {
-    history, historyHasMore, historyLoading, loadMoreHistory,
+    history, historyHasMore, historyLoading, loadMoreHistory: loadNextHistoryPage,
     clearHistory, deleteHistoryItem, reuseAsSource, regenerateFromHistory,
     applyHistoryParams, openResultDetail, openHistoryTimeline,
     setCompareB, setField, pushToast,
@@ -44,16 +51,58 @@ export function useHistoryBrowser() {
   // Awaiting first would let a slow read overwrite a newer selection.
   const selectEpochRef = useRef(0);
 
-  const filtered = useMemo(() => {
-    return history.filter((h) => {
-      if (modeF !== "all" && h.mode !== modeF) return false;
-      if (!isHistoryInDateFilter(h.createdAt, dateF)) return false;
-      return matchesHistorySearch(h, deferredQ);
-    });
-  }, [history, deferredQ, modeF, dateF]);
+  const filtered = useMemo(
+    () => history.filter((h) => matchesHistoryFilters(h, modeF, dateF, deferredQ)),
+    [history, deferredQ, modeF, dateF],
+  );
   const promptEntries = useMemo(() => buildHistoryPromptEntries(filtered), [filtered]);
   const historyFiltersActive = q.trim().length > 0 || modeF !== "all" || dateF !== "all";
   const historyCountLabel = historyHasMore ? `${history.length}+` : `${history.length}`;
+
+  // 「加载更多」and scrolling to the end page in until the list shows
+  // HISTORY_ENTRIES_PER_LOAD more entries: same-prompt records share one
+  // entry, so a single page can add one entry or none.
+  const filtersRef = useRef({ modeF, dateF, q: deferredQ });
+  filtersRef.current = { modeF, dateF, q: deferredQ };
+  const entriesLoadRef = useRef<Promise<void> | null>(null);
+  const [entriesLoading, setEntriesLoading] = useState(false);
+  const loadMoreHistory = useCallback((): Promise<void> => {
+    if (entriesLoadRef.current) return entriesLoadRef.current;
+    setEntriesLoading(true);
+    const load = loadMoreHistoryEntries({
+      loadPage: loadNextHistoryPage,
+      readState: () => {
+        const state = useStudioStore.getState();
+        const { modeF: mode, dateF: date, q: query } = filtersRef.current;
+        const shown = state.history.filter((item) => matchesHistoryFilters(item, mode, date, query));
+        return {
+          recordCount: state.history.length,
+          hasMore: state.historyHasMore,
+          entryCount: buildHistoryPromptGroups(shown).length,
+        };
+      },
+    }).then(
+      () => undefined,
+      (error) => {
+        if (typeof console !== "undefined") console.warn("load more history failed", error);
+      },
+    ).finally(() => {
+      entriesLoadRef.current = null;
+      setEntriesLoading(false);
+    });
+    entriesLoadRef.current = load;
+    return load;
+  }, [loadNextHistoryPage]);
+
+  // The first pages can collapse into a handful of entries, so fill the list
+  // once when it opens short. Further pages wait for scrolling or the button.
+  const filledRef = useRef(false);
+  const listShort = !historyFiltersActive && promptEntries.length < HISTORY_ENTRIES_PER_LOAD;
+  useEffect(() => {
+    if (filledRef.current || !listShort || !historyHasMore || historyLoading) return;
+    filledRef.current = true;
+    void loadMoreHistory();
+  }, [historyHasMore, historyLoading, listShort, loadMoreHistory]);
 
   // Filtering only sees loaded pages, so keep paging in while filters are on.
   // Pages arrive newest first: once the oldest loaded item is older than the
@@ -67,9 +116,9 @@ export function useHistoryBrowser() {
   useEffect(() => {
     if (!historyHasMore || historyLoading || pagedPastDateRange) return;
     if (historyFiltersActive) {
-      void loadMoreHistory();
+      void loadNextHistoryPage();
     }
-  }, [historyFiltersActive, historyHasMore, historyLoading, loadMoreHistory, pagedPastDateRange]);
+  }, [historyFiltersActive, historyHasMore, historyLoading, loadNextHistoryPage, pagedPastDateRange]);
 
   const resetFilters = useCallback(() => {
     setQ("");
@@ -149,7 +198,8 @@ export function useHistoryBrowser() {
     // store slices every history view reads
     history,
     historyHasMore,
-    historyLoading,
+    // Stays on for the whole multi-page load, not just the current page.
+    historyLoading: historyLoading || entriesLoading,
     historyCountLabel,
     currentImageId,
     compareItemId,
