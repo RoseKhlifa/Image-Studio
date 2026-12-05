@@ -206,6 +206,26 @@ jobs:
           path: ${{ steps.package.outputs.artifact_path }}
           retention-days: 14
 
+      # 手动安装用 dmg：打开后把应用拖进「应用程序」。上面的 zip 保留给应用内更新
+      # （更新清单里 macOS 指向 zip，旧版本客户端也靠它）。
+      - name: Build macOS disk image
+        id: dmg
+        if: matrix.goos == 'darwin'
+        shell: bash
+        run: |
+          dmg_path="dist/image-studio-${{ needs.prepare-version.outputs.app_version }}-macos-universal.dmg"
+          bash scripts/build-macos-dmg.sh "image-studio/build/bin/Image Studio.app" "$dmg_path"
+          ls -la "$dmg_path"
+          echo "dmg_path=${dmg_path}" >> "$GITHUB_OUTPUT"
+
+      # 不再套一层 zip：在 Actions 页面下载到的就是 dmg 本身（产物名即文件名）。
+      - name: Upload disk image
+        if: matrix.goos == 'darwin'
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.dmg.outputs.dmg_path }}
+          archive: false
+          retention-days: 14
   build-windows-installer:
     name: Build windows universal installer
     runs-on: windows-latest
@@ -780,10 +800,12 @@ jobs:
       - build-windows-msixbundle
       - build-android-apk
       - build-gio-desktop
-    if: startsWith(github.ref, 'refs/tags/v')
+    # 手动编译（workflow_dispatch）也跑到「收集附件、算校验和」为止，相当于发版前的预演；
+    # 真正建草稿、上传附件只在推送 v* 标签时进行。
     steps:
+      # v8 才能下载不打包上传的产物（Mac 的 dmg）。
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: dist
 
@@ -801,6 +823,7 @@ jobs:
       # 并触发 mirror-release-r2.yml 同步到 R2。已发布的 release 重跑时保持已发布状态，
       # 避免把线上版本撤回成草稿。
       - name: Detect existing release state
+        if: startsWith(github.ref, 'refs/tags/v')
         id: release_state
         shell: bash
         env:
@@ -824,6 +847,7 @@ jobs:
           fi
 
       - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           name: v${{ needs.prepare-version.outputs.product_version }}
