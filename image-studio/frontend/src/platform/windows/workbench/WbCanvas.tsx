@@ -12,6 +12,7 @@ import { useStudioFields } from "../../../state/useStudioFields";
 import { copyShortcutLabel, fullscreenShortcutLabel, redoShortcutLabel, undoShortcutLabel } from "../../index";
 import { selectedRectAnnotation } from "./WbCanvasOptions";
 import { WbEmptyState } from "./WbEmptyState";
+import { WbRunStage, WbStreamBadge } from "./WbRunStage";
 import { WbToasts } from "./WbToasts";
 import { Flyout, MenuItem, MenuSeparator, Seg, useFlyout } from "./wbPrimitives";
 import { useWorkbenchLayout } from "./workbenchLayout";
@@ -447,13 +448,14 @@ function WbZoomButton({ disabled }: { disabled: boolean }) {
   );
 }
 
-// One stable element keeps the memoized CanvasStage from re-rendering.
+// 稳定的元素 / 组件引用,memo 过的 CanvasStage 才不会跟着重渲染。
 const WB_EMPTY_STATE = <WbEmptyState />;
+const WB_STREAM_BADGE = <WbStreamBadge />;
 
 export function WbCanvasViewport() {
   return (
     <div className="wb-viewport">
-      <CanvasStage emptyState={WB_EMPTY_STATE} />
+      <CanvasStage emptyState={WB_EMPTY_STATE} resultGrid={WbRunStage} streamBadge={WB_STREAM_BADGE} />
       <WbToasts />
     </div>
   );
