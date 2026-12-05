@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { CircleCheck, Download, ExternalLink, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
 import { Modal } from "./Modal";
-import { ReleaseNotes } from "./ReleaseNotes";
+import { RELEASE_NOTE_LANGUAGE_OPTIONS, ReleaseNotes, useReleaseNotesLanguage } from "./ReleaseNotes";
 import { OpenExternalURL } from "../../platform/runtime/host";
 import { useStudioStore } from "../../state/studioStore";
 import { usePlatform } from "../../platform/context";
@@ -13,7 +13,7 @@ import {
   formatReleaseDate,
   formatUpdateSize,
 } from "../../lib/appUpdate";
-import { parseReleaseNotes } from "../../lib/releaseNotes";
+import { buildReleaseNotesView } from "../../lib/releaseNotes";
 import type { AppUpdateInfo, AppUpdateStatus } from "../../types/domain";
 
 export function AppUpdateModal() {
@@ -27,6 +27,9 @@ export function AppUpdateModal() {
   const installUpdate = useStudioStore((state) => state.installAppUpdate);
   const pushToast = useStudioStore((state) => state.pushToast);
   const { usesFluentUI } = usePlatform();
+  // 双语的更新说明一次只显示一种语言，选过的语言记在本机。
+  const notes = useMemo(() => buildReleaseNotesView(update?.body ?? ""), [update?.body]);
+  const [notesLang, setNotesLang] = useReleaseNotesLanguage();
 
   if (!open || !update) return null;
 
@@ -48,7 +51,8 @@ export function AppUpdateModal() {
   const releaseDate = formatReleaseDate(update.publishedAt);
   const packageSize = formatUpdateSize(update.downloadSize);
   const details = [releaseDate && `发布于 ${releaseDate}`, packageSize && `安装包 ${packageSize}`].filter(Boolean).join(" · ");
-  const hasNotes = parseReleaseNotes(update.body ?? "").length > 0;
+  const shownLang = notes.bilingual ? notesLang : "zh";
+  const hasNotes = notes.zh.length > 0;
 
   // 安装中不再提供按钮，进度区已经说明应用即将关闭。
   let actions: ReactNode = null;
@@ -127,22 +131,51 @@ export function AppUpdateModal() {
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-3">
             <div className="text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">更新内容</div>
-            {update.releaseURL && (
-              <a
-                href={update.releaseURL}
-                onClick={(event) => {
-                  event.preventDefault();
-                  openURL(update.releaseURL);
-                }}
-                className="inline-flex items-center gap-1 text-[12px] text-[var(--accent)] underline-offset-2 hover:underline"
-              >
-                发布页 <ExternalLink className="h-3 w-3" />
-              </a>
-            )}
+            <div className="flex items-center gap-3">
+              {notes.bilingual && (
+                <div role="group" aria-label="更新内容的语言" className="flex items-center gap-0.5 rounded-full bg-black/[0.05] p-0.5 dark:bg-white/[0.08]">
+                  {RELEASE_NOTE_LANGUAGE_OPTIONS.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={shownLang === option.value}
+                      onClick={() => setNotesLang(option.value)}
+                      className="focus-ring rounded-full"
+                    >
+                      <span
+                        className={`block rounded-full px-2.5 py-0.5 text-[11.5px] ${
+                          shownLang === option.value
+                            ? "bg-[var(--surface)] font-medium text-zinc-900 shadow-sm dark:text-zinc-100"
+                            : "text-zinc-500 dark:text-zinc-400"
+                        }`}
+                      >
+                        {option.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {update.releaseURL && (
+                <a
+                  href={update.releaseURL}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    openURL(update.releaseURL);
+                  }}
+                  className="inline-flex items-center gap-1 text-[12px] text-[var(--accent)] underline-offset-2 hover:underline"
+                >
+                  发布页 <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+            </div>
           </div>
-          <div className={`max-h-[min(320px,45vh)] overflow-y-auto border border-black/[0.06] bg-black/[0.02] px-4 py-3 dark:border-white/[0.08] dark:bg-white/[0.04] ${usesFluentUI ? "rounded-[8px]" : "rounded-[14px]"}`}>
+          <div
+            key={shownLang}
+            lang={shownLang === "zh" ? "zh-CN" : "en"}
+            className={`max-h-[min(320px,45vh)] overflow-y-auto border border-black/[0.06] bg-black/[0.02] px-4 py-3 dark:border-white/[0.08] dark:bg-white/[0.04] ${usesFluentUI ? "rounded-[8px]" : "rounded-[14px]"}`}
+          >
             {hasNotes ? (
-              <ReleaseNotes markdown={update.body ?? ""} onOpenLink={openURL} />
+              <ReleaseNotes markdown={update.body ?? ""} onOpenLink={openURL} lang={shownLang} />
             ) : (
               <p className="m-0 text-[13px] text-zinc-500 dark:text-zinc-400">这个版本没有附带更新说明，可以在发布页查看详情。</p>
             )}
