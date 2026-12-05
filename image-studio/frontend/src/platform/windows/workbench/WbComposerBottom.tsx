@@ -3,6 +3,7 @@ import { OUTPUT_FORMAT_OPTIONS } from "../../../types/domain";
 import { COMPOSE_MODEL_FIELDS, buildComposeModel } from "../../../components/panel/useComposeModel";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
+import { submitKeyCapLabel } from "../../index";
 import { useWorkbenchLayout, type InspectorTarget } from "./workbenchLayout";
 import { WbComposerModel } from "./WbComposerModel";
 
@@ -69,7 +70,7 @@ export function WbComposerBottom() {
           >
             <Sparkles className="wb-sm" />
             生成
-            <kbd>Ctrl ↵</kbd>
+            <kbd>{submitKeyCapLabel}</kbd>
           </button>
         ) : state.isRunning ? (
           <button
@@ -88,7 +89,7 @@ export function WbComposerBottom() {
             <button type="button" className="wb-btn-primary" disabled={!hasPrompt} onClick={() => void state.submit()}>
               <Sparkles className="wb-sm" />
               {model.submitLabel}
-              <kbd>Ctrl ↵</kbd>
+              <kbd>{submitKeyCapLabel}</kbd>
             </button>
           </span>
         )}

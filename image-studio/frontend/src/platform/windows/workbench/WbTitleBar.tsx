@@ -5,6 +5,7 @@ import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
 import { aiChannelUnavailableReason, aiTextModelOf, canServeAI, describeAIChannel } from "../../../lib/profiles";
 import type { ThemeMode } from "../../../types/domain";
+import { newTabShortcutLabel } from "../../index";
 import { Flyout, MenuHeader, MenuItem, cx, useFlyout } from "./wbPrimitives";
 
 // ---------- workspace tabs ----------
@@ -75,7 +76,7 @@ export function WbWorkspaceTabs() {
           </div>
         );
       }) : null}
-      <button type="button" className="wb-icon-btn is-sm wb-tab-new" aria-label="新建标签页" data-tip="新建标签页|Ctrl+N" onClick={() => newWorkspace()}>
+      <button type="button" className="wb-icon-btn is-sm wb-tab-new" aria-label="新建标签页" data-tip={`新建标签页|${newTabShortcutLabel}`} onClick={() => newWorkspace()}>
         <Plus className="wb-sm" />
       </button>
     </div>

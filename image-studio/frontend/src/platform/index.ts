@@ -274,6 +274,13 @@ export const copyShortcutLabel = isMac ? "⌘C" : "Ctrl+C";
 export const pasteShortcutLabel = isMac ? "⌘V" : "Ctrl+V";
 export const undoShortcutLabel = isMac ? "⌘Z" : "Ctrl+Z";
 export const fullscreenShortcutLabel = isMac ? "⌃⌘F" : "F11";
+// Key cap on the generate button.
+export const submitKeyCapLabel = isMac ? "⌘↩" : "Ctrl ↵";
+export const shiftClickLabel = isMac ? "⇧ 单击" : "Shift+单击";
+export const revealInFolderLabel = isMac ? "在访达中显示" : "在文件夹中显示";
+export const systemAppearanceHint = isMac
+  ? "跟随系统会随 macOS 的浅色、深色外观切换"
+  : "跟随系统会随 Windows 的浅色、深色设置切换";
 
 export function platformOutputRootLabel() {
   const state = readRuntimePlatformState();

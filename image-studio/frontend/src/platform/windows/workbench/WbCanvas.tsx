@@ -11,7 +11,7 @@ import { historyFullSrc } from "../../../lib/images";
 import { canRevealFile, RevealFile } from "../../../platform/runtime/host";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
-import { copyShortcutLabel, fullscreenShortcutLabel, redoShortcutLabel, undoShortcutLabel } from "../../index";
+import { copyShortcutLabel, fullscreenShortcutLabel, redoShortcutLabel, revealInFolderLabel, undoShortcutLabel } from "../../index";
 import { selectedRectAnnotation } from "./WbCanvasOptions";
 import { WbEmptyState } from "./WbEmptyState";
 import { WbRunStage, WbStreamBadge } from "./WbRunStage";
@@ -363,7 +363,7 @@ export function WbCanvasToolbar() {
                 if (savedPath) revealSavedFile(savedPath);
               }}
             >
-              在文件夹中显示
+              {revealInFolderLabel}
             </MenuItem>
           ) : null}
           <MenuSeparator />

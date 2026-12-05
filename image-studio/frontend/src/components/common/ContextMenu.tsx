@@ -33,7 +33,7 @@ function FluentMenuIcon({ item }: { item: MenuItem }) {
   if (item.danger || label.includes("删除") || label.includes("清空")) return <Trash2 className={iconClass} />;
   if (label.includes("详情")) return <Info className={iconClass} />;
   if (label.includes("复制提示词")) return <Copy className={iconClass} />;
-  if (label.includes("文件夹")) return <FolderOpen className={iconClass} />;
+  if (label.includes("文件夹") || label.includes("访达")) return <FolderOpen className={iconClass} />;
   if (label.includes("路径")) return <Link className={iconClass} />;
   if (label.includes("原始响应") || label.includes("raw")) return <FileJson className={iconClass} />;
   if (label.includes("应用参数")) return <SlidersHorizontal className={iconClass} />;

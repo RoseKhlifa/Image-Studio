@@ -8,6 +8,7 @@ import {
 } from "../../../components/history/historyPromptGroups";
 import { historyPreviewSrc, useBlobURL, useImageLoadState } from "../../../lib/images";
 import type { HistoryItem } from "../../../types/domain";
+import { shiftClickLabel } from "../../index";
 import { WbDialog } from "./WbDialog";
 import { WbHistoryThumb } from "./WbHistoryThumb";
 import { cx } from "./wbPrimitives";
@@ -59,7 +60,7 @@ export function WbPromptGroupDialog({
       subtitle="同一条提示词出的图片都收在这里。"
       icon={<Layers />}
       width={760}
-      footerStart={<span>单击查看 · 双击设为源图 · Shift+单击加入对比</span>}
+      footerStart={<span>单击查看 · 双击设为源图 · {shiftClickLabel}加入对比</span>}
       footer={<button type="button" className="wb-btn" onClick={onClose}>关闭</button>}
     >
       <div className="wb-pg">
