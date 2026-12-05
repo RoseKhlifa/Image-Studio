@@ -10,40 +10,60 @@
 .wb-upd-ver { font-size: 22px; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; color: var(--accent); }
 .wb-upd-now { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--fg-2); }
 
-.wb-upd-sec { display: flex; flex-direction: column; gap: 6px; flex: none; min-width: 0; }
-.wb-upd-sec-h { min-height: 24px; }
+.wb-upd-sec { display: flex; flex-direction: column; gap: 8px; flex: none; min-width: 0; }
+.wb-upd-sec-h { min-height: 28px; }
+.wb-upd-sec-tools { display: flex; align-items: center; gap: 12px; }
 .wb-upd-release { display: inline-flex; align-items: center; gap: 4px; }
 
 /* 更新说明：固定高度上限，自己滚动，外面的弹窗不跟着长。 */
 .wb-upd-notes {
-  max-height: min(300px, 38vh); padding: 10px 14px;
+  max-height: min(340px, 44vh); padding: 14px 16px 16px;
   border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
 }
 .wb-upd-blank { margin: 0; font-size: 12.5px; line-height: 1.7; color: var(--fg-3); }
 
-/* ReleaseNotes 渲染出的安全子集（h4-h6 / p / ul / ol / pre / code / a）。
-   它自带的 Tailwind 类都在 utilities 层里，这里不分层的规则会盖住它们。 */
-.wb-upd-md { gap: 9px; font-size: 12.5px; line-height: 1.7; color: var(--fg-2); }
-.wb-upd-md > * { margin: 0; }
-.wb-upd-md :is(h4, h5, h6) { font-weight: 600; color: var(--fg); }
-.wb-upd-md h4 { font-size: 13.5px; }
-.wb-upd-md h5 { font-size: 13px; }
-.wb-upd-md h6 { font-size: 12.5px; }
-.wb-upd-md :is(h4, h5, h6):not(:first-child) { margin-top: 3px; }
-.wb-upd-md :is(ul, ol) { gap: 5px; padding-left: 18px; }
-.wb-upd-md li::marker { color: var(--fg-3); }
-.wb-upd-md strong { font-weight: 600; color: var(--fg); }
-.wb-upd-md a { color: var(--accent); text-decoration: none; }
-.wb-upd-md a:hover { text-decoration: underline; }
-.wb-upd-md code {
+/* WbReleaseNotes：引言、带图标的分节、圆点列表和缩进的子项。
+   行内的 code / strong / a 来自共用的 renderReleaseNoteInlines，带着 Tailwind 类；
+   它们在 utilities 层里，这里不分层的规则会盖住它们。 */
+.wb-rn { display: flex; flex-direction: column; gap: 16px; font-size: 12.5px; line-height: 1.7; color: var(--fg-2); overflow-wrap: anywhere; }
+.wb-rn :is(p, h4, h5, ul, ol, pre) { margin: 0; }
+.wb-rn-lead { display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--fg); }
+.wb-rn-sec { display: flex; flex-direction: column; gap: 8px; }
+.wb-rn-h { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--fg); }
+.wb-rn-ico {
+  display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px;
+  border-radius: 6px; background: var(--accent-soft); color: var(--accent);
+}
+.wb-rn-ico > .lucide { width: 13px; height: 13px; }
+.wb-rn-h3 { font-size: 12.5px; font-weight: 600; color: var(--fg); }
+.wb-rn-list { display: flex; flex-direction: column; gap: 7px; padding: 0 0 0 4px; list-style: none; }
+.wb-rn-list > li { position: relative; padding-left: 16px; }
+.wb-rn-list > li::before {
+  content: ""; position: absolute; left: 2px; top: calc(0.85em - 3px);
+  width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: 0.8;
+}
+.wb-rn-list.is-ordered { counter-reset: wb-rn; }
+.wb-rn-list.is-ordered > li { counter-increment: wb-rn; padding-left: 20px; }
+.wb-rn-list.is-ordered > li::before {
+  content: counter(wb-rn) "."; top: 0; width: auto; height: auto; border-radius: 0; background: none; opacity: 1;
+  font: 500 11.5px/1.85 var(--font-num); color: var(--fg-3);
+}
+.wb-rn-lead-in { color: var(--fg); }
+.wb-rn-sub { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; padding: 2px 0 2px 12px; border-left: 1px solid var(--line-2); list-style: none; }
+.wb-rn-sub > li { position: relative; font-size: 12px; line-height: 1.65; }
+.wb-rn-sub .wb-rn-sub { margin-top: 4px; }
+.wb-rn strong { font-weight: 600; color: var(--fg); }
+.wb-rn a { color: var(--accent); text-decoration: none; }
+.wb-rn a:hover { text-decoration: underline; }
+.wb-rn code {
   padding: 1px 4px; border-radius: var(--r-sm); background: var(--track);
   font: 400 0.92em/1.5 var(--font-num); color: var(--fg);
 }
-.wb-upd-md pre {
-  padding: 8px 10px; border-radius: var(--r-md); background: var(--track);
-  font: 400 11.5px/1.6 var(--font-num); color: var(--fg);
+.wb-rn-pre {
+  padding: 8px 10px; border-radius: var(--r-md); background: var(--track); overflow-x: auto;
+  font: 400 11.5px/1.6 var(--font-num); color: var(--fg); white-space: pre;
 }
-.wb-upd-md pre code { padding: 0; background: none; font-size: inherit; }
+.wb-rn-pre code { padding: 0; background: none; font-size: inherit; }
 
 /* 下载进度 */
 .wb-upd-prog { display: flex; flex-direction: column; gap: 6px; }
