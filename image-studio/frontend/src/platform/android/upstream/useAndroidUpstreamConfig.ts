@@ -214,14 +214,13 @@ export function useAndroidUpstreamConfig(open: boolean) {
     if (saved) onSaved?.();
   }
 
+  // 只测试这一条，不把它切成当前上游；要切换用「保存并设为当前」。
   async function handleSaveAndTest(onSaved?: () => void) {
     const saved = await handleSave();
     if (!saved || !draft) return;
-    if (draft.id !== useStudioStore.getState().activeProfileId) {
-      await setActiveProfile(draft.id);
-    }
+    const testedId = draft.id;
     onSaved?.();
-    setTimeout(() => { void testAPIKey(); }, 0);
+    setTimeout(() => { void testAPIKey(testedId); }, 0);
   }
 
   async function handleLoadModels() {

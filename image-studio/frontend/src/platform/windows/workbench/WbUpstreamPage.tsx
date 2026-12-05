@@ -289,16 +289,14 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
     pushToast("已保存上游配置", "success");
   }
 
-  // 老 modal 的「保存并测试连接」：先保存，再把 selected 切成 active
-  // （testAPIKey 读的是 active 的字段），然后关掉设置再测。
+  // 「保存并测试连接」：先保存，关掉设置再测这一条。只测试，不改分工：
+  // 正在编辑的渠道不会因此变成生图渠道。
   async function handleSaveAndTest() {
     if (!draft || !canSave) return;
     await handleSave();
-    if (draft.id !== useStudioStore.getState().activeProfileId) {
-      await setActiveProfile(draft.id);
-    }
+    const testedId = draft.id;
     onClose();
-    setTimeout(() => { void testAPIKey(); }, 0);
+    setTimeout(() => { void testAPIKey(testedId); }, 0);
   }
 
   async function handleSetActive(profile: UpstreamProfile) {
