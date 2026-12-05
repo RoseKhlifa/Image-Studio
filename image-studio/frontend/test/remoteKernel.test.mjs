@@ -205,6 +205,7 @@ test("runRemoteImageJob retries retryable responses and returns parsed SSE image
 
 test("runRemoteImageJob can fall back to a backup upstream profile after main retries fail", async () => {
   const seen = [];
+  const logs = [];
   await withPatchedGlobals(async () => {
     globalThis.fetch = async (url) => {
       const urlText = String(url);
@@ -253,12 +254,33 @@ test("runRemoteImageJob can fall back to a backup upstream profile after main re
           },
         },
       },
-      { signal: new AbortController().signal },
+      { signal: new AbortController().signal, onLog: (line) => logs.push(line) },
     );
     assert.equal(result.imageB64, "YmFja3Vw");
     assert.equal(result.revisedPrompt, "backup-rev");
     assert.equal(seen.filter((url) => url.startsWith("https://primary.example")).length, DEFAULT_AUTO_RETRY_COUNT + 1);
     assert.equal(seen.filter((url) => url.startsWith("https://backup.example")).length, 1);
+
+    // The upstream statistics split a job into requests from these log lines.
+    const { createUpstreamRunTracker } = await import("../src/lib/upstreamRuns.ts");
+    const target = (profileId) => ({ profileId, profileName: profileId, host: "", provider: "openai", apiMode: "responses", model: "gpt-image-2" });
+    const tracker = createUpstreamRunTracker({
+      jobId: "job",
+      primary: target("primary"),
+      fallback: target("backup"),
+      mode: "generate",
+      size: "1024x1024",
+      quality: "low",
+    });
+    for (const line of logs) tracker.onLog(line);
+    const runs = tracker.succeed();
+    assert.deepEqual(
+      runs.map((run) => [run.profileId, run.outcome, run.errorKind ?? "", run.status ?? 0]),
+      [
+        ...Array.from({ length: DEFAULT_AUTO_RETRY_COUNT + 1 }, () => ["primary", "failure", "gateway_timeout", 524]),
+        ["backup", "success", "", 0],
+      ],
+    );
   });
 });
 
