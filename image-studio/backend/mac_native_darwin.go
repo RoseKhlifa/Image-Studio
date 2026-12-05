@@ -159,11 +159,26 @@ static void image_studio_finish_window_menu(NSString *title) {
 	[NSApp setWindowsMenu:windowMenu];
 }
 
+// The page's title bar is laid out for the unified toolbar of macOS 11 and
+// later (traffic lights centred in a 52pt bar). Pin it so the automatic style
+// never picks the taller expanded one.
+static void image_studio_pin_unified_toolbar(void) {
+#if MAC_OS_X_VERSION_MAX_ALLOWED >= 110000
+	if (@available(macOS 11.0, *)) {
+		NSWindow *window = image_studio_app_window();
+		if (window != nil && window.toolbar != nil && window.toolbarStyle != NSWindowToolbarStyleUnified) {
+			window.toolbarStyle = NSWindowToolbarStyleUnified;
+		}
+	}
+#endif
+}
+
 static int image_studio_prepare_mac_menu(const char *windowTitle, const char *helpTitle) {
 	NSString *window = [NSString stringWithUTF8String:windowTitle];
 	NSString *help = [NSString stringWithUTF8String:helpTitle];
 	__block int ready = 0;
 	image_studio_run_on_main_sync(^{
+		image_studio_pin_unified_toolbar();
 		if ([NSApp mainMenu] == nil) {
 			return;
 		}

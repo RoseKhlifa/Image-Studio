@@ -118,7 +118,10 @@ export function useMacTitleBarMetrics(enabled: boolean) {
       timers = [window.setTimeout(refresh, 120), window.setTimeout(refresh, 900)];
     };
     applyTitleBarLayout(macTitleBarLayout(null));
+    // Measure now, and again once the window has settled: at launch it may
+    // still be laying out, and PrepareMacMenu may switch the toolbar style.
     refresh();
+    schedule();
     window.addEventListener("resize", schedule);
     window.addEventListener("focus", schedule);
     return () => {

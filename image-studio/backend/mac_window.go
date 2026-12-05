@@ -8,7 +8,9 @@ import "github.com/wailsapp/wails/v2/pkg/runtime"
 
 // PrepareMacMenu finishes the native menu bar once the window exists:
 // Chinese titles for the system Edit menu, Services, Hide Others / Show All,
-// the windows and help menus. It reports whether a native menu bar is present.
+// the windows and help menus. It also keeps the window on the unified toolbar
+// style the page's title bar is laid out for. It reports whether a native
+// menu bar is present.
 func (s *Service) PrepareMacMenu() bool {
 	return macNativePrepareMenu()
 }
