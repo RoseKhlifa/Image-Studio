@@ -239,13 +239,23 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+const codePatterns = new Map<string, RegExp>();
+
+function codePattern(name: string): RegExp {
+  let pattern = codePatterns.get(name);
+  if (!pattern) {
+    pattern = new RegExp(`(?:^|[^a-z0-9_])${escapeRegExp(name)}(?![a-z0-9_])`);
+    codePatterns.set(name, pattern);
+  }
+  return pattern;
+}
+
 // A code counts when the body carries it, or when the text names it: the Go
 // client writes "(code: insufficient_quota)" after a message. Only names with
 // a separator are looked for in the text; a bare word like "unavailable" is
 // too common to mean anything there.
 function hasCode(p: Parsed, ...names: string[]): boolean {
-  return names.some((name) => p.codes.includes(name)
-    || (/[_:-]/.test(name) && new RegExp(`(?:^|[^a-z0-9_])${escapeRegExp(name)}(?![a-z0-9_])`).test(p.text)));
+  return names.some((name) => p.codes.includes(name) || (/[_:-]/.test(name) && codePattern(name).test(p.text)));
 }
 
 type Rule = [UpstreamErrorKind, (p: Parsed) => boolean];
