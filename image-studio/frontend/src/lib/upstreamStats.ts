@@ -447,6 +447,11 @@ const SPREAD_MIN_SUCCESS = 10;
 const TIER_MIN = 5;
 const TIER_LOW = 0.7;
 const TIER_GAP = 0.2;
+// 推荐：按置信下界算，和最稳的差这么多以内都算「差不多稳」。
+const SURE_BAND = 0.05;
+// 备选：价格不超过推荐的六成才算「省」，中位耗时不超过七成才算「快」。
+const CHEAPER_RATIO = 0.6;
+const FASTER_RATIO = 0.7;
 const ACCOUNT_KINDS = new Set(["invalid_key", "insufficient_balance", "permission_denied", "org_verification", "region_blocked"]);
 const TIMEOUT_KINDS = new Set(["gateway_timeout", "network_timeout"]);
 
@@ -637,9 +642,11 @@ export function analyzeUpstreams(groups: UpstreamStatsGroup[], pricing: Upstream
   const ranked = groups.filter((group) => group.success + group.failure >= MIN_RANKED_REQUESTS);
   const tier = dominantTier(groups);
   if (ranked.length >= 2) {
+    // 「最稳」和推荐用同一把尺子：成功率按样本量打折后比。
     const stable = ranked
       .filter((group) => (group.successRate ?? 0) >= STABLE_RATE)
-      .sort((a, b) => (b.successRate ?? 0) - (a.successRate ?? 0) || b.requests - a.requests)[0];
+      .sort((a, b) => wilsonLower(b.success, b.success + b.failure) - wilsonLower(a.success, a.success + a.failure)
+        || b.requests - a.requests)[0];
     if (stable) addTag(stable, "最稳", "good");
 
     const timed = ranked.filter((group) => (group.successRate ?? 0) >= RANKED_RATE
@@ -659,8 +666,7 @@ export function analyzeUpstreams(groups: UpstreamStatsGroup[], pricing: Upstream
     }
   }
 
-  const recommendation = recommend(groups, pricing, tier);
-  if (recommendation) insights.unshift(recommendation);
+  const picks = recommend(groups, pricing, tier);
 
   if (groups.length > 0 && Object.keys(pricing.prices).length === 0) {
     push({
@@ -673,48 +679,107 @@ export function analyzeUpstreams(groups: UpstreamStatsGroup[], pricing: Upstream
   }
 
   for (const group of groups) group.tags.sort((a, b) => TONE_ORDER[a.tone] - TONE_ORDER[b.tone]);
-  // 推荐放最前，其余按严重程度排，同级保持各上游的顺序。
-  const head = recommendation ? [insights[0]] : [];
-  const rest = (recommendation ? insights.slice(1) : insights)
+  // 推荐和它的备选放最前，其余按严重程度排，同级保持各上游的顺序。
+  const rest = insights
     .map((insight, index) => ({ insight, index }))
     .sort((a, b) => TONE_ORDER[a.insight.tone] - TONE_ORDER[b.insight.tone] || a.index - b.index)
     .map((entry) => entry.insight);
-  return [...head, ...rest];
+  return [...picks, ...rest];
 }
 
-// 推荐：成功率为主，再看同档位的速度和价格。至少两个上游可比才推荐。
-function recommend(groups: UpstreamStatsGroup[], pricing: UpstreamPricing, tier: UpstreamPriceTier): StatsInsight | null {
-  const candidates = groups.filter((group) => group.success + group.failure >= MIN_RANKED_REQUESTS
-    && (group.successRate ?? 0) >= LOW_RATE_WARN
+// 成功率的置信下界（威尔逊区间，95%）：样本少时打折多，10 次全成功算不上比 97/100 稳。
+export function wilsonLower(success: number, total: number): number {
+  if (!(total > 0)) return 0;
+  const z = 1.96;
+  const z2 = z * z;
+  const p = success / total;
+  return (p + z2 / (2 * total) - z * Math.sqrt((p * (1 - p) + z2 / (4 * total)) / total)) / (1 + z2 / total);
+}
+
+// 推荐先看稳不稳：成功率按样本量打折后，只在和最稳的差不多稳的上游里再比速度和价格。
+// 推荐之外，明显更便宜或明显更快的上游作为备选列在后面，成功率照实写，让人自己取舍。
+// 至少两个上游可比才推荐。
+function recommend(groups: UpstreamStatsGroup[], pricing: UpstreamPricing, tier: UpstreamPriceTier): StatsInsight[] {
+  const ranked = groups.filter((group) => group.success + group.failure >= MIN_RANKED_REQUESTS);
+  const candidates = ranked.filter((group) => (group.successRate ?? 0) >= LOW_RATE_WARN
     && !group.tags.some((tag) => tag.tone === "bad"));
-  if (candidates.length < 2 || groups.filter((group) => group.success + group.failure >= MIN_RANKED_REQUESTS).length < 2) return null;
-  const speeds = candidates.map((group) => group.tiers[tier].p50 ?? group.p50).filter((value): value is number => value !== null && value > 0);
+  if (ranked.length < 2 || candidates.length === 0) return [];
+
+  const sure = (group: UpstreamStatsGroup) => wilsonLower(group.success, group.success + group.failure);
+  const p50Of = (group: UpstreamStatsGroup) => group.tiers[tier].p50 ?? group.p50;
+  const priceAt = (group: UpstreamStatsGroup) => priceOf(pricing, group.key, tier);
+  const topSure = Math.max(...candidates.map(sure));
+  const steady = candidates.filter((group) => sure(group) >= topSure - SURE_BAND);
+
+  const speeds = steady.map(p50Of).filter((value): value is number => value !== null && value > 0);
   const fastest = speeds.length > 0 ? Math.min(...speeds) : 0;
-  const allPriced = candidates.every((group) => priceOf(pricing, group.key, tier) !== undefined);
-  const prices = allPriced ? candidates.map((group) => priceOf(pricing, group.key, tier) ?? 0) : [];
-  const cheapest = prices.length > 0 ? Math.min(...prices) : 0;
+  const allPriced = steady.every((group) => priceAt(group) !== undefined);
+  const cheapest = allPriced ? Math.min(...steady.map((group) => priceAt(group) ?? 0)) : 0;
   const score = (group: UpstreamStatsGroup) => {
-    const p50 = group.tiers[tier].p50 ?? group.p50;
+    const p50 = p50Of(group);
     const speed = fastest > 0 && p50 ? fastest / p50 : 0.5;
-    const price = priceOf(pricing, group.key, tier);
+    const price = priceAt(group);
     const cost = allPriced && price !== undefined ? (price > 0 ? cheapest / price : 1) : 0;
-    return allPriced
-      ? (group.successRate ?? 0) * 0.6 + speed * 0.25 + cost * 0.15
-      : (group.successRate ?? 0) * 0.7 + speed * 0.3;
+    return allPriced ? sure(group) * 0.3 + speed * 0.4 + cost * 0.3 : sure(group) * 0.4 + speed * 0.6;
   };
-  const best = candidates.slice().sort((a, b) => score(b) - score(a))[0];
-  const p50 = best.tiers[tier].p50 ?? best.p50;
-  const price = priceOf(pricing, best.key, tier);
+  const best = steady.slice().sort((a, b) => score(b) - score(a) || b.requests - a.requests)[0];
+  const bestP50 = p50Of(best);
+  const bestPrice = priceAt(best);
+  const money = (value: number) => formatMoney(value, pricing.currency);
+
   const parts = [`成功率 ${formatRate(best.successRate)}`];
-  if (p50 !== null) parts.push(`${tier} 中位 ${formatDurationMs(p50)}`);
-  if (allPriced && price !== undefined) parts.push(`${tier} 每张 ${formatMoney(price, pricing.currency)}`);
-  return {
+  if (bestP50 !== null) parts.push(`${tier} 中位 ${formatDurationMs(bestP50)}`);
+  if (bestPrice !== undefined) parts.push(`${tier} 每张 ${money(bestPrice)}`);
+  const why = steady.length === 1
+    ? "这段时间里它最稳。"
+    : allPriced
+      ? "和它差不多稳的上游里，速度和价格综合最好。"
+      : bestP50 !== null && bestP50 <= fastest
+        ? "和它差不多稳的上游里，它出图最快。"
+        : "和它差不多稳的上游里，综合最好。";
+  const picks: StatsInsight[] = [{
     id: `recommend:${best.key}`,
     tone: "good",
     title: `推荐优先用 ${best.name}`,
-    text: `${parts.join("，")}。综合成功率、速度${allPriced ? "和价格" : ""}，在这段时间里最划算。`,
+    text: `${parts.join("，")}。${why}`,
     upstreamKey: best.key,
-  };
+  }];
+
+  const others = candidates.filter((group) => group !== best);
+  const cheap = bestPrice === undefined ? undefined : others
+    .filter((group) => {
+      const price = priceAt(group);
+      return price !== undefined && price <= bestPrice * CHEAPER_RATIO;
+    })
+    .sort((a, b) => (priceAt(a) ?? 0) - (priceAt(b) ?? 0) || (b.successRate ?? 0) - (a.successRate ?? 0))[0];
+  const quick = bestP50 === null ? undefined : others
+    .filter((group) => {
+      const p50 = p50Of(group);
+      return p50 !== null && p50 <= bestP50 * FASTER_RATIO;
+    })
+    .sort((a, b) => (p50Of(a) ?? 0) - (p50Of(b) ?? 0) || (b.successRate ?? 0) - (a.successRate ?? 0))[0];
+  if (cheap && bestPrice !== undefined) {
+    const both = cheap === quick && bestP50 !== null;
+    picks.push({
+      id: `cheaper:${cheap.key}`,
+      tone: "info",
+      title: `${both ? "又省又快" : "想省钱"}：${cheap.name}`,
+      text: `${tier} 每张 ${money(priceAt(cheap) ?? 0)}（推荐的是 ${money(bestPrice)}）`
+        + (both ? `，中位 ${formatDurationMs(p50Of(cheap))}` : "")
+        + `，成功率 ${formatRate(cheap.successRate)}。`,
+      upstreamKey: cheap.key,
+    });
+  }
+  if (quick && quick !== cheap && bestP50 !== null) {
+    picks.push({
+      id: `faster:${quick.key}`,
+      tone: "info",
+      title: `要快：${quick.name}`,
+      text: `${tier} 中位 ${formatDurationMs(p50Of(quick))}（推荐的是 ${formatDurationMs(bestP50)}），成功率 ${formatRate(quick.successRate)}。`,
+      upstreamKey: quick.key,
+    });
+  }
+  return picks;
 }
 
 export function buildUpstreamStatsReport(

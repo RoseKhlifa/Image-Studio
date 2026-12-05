@@ -20,6 +20,7 @@ import {
   percentile,
   statsWindow,
   summarizeRuns,
+  wilsonLower,
 } from "../src/lib/upstreamStats.ts";
 import { FakeStorage } from "./fakeHostLibrary.mjs";
 
@@ -209,14 +210,62 @@ test("the steadier, faster and cheaper upstreams are tagged and one is recommend
     ...many(17, "fast", "success", { durationMs: 20_000 }),
     ...many(3, "fast", "failure"),
   ]);
-  const pricing = { currency: "CNY", prices: { "profile:steady": { "2K": 0.05 }, "profile:fast": { "2K": 0.03 } } };
+  const pricing = { currency: "CNY", prices: { "profile:steady": { "2K": 0.05 }, "profile:fast": { "2K": 0.025 } } };
   const groups = groupRunsByUpstream(runs, pricing);
   const insights = analyzeUpstreams(groups, pricing, NOW);
   assert.deepEqual(tagsOf(groups, "profile:steady"), ["最稳"]);
   assert.deepEqual(tagsOf(groups, "profile:fast"), ["最快", "最省"]);
-  assert.equal(insights[0].tone, "good");
-  assert.match(insights[0].title, /^推荐优先用 渠道 (steady|fast)$/);
-  assert.match(insights[0].text, /成功率 .*2K 中位 .*2K 每张 ¥0\.0[35]/);
+  // 95% 对 85%：快和省换不来稳，推荐稳的，又快又省的那个列成备选。
+  assert.deepEqual(insights.slice(0, 2).map((i) => [i.id, i.tone, i.title]), [
+    ["recommend:profile:steady", "good", "推荐优先用 渠道 steady"],
+    ["cheaper:profile:fast", "info", "又省又快：渠道 fast"],
+  ]);
+  assert.equal(insights[0].text, "成功率 95.0%，2K 中位 40.0s，2K 每张 ¥0.05。这段时间里它最稳。");
+  assert.equal(insights[1].text, "2K 每张 ¥0.025（推荐的是 ¥0.05），中位 20.0s，成功率 85.0%。");
+  assert.ok(!insights.some((i) => i.id.startsWith("faster:")), "one upstream is listed once");
+});
+
+test("a fast upstream that fails more does not beat a reliable one", () => {
+  seq = 0;
+  const runs = newestFirst([
+    ...many(148, "official", "success", { durationMs: 40_000 }),
+    ...many(2, "official", "failure"),
+    ...many(94, "relay", "success", { durationMs: 45_000 }),
+    ...many(6, "relay", "failure"),
+    ...many(90, "gemini", "success", { durationMs: 20_000 }),
+    ...many(10, "gemini", "failure", { errorKind: "content_blocked", status: 400 }),
+  ]);
+  const pricing = { currency: "CNY", prices: { "profile:official": { "2K": 0.3 }, "profile:relay": { "2K": 0.1 } } };
+  const groups = groupRunsByUpstream(runs, pricing);
+  const insights = analyzeUpstreams(groups, pricing, NOW);
+  assert.ok(tagsOf(groups, "profile:official").includes("最稳"));
+  assert.ok(tagsOf(groups, "profile:gemini").includes("最快"));
+  assert.deepEqual(insights.slice(0, 3).map((i) => i.title), [
+    "推荐优先用 渠道 official",
+    "想省钱：渠道 relay",
+    "要快：渠道 gemini",
+  ]);
+  assert.equal(insights[1].text, "2K 每张 ¥0.10（推荐的是 ¥0.30），成功率 94.0%。");
+  assert.equal(insights[2].text, "2K 中位 20.0s（推荐的是 40.0s），成功率 90.0%。");
+});
+
+test("among upstreams that are about as steady, the faster one is recommended", () => {
+  seq = 0;
+  const runs = newestFirst([
+    ...many(100, "slow", "success", { durationMs: 40_000 }),
+    ...many(99, "quick", "success", { durationMs: 20_000 }),
+    run("quick", "failure"),
+  ]);
+  const insights = analyzeUpstreams(groupRunsByUpstream(runs, NO_PRICES), NO_PRICES, NOW);
+  assert.equal(insights[0].title, "推荐优先用 渠道 quick");
+  assert.equal(insights[0].text, "成功率 99.0%，2K 中位 20.0s。和它差不多稳的上游里，它出图最快。");
+});
+
+test("the success-rate floor discounts small samples", () => {
+  assert.equal(wilsonLower(0, 0), 0);
+  assert.ok(wilsonLower(10, 10) < wilsonLower(97, 100), "10 out of 10 proves less than 97 out of 100");
+  assert.ok(wilsonLower(95, 100) < wilsonLower(96, 100));
+  assert.ok(Math.abs(wilsonLower(97, 100) - 0.9155) < 0.001);
 });
 
 test("problems are named: outages, account trouble, moderation, rate limits and 4K", () => {
