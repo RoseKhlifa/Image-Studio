@@ -20,10 +20,10 @@ test("release notes render the safe subset and route links to the callback", asy
       outfile: `${dir}/notes.mjs`, bundle: true, platform: "node", format: "esm",
     });
     const { ReleaseNotes, createElement, renderer } = await import(pathToFileURL(`${dir}/notes.mjs`));
-    const render = (markdown, onOpenLink = () => {}) => {
+    const render = (markdown, onOpenLink = () => {}, lang) => {
       let view;
       renderer.act(() => {
-        view = renderer.create(createElement(ReleaseNotes, { markdown, onOpenLink }));
+        view = renderer.create(createElement(ReleaseNotes, { markdown, onOpenLink, lang }));
       });
       return view;
     };
@@ -63,6 +63,35 @@ test("release notes render the safe subset and route links to the callback", asy
     const empty = render(" \n<!-- nothing -->\n");
     assert.equal(empty.toJSON(), null);
     renderer.act(() => empty.unmount());
+
+    // Bilingual notes show one language; sub-items render as a nested list
+    // under an item whose trailing colon is dropped.
+    const bilingual = [
+      "## 新功能 / What's new",
+      "",
+      "- **工作台**：",
+      "  - 标题栏放标签页",
+      "",
+      "- **Workbench**:",
+      "  - The title bar holds tabs",
+      "",
+      "## 下载 / Downloads",
+      "",
+      "- [Installer](https://example.com/setup.exe)",
+    ].join("\n");
+    const zh = render(bilingual);
+    assert.equal(textOf(zh.root.findByType("h5")), "新功能");
+    const zhItem = zh.root.findAllByType("li")[0];
+    assert.equal(textOf(zhItem.findByType("strong")), "工作台");
+    assert.equal(textOf(zhItem.findByType("ul")), "标题栏放标签页");
+    assert.doesNotMatch(textOf(zh.root), /：|Workbench|Installer/);
+    renderer.act(() => zh.unmount());
+
+    const en = render(bilingual, () => {}, "en");
+    assert.equal(textOf(en.root.findByType("h5")), "What's new");
+    assert.deepEqual(en.root.findAllByType("li").map(textOf), ["WorkbenchThe title bar holds tabs", "The title bar holds tabs"]);
+    assert.equal(en.root.findAllByType("a").length, 0);
+    renderer.act(() => en.unmount());
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
