@@ -68,6 +68,9 @@ export async function runRemoteImageJob(
   for (let variantIndex = 0; variantIndex < requestVariants.length; variantIndex++) {
     const activeRequest = requestVariants[variantIndex];
     if (variantIndex > 0) {
+      // The line before the switch is the main upstream's last error; the
+      // upstream statistics read it as the cause of that request's failure.
+      if (lastError) callbacks.onLog?.(lastError.message);
       callbacks.onLog?.("主上游自动重试失败，切换到备用上游再试一次...");
     }
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
