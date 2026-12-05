@@ -14,7 +14,8 @@ await build({
   stdin: {
     contents: `export { useStudioStore } from "./src/state/studioStore.ts";
       export { emitLocalEvent } from "./src/platform/runtime/hostEvents.ts";
-      export * as storage from "./src/lib/storage.ts";`,
+      export * as storage from "./src/lib/storage.ts";
+      export * as runStore from "./src/lib/upstreamRunStore.ts";`,
     resolveDir: fileURLToPath(new URL("..", import.meta.url)),
   },
   outfile: `${output}/store.mjs`, bundle: true, format: "esm", platform: "node",
@@ -50,6 +51,14 @@ function startJob(options) {
   if (mode === "submit-error") throw new Error("service unavailable");
   active += 1;
   peak = Math.max(peak, active);
+  if (mode === "retry-then-success") {
+    // The log lines the Go client writes around an automatic retry.
+    const log = (line) => emitLocalEvent(`log:${options.requestedJobId}`, line);
+    log("[Images API] 第 1/3 次请求...");
+    log('上游返回 HTTP 503: {"error":{"message":"busy","type":"server_error"}}');
+    log("5 秒后自动重试...");
+    log("[Images API] 第 2/3 次请求...");
+  }
   if (mode !== "hold") {
     const timer = setTimeout(() => {
       timers.delete(timer);
@@ -75,7 +84,7 @@ globalThis.window = { runtime: {}, go: { backend: { Service: {
 } } } };
 
 const bundle = await import(pathToFileURL(`${output}/store.mjs`));
-const { useStudioStore: store, storage } = bundle;
+const { useStudioStore: store, storage, runStore } = bundle;
 emitLocalEvent = bundle.emitLocalEvent;
 const baseline = store.getState();
 test.beforeEach(async () => {
@@ -83,6 +92,7 @@ test.beforeEach(async () => {
   timers.clear(); requests.length = 0; sounds.length = 0; notifications.length = 0;
   mode = "success"; active = 0; peak = 0;
   await storage.clearHistoryStorage();
+  await runStore.clearUpstreamRuns();
   store.setState({
     ...baseline, history: [], batchResults: [], toasts: [], runningJobs: [], runningJobMeta: {},
     apiKey: "fixture-key", baseURL: "https://fixture.invalid", prompt: "fixture prompt", apiMode: "images",
@@ -171,6 +181,39 @@ test("user cancellation through the real native event route stays silent", async
   assert.equal(notifications.length, 0);
   // 主动取消不算失败:格子上不留「生成失败」。
   assert.deepEqual(store.getState().runSlots[store.getState().activeWorkspaceId].failures, {});
+});
+
+test("each job records the requests it sent upstream, retries included", async () => {
+  mode = "retry-then-success";
+  store.setState({
+    profiles: [{ id: "p-fixture", name: "测试渠道", baseURL: "https://fixture.invalid", provider: "openai", apiMode: "images", imageModelID: "gpt-image-2" }],
+    activeProfileId: "p-fixture",
+    imageModelID: "gpt-image-2",
+    size: "2048x2048",
+  });
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning);
+  assert.equal(requests[0].size, "2048x2048");
+  let runs = [];
+  for (let i = 0; i < 100 && runs.length < 2; i++) {
+    runs = await runStore.loadUpstreamRuns(0);
+    if (runs.length < 2) await delay(10);
+  }
+  runs.reverse();
+  assert.deepEqual(
+    runs.map((run) => [run.attempt, run.outcome, run.errorKind ?? "", run.status ?? 0]),
+    [[1, "failure", "server_error", 503], [2, "success", "", 0]],
+  );
+  for (const run of runs) {
+    assert.equal(run.jobId, requests[0].requestedJobId);
+    assert.equal(run.profileId, "p-fixture");
+    assert.equal(run.profileName, "测试渠道");
+    assert.equal(run.host, "fixture.invalid");
+    assert.equal(run.model, "gpt-image-2");
+    assert.equal(run.apiMode, "images");
+    assert.equal(run.mode, "generate");
+    assert.equal(run.tier, "2K");
+  }
 });
 
 test("a failed connection test names the cause and keeps the raw error one click away", async () => {

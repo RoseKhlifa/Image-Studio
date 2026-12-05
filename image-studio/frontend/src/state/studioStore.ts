@@ -229,6 +229,8 @@ import { createWorkspaceActions } from "./studioStore.workspaces";
 import { createImageActions } from "./studioStore.images";
 import { saveHistoryItemToDirectory, saveHistoryItemToDirectoryAs } from "../lib/saveResultImage";
 import { describeUpstreamError, upstreamErrorHeadline } from "../lib/upstreamErrors";
+import { createUpstreamRunTracker, upstreamHost, type UpstreamRun, type UpstreamTarget } from "../lib/upstreamRuns";
+import { recordUpstreamRuns } from "../lib/upstreamRunStore";
 import {
   currentImageIdForWorkspaceSnapshot,
   removeStreamPreview,
@@ -246,6 +248,8 @@ type JobSnapshot = {
   failureAlert: (message: string) => boolean;
   workspaceId: string;
   apiMode: APIModeValue;
+  // 请求发往哪个上游，上游统计按它归类；主上游失败后可能改发备用上游。
+  upstream: { primary: UpstreamTarget; fallback: UpstreamTarget | null };
   batchIndex: number;
   previewSlotIndex?: number;
   size: SizeValue;
@@ -1731,6 +1735,26 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       failureAlert: createFailureAlertGate(),
       workspaceId,
       apiMode: s.apiMode,
+      upstream: {
+        primary: {
+          profileId: activeProfile?.id ?? "",
+          profileName: activeProfile?.name?.trim() || upstreamHost(cleanedBaseURL),
+          host: upstreamHost(cleanedBaseURL),
+          provider,
+          apiMode: s.apiMode,
+          model: s.imageModelID,
+        },
+        fallback: basePayload.fallbackProfile && fallbackProfile
+          ? {
+              profileId: fallbackProfile.id,
+              profileName: fallbackProfile.name?.trim() || upstreamHost(fallbackProfile.baseURL),
+              host: upstreamHost(fallbackProfile.baseURL),
+              provider: fallbackProfile.provider ?? "openai",
+              apiMode: fallbackProfile.apiMode,
+              model: fallbackProfile.imageModelID || s.imageModelID,
+            }
+          : null,
+      },
       size: resolvedSize,
       quality: resolvedQuality,
       outputFormat: s.outputFormat,
@@ -2949,6 +2973,18 @@ async function launchOneJob(
     }
   };
   const jobId = cryptoIDFallback();
+  // 记下这次生图发往上游的每个请求（含自动重试和备用上游），给上游统计用。
+  const runTracker = createUpstreamRunTracker({
+    jobId,
+    primary: snapshot.upstream.primary,
+    fallback: snapshot.upstream.fallback,
+    mode: mode === "edit" ? "edit" : "generate",
+    size: String(payload.size || snapshot.size || ""),
+    quality: String(payload.quality || snapshot.quality || ""),
+  });
+  const saveUpstreamRuns = (runs: UpstreamRun[]) => {
+    if (runs.length > 0) void recordUpstreamRuns(runs);
+  };
   let offProgress = () => {};
   let offLog = () => {};
   let offPreview = () => {};
@@ -3016,6 +3052,7 @@ async function launchOneJob(
       } as Partial<StudioState>));
     });
     offLog = EventsOn(`log:${jobId}`, (line: string) => {
+      runTracker.onLog(line);
       const patch: WorkspacePatch = { lastLogLine: line };
       store.setState((state) => ({
         workspaces: patchWorkspaceRuntime(state.workspaces, snapshot.workspaceId, patch),
@@ -3024,6 +3061,7 @@ async function launchOneJob(
     });
     if (!payload.disablePreview) {
       offPreview = EventsOn(`preview:${jobId}`, (preview: StreamPreviewPayload) => {
+        runTracker.onPreview();
         store.setState((state) => (
           streamPreviewStatePatch(state, jobId, preview, {
             workspaceId: snapshot.workspaceId,
@@ -3043,6 +3081,7 @@ async function launchOneJob(
     const startedAt = Date.now();
     offResult = EventsOn(`result:${jobId}`, (r: any) => {
       cleanup();
+      saveUpstreamRuns(runTracker.succeed());
       void (async () => {
         try {
           const elapsedSec = (Date.now() - startedAt) / 1000;
@@ -3244,6 +3283,7 @@ async function launchOneJob(
     });
     offError = EventsOn(`error:${jobId}`, (e: { message: string; rawPath?: string }) => {
       cleanup();
+      saveUpstreamRuns(runTracker.fail(e?.message ?? ""));
       notifyFailure(e?.message ?? "未知错误");
       // 这一路失败了:在它的格子上留一条原因,网格照常保持原来的形状。
       recordRunSlotFailure(snapshot.workspaceId, snapshot.previewSlotIndex, e?.message ?? "未知错误");
@@ -3288,6 +3328,7 @@ async function launchOneJob(
     }
   } catch (e: any) {
     cleanup();
+    saveUpstreamRuns(runTracker.fail(`提交失败:${e?.message ?? e}`));
     notifyFailure(`提交失败:${e?.message ?? e}`);
     recordRunSlotFailure(snapshot.workspaceId, snapshot.previewSlotIndex, `提交失败:${e?.message ?? e}`);
     const patch: WorkspacePatch = {
