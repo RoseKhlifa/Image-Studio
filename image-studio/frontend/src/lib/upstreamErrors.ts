@@ -304,7 +304,7 @@ const MESSAGE_RULES: Rule[] = [
     || /overloaded|service (?:is )?(?:temporarily )?unavailable|temporarily unavailable|暂时不可用|负载已饱和|at capacity|(?:server|service|system) is busy|系统繁忙|服务繁忙|服务器繁忙|服务器过载/.test(p.text)],
   ["model_unavailable", (p) =>
     hasCode(p, "model_not_found", "model_not_available", "model_price_error", "unknown_model", "invalid_model")
-    || /does not exist or you do not have access|\bmodel\b[^.\n]{0,80}?(?:does not exist|not found|is not supported|not supported|not available)|is not found for api version|is not a valid model|(?:invalid|unknown) model|no available channel|无可用渠道|未配置模型|找不到.{0,6}模型|模型.{0,16}(?:不存在|不可用|未开放|未配置)|无权(?:访问|使用)(?:任何)?模型|价格尚未由管理员配置|倍率或价格未配置|has not been priced/.test(p.text)],
+    || /does not exist or you do not have access|\bmodel\b[^.\n]{0,80}?(?:does not exist|not found|is not supported|not supported|not available|not enabled)|is not found for api version|is not a valid model|(?:invalid|unknown) model|no available channel|无可用渠道|未配置模型|找不到.{0,6}模型|模型.{0,16}(?:不存在|不可用|未开放|未配置|未启用)|无权(?:访问|使用)(?:任何)?模型|价格尚未由管理员配置|倍率或价格未配置|has not been priced/.test(p.text)],
   ["server_error", (p) =>
     hasCode(p, "server_error", "internal_error", "do_request_failed", "bad_response_status_code", "bad_response", "empty_response", "get_channel_failed", "api_error") || p.codes.includes("internal")
     || /internal server error|bad gateway|server error|请求上游地址失败|request to the upstream address failed|upstream connect error|服务器内部错误/.test(p.text)],
@@ -335,10 +335,10 @@ const STATUS_RULES: Rule[] = [
 // download of the finished image.
 const LEAVE_AS_IS = /\b(?:context canceled|cancelled|canceled|aborterror)\b|已取消|用户取消|下载上游 url 图片/;
 
-// No status, no upstream body and not the client's description of an
-// upstream answer: the request never got an answer.
+// No status, no upstream body and nothing "returned" (返回): the request
+// never got an answer.
 function isLocalFailure(p: Parsed): boolean {
-  return p.status === undefined && p.codes.length === 0 && !/接口返回|上游返回|上游.{0,16}返回/.test(p.text);
+  return p.status === undefined && p.codes.length === 0 && !/返回/.test(p.text);
 }
 
 // Returns null when nothing matches; callers then show the raw text as is.

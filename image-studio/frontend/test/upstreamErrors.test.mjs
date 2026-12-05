@@ -51,6 +51,7 @@ const CASES = {
     '上游返回 HTTP 404: {"error":{"code":404,"message":"models/gemini-9-pro is not found for API version v1beta, or is not supported for generateContent.","status":"NOT_FOUND"}}',
     'upstream HTTP 404: {"code":"not-found","error":"The model grok-9-image does not exist."}',
     '上游返回 HTTP 403: {"error":{"message":"该令牌无权使用模型：gpt-image-2","type":"one_api_error"}}',
+    "Google Interactions 返回 HTTP 400: model is not enabled (code: INVALID_ARGUMENT)",
   ],
   endpoint_unsupported: [
     "上游 /v1/models 返回 404: 404 page not found",
