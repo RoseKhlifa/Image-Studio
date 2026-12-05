@@ -5,6 +5,7 @@ import type { BatchResultGridProps } from "../../../components/canvas/BatchResul
 import { useImageDragOut } from "../../../components/canvas/useImageDragOut";
 import { parseSizeValue } from "../../../components/panel/sizeCapabilities";
 import { historyPreviewSrc, isGIFImage, useBlobURL } from "../../../lib/images";
+import { describeUpstreamError } from "../../../lib/upstreamErrors";
 import { runGridColumns, type BatchGridSlot } from "../../../state/runGridSlots";
 import { useStudioFields } from "../../../state/useStudioFields";
 import type { HistoryItem, SizeValue, SourceImage } from "../../../types/domain";
@@ -126,20 +127,23 @@ function WbRunTile({
   }
 
   if (slot.type === "failed") {
+    // A recognized upstream error shows its cause and what to do; hovering
+    // still shows the raw text.
+    const info = describeUpstreamError(slot.message);
     return (
       <span className="wb-run-cell" style={style}>
         <span
           className="wb-run-tile is-failed"
-          aria-label={`第 ${index + 1} 张生成失败`}
+          aria-label={`第 ${index + 1} 张生成失败${info ? `：${info.title}` : ""}`}
           data-tip={slot.message}
           data-tip-long=""
-          data-tip-sub="生成失败"
+          data-tip-sub={info ? "上游原始报错" : "生成失败"}
         >
           {solo ? null : <span className="wb-run-idx wb-num">{index + 1}</span>}
           <span className="wb-run-fail">
             <TriangleAlert />
-            <b>生成失败</b>
-            <span className="wb-run-fail-msg">{slot.message}</span>
+            <b>{info ? info.title : "生成失败"}</b>
+            <span className="wb-run-fail-msg">{info ? info.hint : slot.message}</span>
           </span>
         </span>
       </span>

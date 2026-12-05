@@ -264,6 +264,9 @@ func responsesAPIWithRetries(
 
 		// Transport-level error (network / native HTTP failure). Retry up to MaxAttempts.
 		lastErr = reqErr
+		if isPermanentHTTPFailure(reqErr) {
+			return ImageResult{}, lastPath, reqErr
+		}
 		if autoRetryEnabled && !workerAlreadyRetried(raw) && attempt < maxAttempts {
 			onLog(fmt.Sprintf("%v", reqErr))
 			onLog(fmt.Sprintf("%d 秒后自动重试...", RetryBackoffSeconds))
@@ -346,6 +349,9 @@ func responsesAPIWithRetriesInMemory(
 		}
 
 		lastErr = reqErr
+		if isPermanentHTTPFailure(reqErr) {
+			return ImageResult{}, raw, reqErr
+		}
 		if autoRetryEnabled && !workerAlreadyRetried(raw) && attempt < maxAttempts {
 			onLog(fmt.Sprintf("%v", reqErr))
 			onLog(fmt.Sprintf("%d 秒后自动重试...", RetryBackoffSeconds))

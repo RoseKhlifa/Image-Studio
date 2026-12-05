@@ -626,7 +626,7 @@ func RequestImagesAPIWithPartial(
 		// Non-2xx with JSON body — decode has already captured the structured error.
 		if resp.StatusCode/100 != 2 {
 			if parsed.Error != nil {
-				return ImageResult{}, fmt.Errorf("上游返回 %d:%s", resp.StatusCode, parsed.Error.Message)
+				return ImageResult{}, fmt.Errorf("上游返回 %d:%s", resp.StatusCode, withUpstreamCode(parsed.Error.Message, parsed.Error.Code))
 			}
 			bodyPreview := preview.String()
 			if len(bodyPreview) > 400 {
@@ -635,7 +635,7 @@ func RequestImagesAPIWithPartial(
 			return ImageResult{}, fmt.Errorf("上游返回 HTTP %d: %s", resp.StatusCode, bodyPreview)
 		}
 		if parsed.Error != nil {
-			return ImageResult{}, fmt.Errorf("上游返回错误:%s", parsed.Error.Message)
+			return ImageResult{}, fmt.Errorf("上游返回错误:%s", withUpstreamCode(parsed.Error.Message, parsed.Error.Code))
 		}
 		if len(parsed.Data) > 0 {
 			d := parsed.Data[0]
@@ -764,12 +764,12 @@ func parseImagesAPIResponseBytes(raw []byte, statusCode int) (ImageResult, error
 	}
 	if statusCode/100 != 2 {
 		if parsed.Error != nil {
-			return ImageResult{}, fmt.Errorf("上游返回 %d:%s", statusCode, parsed.Error.Message)
+			return ImageResult{}, fmt.Errorf("上游返回 %d:%s", statusCode, withUpstreamCode(parsed.Error.Message, parsed.Error.Code))
 		}
 		return ImageResult{}, fmt.Errorf("上游返回 HTTP %d", statusCode)
 	}
 	if parsed.Error != nil {
-		return ImageResult{}, fmt.Errorf("上游返回错误:%s", parsed.Error.Message)
+		return ImageResult{}, fmt.Errorf("上游返回错误:%s", withUpstreamCode(parsed.Error.Message, parsed.Error.Code))
 	}
 	if len(parsed.Data) == 0 || parsed.Data[0].B64JSON == "" {
 		return ImageResult{}, ErrNoImageInResponse

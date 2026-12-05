@@ -16,6 +16,7 @@ import { SettingsPanelGate } from "./gates/SettingsPanelGate";
 import { StarPromptGate } from "./gates/StarPromptGate";
 import { AppUpdateGate } from "./gates/AppUpdateGate";
 import { PromptImportGate } from "./gates/PromptImportGate";
+import { RawErrorGate } from "./gates/RawErrorGate";
 import { UpstreamConfigGate } from "./gates/UpstreamConfigGate";
 import { useAndroidView } from "./hooks/useAndroidView";
 import { useDesktopPromptImport } from "./hooks/useDesktopPromptImport";
@@ -89,6 +90,7 @@ export default function App() {
           <StarPromptGate />
           <AppUpdateGate />
           <PromptImportGate dialog={promptImportDialog} />
+          <RawErrorGate />
         </>
       )}
     </div>

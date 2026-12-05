@@ -5,6 +5,7 @@ import {
   registerRawText,
   resolveSourceDataURLs,
   shouldUseAndroidNativeHTTP,
+  withUpstreamCode,
 } from "./common.ts";
 import { nativeHttpRequestText } from "./nativeHttp.ts";
 import {
@@ -126,12 +127,12 @@ function parseImagesResponseSync(raw: string, status: number): ExtractedImageRes
   }
   if (status >= 400) {
     if (parsed?.error?.message) {
-      throw new RemoteKernelError(`上游返回 ${status}:${parsed.error.message}`);
+      throw new RemoteKernelError(`上游返回 ${status}:${withUpstreamCode(parsed.error.message, parsed.error.code)}`);
     }
     throw new RemoteKernelError(`上游返回 HTTP ${status}`);
   }
   if (parsed?.error?.message) {
-    throw new RemoteKernelError(`上游返回错误:${parsed.error.message}`);
+    throw new RemoteKernelError(`上游返回错误:${withUpstreamCode(parsed.error.message, parsed.error.code)}`);
   }
   const first = Array.isArray(parsed?.data) ? parsed.data[0] : null;
   if (!first?.b64_json) {
@@ -233,7 +234,11 @@ async function parseGoogleInteractionResponse(
   }
   if (status >= 400 || parsed?.error) {
     const message = parsed?.error?.message || parsed?.message || `HTTP ${status}`;
-    throw new RemoteKernelError(`Google Interactions 返回错误:${message}`);
+    // Gemini names the cause in error.status (RESOURCE_EXHAUSTED, ...).
+    const detail = withUpstreamCode(message, parsed?.error?.status ?? parsed?.error?.code);
+    throw new RemoteKernelError(status >= 400
+      ? `Google Interactions 返回 HTTP ${status}: ${detail}`
+      : `Google Interactions 返回错误:${detail}`);
   }
 
   const candidates: any[] = [];
@@ -301,12 +306,12 @@ async function parseImagesResponse(
   for (const parsed of parsedValues) {
     if (status >= 400) {
       if (parsed?.error?.message) {
-        throw new RemoteKernelError(`上游返回 ${status}:${parsed.error.message}`);
+        throw new RemoteKernelError(`上游返回 ${status}:${withUpstreamCode(parsed.error.message, parsed.error.code)}`);
       }
       continue;
     }
     if (parsed?.error?.message) {
-      throw new RemoteKernelError(`上游返回错误:${parsed.error.message}`);
+      throw new RemoteKernelError(`上游返回错误:${withUpstreamCode(parsed.error.message, parsed.error.code)}`);
     }
     const streamResult = parseImagesStreamEvent(parsed, { signal });
     if (streamResult) return streamResult;

@@ -158,11 +158,20 @@ export function extractResponseText(raw: string): string {
   return "";
 }
 
+// Keeps the upstream's error code next to its message, as the desktop client
+// does: the code (insufficient_quota, invalid_api_key, ...) still says what
+// went wrong when the message is localized or vague.
+export function withUpstreamCode(message: unknown, code: unknown): string {
+  const text = String(message);
+  const name = typeof code === "string" ? code.trim() : "";
+  return name && !text.includes(name) ? `${text} (code: ${name})` : text;
+}
+
 export function extractResponseErrorMessage(raw: string): string {
   try {
     const parsed: any = JSON.parse(raw);
     if (typeof parsed?.error?.message === "string" && parsed.error.message.trim()) {
-      return parsed.error.message.trim();
+      return withUpstreamCode(parsed.error.message.trim(), parsed.error.code);
     }
     if (typeof parsed?.message === "string" && parsed.message.trim()) {
       return parsed.message.trim();

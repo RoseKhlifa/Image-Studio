@@ -50,6 +50,11 @@ func (t *NativeTransport) Stream(ctx context.Context, req Request, rawSink io.Wr
 	}
 	defer resp.Body.Close()
 
+	// Keep the start of the body: on an error status it is the upstream's
+	// own explanation, which goes into the error below.
+	preview := newCappedPreviewBuffer(4096)
+	rawSink = io.MultiWriter(rawSink, preview)
+
 	scanner := NewSSEScanner(resp.Body)
 	for scanner.Scan() {
 		line := scanner.Bytes()
@@ -75,7 +80,7 @@ func (t *NativeTransport) Stream(ctx context.Context, req Request, rawSink io.Wr
 	// If the response code wasn't 2xx and body was empty/non-SSE, surface it.
 	if resp.StatusCode >= 400 {
 		// We've already streamed whatever body came through; signal upstream failure.
-		return fmt.Errorf("upstream HTTP %d", resp.StatusCode)
+		return &UpstreamHTTPError{StatusCode: resp.StatusCode, BodyPreview: upstreamBodyPreview(preview.String())}
 	}
 	return nil
 }

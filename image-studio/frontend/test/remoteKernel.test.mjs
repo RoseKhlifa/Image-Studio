@@ -610,7 +610,7 @@ test("Google Interactions protocol errors do not silently fall back to Images AP
         },
         { signal: new AbortController().signal },
       ),
-      /Google Interactions 返回错误:model is not enabled/,
+      /Google Interactions 返回 HTTP 400: model is not enabled \(code: INVALID_ARGUMENT\)/,
     );
     assert.equal(calls, 1);
   });
