@@ -114,6 +114,11 @@ test("the real loop queue completes every wave and persists every result", async
   assert.equal((await storage.loadAllHistory()).length, 7);
   assert.equal(notifications.length, 1);
   assert.match(notifications[0].title, /已完成/);
+  // 循环出图复用格子:格子数 = 并发路数,每一路只落在 0 / 1 两个格子里。
+  const loopSlots = store.getState().runSlots[store.getState().activeWorkspaceId];
+  assert.equal(loopSlots.count, 2);
+  assert.deepEqual(loopSlots.failures, {});
+  assert.ok(store.getState().history.every((item) => item.previewSlotIndex === 0 || item.previewSlotIndex === 1));
 });
 
 test("concurrent generation failures alert once and settle the real counters", async () => {
@@ -128,6 +133,10 @@ test("concurrent generation failures alert once and settle the real counters", a
   assert.match(notifications[0].title, /生成失败/);
   assert.equal(notifications[0].body, "HTTP 503");
   assert.equal(store.getState().toasts.filter((toast) => toast.kind === "error").length, 1);
+  // 三路全失败:格子数保持 3,每格记一条原因,网格照样是三格。
+  const failedSlots = store.getState().runSlots[store.getState().activeWorkspaceId];
+  assert.equal(failedSlots.count, 3);
+  assert.deepEqual(failedSlots.failures, { 0: "HTTP 503", 1: "HTTP 503", 2: "HTTP 503" });
 });
 
 test("submission rejection counts each failed job exactly once", async () => {
@@ -140,6 +149,9 @@ test("submission rejection counts each failed job exactly once", async () => {
   assert.equal(store.getState().jobsTotal, 0);
   assert.equal(sounds.length, 1);
   assert.equal(notifications.length, 1);
+  const rejectedSlots = store.getState().runSlots[store.getState().activeWorkspaceId];
+  assert.equal(Object.keys(rejectedSlots.failures).length, 3);
+  assert.match(rejectedSlots.failures[0], /提交失败/);
 });
 
 test("user cancellation through the real native event route stays silent", async () => {
@@ -151,4 +163,6 @@ test("user cancellation through the real native event route stays silent", async
   assert.equal(store.getState().isRunning, false);
   assert.equal(sounds.length, 0);
   assert.equal(notifications.length, 0);
+  // 主动取消不算失败:格子上不留「生成失败」。
+  assert.deepEqual(store.getState().runSlots[store.getState().activeWorkspaceId].failures, {});
 });
