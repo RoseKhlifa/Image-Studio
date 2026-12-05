@@ -17,6 +17,8 @@ export function createFakeLibrary({ importedAt = 0, compat = null, failStatus = 
   const settings = new Map();
   const meta = new Map();
   const puts = [];
+  const runs = new Map();
+  const runDeletes = [];
   if (importedAt) meta.set("web_imported_at", String(importedAt));
 
   const sorted = () => Array.from(docs.values()).sort(newestFirst).map(viaBridge);
@@ -83,13 +85,42 @@ export function createFakeLibrary({ importedAt = 0, compat = null, failStatus = 
       for (const [key, value] of Object.entries(set ?? {})) settings.set(key, value);
       for (const key of remove ?? []) settings.delete(key);
     },
+    async LibraryRunsPut(items) {
+      for (const raw of viaBridge(items)) {
+        if (typeof raw?.id !== "string" || !raw.id.trim() || !(raw.at > 0)) continue;
+        runs.set(raw.id, raw);
+      }
+    },
+    async LibraryRunsSince(since, limit) {
+      const all = Array.from(runs.values())
+        .filter((run) => run.at >= since)
+        .sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+        .map(viaBridge);
+      return limit > 0 ? all.slice(0, limit) : all;
+    },
+    async LibraryRunsDeleteBefore(cutoff) {
+      runDeletes.push(cutoff);
+      let removed = 0;
+      for (const run of Array.from(runs.values())) {
+        if (run.at < cutoff) {
+          runs.delete(run.id);
+          removed += 1;
+        }
+      }
+      return removed;
+    },
+    async LibraryRunsClear() {
+      const removed = runs.size;
+      runs.clear();
+      return removed;
+    },
     async LoadCompatibilityState() {
       return viaBridge(compat);
     },
     async SaveCompatibilityState() {},
   };
 
-  return { service, docs, settings, meta, puts };
+  return { service, docs, settings, meta, puts, runs, runDeletes };
 }
 
 // A minimal Web Storage whose methods live on the prototype, like the real one.

@@ -162,6 +162,8 @@ export interface StudioState {
   resultGridOpen: boolean;
   historyRailCollapsed: boolean;
   historyTimelineOpen: boolean;
+  // 上游统计弹窗（工作台）。
+  upstreamStatsOpen: boolean;
   tool: "pan" | "mask" | "annotate";
   brushSize: number;
   brushMode: "paint" | "erase";
@@ -316,6 +318,8 @@ export interface StudioState {
   loadMoreHistory: () => Promise<void>;
   openHistoryTimeline: () => void;
   closeHistoryTimeline: () => void;
+  openUpstreamStats: () => void;
+  closeUpstreamStats: () => void;
   pruneHistoryOlderThanDays: (days: number) => Promise<number>;
   savePreset: (name: string) => string | null;
   overwritePreset: (id: string) => boolean;

@@ -20,6 +20,7 @@ export const MAC_MENU_ACTIONS = [
   "toggle-focus",
   "toggle-fullscreen",
   "history-timeline",
+  "upstream-stats",
   "help",
   "project-home",
   "report-problem",

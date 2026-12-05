@@ -590,6 +590,9 @@ func (s *Service) runJob(ctx context.Context, jobID string, opts GenerateOptions
 		ctx, transport, clientOpts, logDir, timestamp, logFn, progressFn, previewFn,
 	)
 	if err != nil && fallbackClientOpts != nil && shouldRouteFallbackAttempt(err, rawPath) {
+		// The line before the switch is the main upstream's last error; the
+		// upstream statistics read it as the cause of that request's failure.
+		logFn(err.Error())
 		logFn("主上游自动重试失败，切换到备用上游再试一次...")
 		fallbackTimestamp := timestamp + "-fallback"
 		fallbackTransport, transportErr := client.PickTransportWithProxyAndSecurity(fallbackClientOpts.Proxy, fallbackClientOpts.AllowInsecureConnection)

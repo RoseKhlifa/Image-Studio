@@ -21,6 +21,7 @@ const WORKSPACE_ACTIONS: ReadonlySet<MacMenuAction> = new Set<MacMenuAction>([
   "toggle-focus",
   "toggle-fullscreen",
   "history-timeline",
+  "upstream-stats",
 ]);
 
 export type MacMenuHandlers = {
@@ -69,6 +70,9 @@ export function runMacMenuAction(action: MacMenuAction, handlers: MacMenuHandler
       return;
     case "history-timeline":
       state.openHistoryTimeline();
+      return;
+    case "upstream-stats":
+      state.openUpstreamStats();
       return;
     case "help":
       handlers.openHelp();

@@ -1,10 +1,10 @@
 # 本地数据格式
 
-从 v1.4.1 起，桌面端把历史记录和设置存进数据目录里的 SQLite 数据库 `library/library.db`，WebView 自己的存储（IndexedDB、localStorage）只当缓存。WebView 的数据归浏览器内核管，重装 WebView2、清理浏览数据、磁盘紧张时都可能被整个清掉；数据库文件只有用户自己删除才会消失。
+从 v1.4.1 起，桌面端把历史记录和设置存进数据目录里的 SQLite 数据库 `library/library.db`，WebView 自己的存储（IndexedDB、localStorage）只当缓存。从 v1.7.0 起，「上游统计」用的请求记录也存在这里。WebView 的数据归浏览器内核管，重装 WebView2、清理浏览数据、磁盘紧张时都可能被整个清掉；数据库文件只有用户自己删除才会消失。
 
 这份文档写给维护者，以及以后要读写同一份数据的其他客户端：只要照这里的格式读写，换界面技术、做新平台时数据都能接着用。
 
-Android 版目前仍把历史存在 WebView 的 IndexedDB、设置存在 localStorage 里，下文说的数据库只在桌面端。
+Android 版目前仍把历史存在 WebView 的 IndexedDB、设置存在 localStorage 里，上游请求记录存在 IndexedDB 的 `image-studio-stats` 库里，下文说的数据库只在桌面端。
 
 ## 目录结构
 
@@ -21,7 +21,7 @@ Android 版目前仍把历史存在 WebView 的 IndexedDB、设置存在 localSt
 ```text
 <数据目录>/
 ├── library/
-│   └── library.db      历史记录和设置（WAL 模式，运行时旁边还有 -wal、-shm 文件）
+│   └── library.db      历史记录、设置和上游请求记录（WAL 模式，运行时旁边还有 -wal、-shm 文件）
 ├── compat/
 │   └── state.json      兼容状态文件，Gio 版从这里读设置和历史
 ├── imports/            拖入、粘贴、旋转裁剪等产生的中间图
@@ -40,7 +40,7 @@ Android 版目前仍把历史存在 WebView 的 IndexedDB、设置存在 localSt
 
 ## 数据库结构
 
-当前版本 1，记在 `PRAGMA user_version`。
+当前版本 2，记在 `PRAGMA user_version`。版本 2（v1.7.0）新增了 `upstream_runs` 表，版本 1 的文件打开时会自动补上；只加了表，`min_reader_version` 仍是 `1`，旧版本照样能打开。
 
 ### `history`
 
@@ -78,6 +78,30 @@ localStorage 里设置项的副本，一个键一行。
 
 - API Key:键名里带 `apikey`（不分大小写）的都不同步。桌面端的 API Key 在系统安全存储里，从不进数据库。
 - 只属于这个 WebView 的标记：`gptcodex.compatStateUpdatedAt`、`gptcodex.librarySettingsSynced`。
+
+### `upstream_runs`
+
+每个发往上游的生图请求一行，给「上游统计」面板用。自动重试、换尺寸重发、切到备用上游，每个请求都单独一行。
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| `id` | TEXT 主键 | 请求 id：`<生图任务 id>#<序号>` |
+| `at` | INTEGER | 请求开始的时间，Unix 毫秒 |
+| `doc` | TEXT | 整条记录的 JSON |
+
+索引 `upstream_runs_by_at` 按 `at DESC` 排列。只保留最近 90 天，更早的记录在每次启动后第一次写入时删掉。
+
+`doc` 是前端的 `UpstreamRun` 原样序列化，见 [`frontend/src/lib/upstreamRuns.ts`](../image-studio/frontend/src/lib/upstreamRuns.ts)。读写时不认识的字段要原样保留。
+
+- `jobId`：同一次生图发出的请求共用一个 id。
+- `outcome`：`success`、`failure` 或 `cancelled`。
+- `durationMs`：从发出请求到出图或失败用了多久，不含重试前的等待；`firstFrameMs`：流式请求收到第一张预览图用了多久。
+- `attempt`：这次生图里发往同一个上游的第几个请求，从 1 开始；`fallback`：主上游失败后发往备用上游的请求。
+- `profileId`、`profileName`、`host`、`provider`、`apiMode`、`model`：请求发往哪个上游配置，名字是当时的名字。
+- `mode`、`size`、`quality`、`tier`：请求的参数；`tier` 是按尺寸算的价格档位，`1K`、`2K` 或 `4K`。
+- `errorKind`、`status`、`error`：失败原因、HTTP 状态码和报错原文的开头（最多 300 个字符）。
+
+请求记录不含提示词、图片和 API Key。
 
 ### `meta`
 

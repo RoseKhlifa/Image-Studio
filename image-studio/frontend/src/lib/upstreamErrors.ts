@@ -367,3 +367,19 @@ export function describeUpstreamError(raw: string | null | undefined): UpstreamE
 export function upstreamErrorHeadline(info: UpstreamErrorInfo): string {
   return info.status ? `${info.title}（HTTP ${info.status}）` : info.title;
 }
+
+// The short name of a kind, e.g. for a breakdown of failures.
+export function upstreamErrorKindTitle(kind: UpstreamErrorKind): string {
+  return COPY[kind].title;
+}
+
+export function isUpstreamErrorKind(value: unknown): value is UpstreamErrorKind {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(COPY, value);
+}
+
+// The HTTP status an error text carries, also when the error itself is not
+// one the rules recognize.
+export function upstreamErrorStatus(raw: string | null | undefined): number | undefined {
+  const text = String(raw ?? "").trim();
+  return text ? parse(text).status : undefined;
+}

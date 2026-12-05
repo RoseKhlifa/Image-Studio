@@ -13,11 +13,13 @@ const WbHistoryTimelineDialog = lazy(() => import("./WbHistoryTimelineDialog").t
 const WbStarPromptDialog = lazy(() => import("./WbStarPromptDialog").then((module) => ({ default: module.WbStarPromptDialog })));
 const WbAppUpdateDialog = lazy(() => import("./WbAppUpdateDialog").then((module) => ({ default: module.WbAppUpdateDialog })));
 const WbPromptImportDialog = lazy(() => import("./WbPromptImportDialog").then((module) => ({ default: module.WbPromptImportDialog })));
+const WbUpstreamStatsDialog = lazy(() => import("./WbUpstreamStatsDialog").then((module) => ({ default: module.WbUpstreamStatsDialog })));
 
 // Workbench versions of the store-driven dialogs. App.tsx skips the old gates
 // (settings, upstream config, custom size and ratio, save prompt, result
 // detail, history timeline, star prompt, app update, prompt import) when the
-// workbench is on. Each dialog's code loads the first time it opens.
+// workbench is on. Each dialog's code loads the first time it opens. The
+// upstream stats dialog only exists in the workbench.
 export function WbDialogGates({ promptImport }: { promptImport: PromptImportDialogState }) {
   return (
     <>
@@ -32,6 +34,9 @@ export function WbDialogGates({ promptImport }: { promptImport: PromptImportDial
       </WbStoreGate>
       <WbStoreGate when={(state) => state.historyTimelineOpen}>
         <WbHistoryTimelineDialog />
+      </WbStoreGate>
+      <WbStoreGate when={(state) => state.upstreamStatsOpen}>
+        <WbUpstreamStatsDialog />
       </WbStoreGate>
       <WbStoreGate when={(state) => state.starPromptOpen}>
         <WbStarPromptDialog />
