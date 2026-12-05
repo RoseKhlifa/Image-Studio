@@ -417,6 +417,17 @@ html.dark .wb-sb-star { color: #f2c14e; }
   box-shadow: var(--shadow-md); font: 400 12px/1.4 var(--font-ui); white-space: nowrap; max-width: 320px;
 }
 .wb-tip-sub { color: var(--fg-3); }
+/* Long text (history prompts): wraps up to 12 lines, footer line below. The
+   clamp sits on the inner span, which has no padding, so no half line shows. */
+.wb-tip.is-long {
+  flex-direction: column; align-items: stretch; gap: 7px; width: max-content; max-width: 300px;
+  padding: 9px 11px; white-space: normal; line-height: 1.6;
+}
+.wb-tip.is-long > span:first-child {
+  display: -webkit-box; -webkit-line-clamp: 12; -webkit-box-orient: vertical; overflow: hidden;
+  white-space: pre-line; overflow-wrap: anywhere;
+}
+.wb-tip.is-long > .wb-tip-sub { padding-top: 7px; border-top: 1px solid var(--line); font-size: 11px; line-height: 1.4; }
 
 /* ---------- existing context menu, restyled for Windows ---------- */
 html[data-platform="windows"][data-ui-family="fluent"] .context-menu {
