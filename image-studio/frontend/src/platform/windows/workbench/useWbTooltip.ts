@@ -55,6 +55,10 @@ export function useWbTooltip(rootRef: React.RefObject<HTMLElement | null>) {
         tip.appendChild(secondary);
       }
       tip.hidden = false;
+      // A one-line tip whose text does not fit (a long tab name, a channel
+      // name inside a reason) switches to the wrapped layout with the second
+      // part as a footer, instead of spilling past its own border.
+      if (!long && tip.scrollWidth > tip.clientWidth + 1) tip.className = "wb-tip is-long";
       const rect = element.getBoundingClientRect();
       const width = tip.offsetWidth;
       const height = tip.offsetHeight;
