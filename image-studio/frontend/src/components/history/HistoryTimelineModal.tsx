@@ -8,6 +8,7 @@ import { usePlatform } from "../../platform/context";
 import { ContextMenu } from "../common/ContextMenu";
 import { RawResponseModal } from "./RawResponseModal";
 import {
+  HISTORY_DATE_FILTER_OPTIONS,
   historyDayKey,
   isHistoryInDateFilter,
   matchesHistorySearch,
@@ -157,9 +158,9 @@ export function HistoryTimelineModal() {
             onChange={(e) => setDateFilter(e.target.value as DateFilter)}
             className={`focus-ring border border-black/[0.08] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-zinc-700 dark:border-white/[0.08] dark:text-zinc-300 ${usesFluentUI ? "rounded-[10px]" : "rounded-[16px]"}`}
           >
-            <option value="all">全部日期</option>
-            <option value="today">今天</option>
-            <option value="week">近 7 天</option>
+            {HISTORY_DATE_FILTER_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>{option.value === "all" ? "全部日期" : option.label}</option>
+            ))}
             <option value="pick">指定日期</option>
           </select>
         </div>

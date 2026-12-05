@@ -4,6 +4,7 @@ import { useStudioFields } from "../../state/useStudioFields";
 import { toPreviewOnlyHistoryItem } from "../../state/studioStore.runtime";
 import type { HistoryItem, Mode } from "../../types/domain";
 import {
+  historyDateFilterRange,
   isHistoryInDateFilter,
   matchesHistorySearch,
   type RelativeHistoryDateFilter,
@@ -55,12 +56,20 @@ export function useHistoryBrowser() {
   const historyCountLabel = historyHasMore ? `${history.length}+` : `${history.length}`;
 
   // Filtering only sees loaded pages, so keep paging in while filters are on.
+  // Pages arrive newest first: once the oldest loaded item is older than the
+  // date range's start, later pages cannot match and paging stops there.
+  const oldestLoadedAt = useMemo(
+    () => history.reduce((oldest, item) => Math.min(oldest, item.createdAt), Infinity),
+    [history],
+  );
+  const dateRangeStart = historyDateFilterRange(dateF).start;
+  const pagedPastDateRange = dateRangeStart !== null && oldestLoadedAt < dateRangeStart;
   useEffect(() => {
-    if (!historyHasMore || historyLoading) return;
+    if (!historyHasMore || historyLoading || pagedPastDateRange) return;
     if (historyFiltersActive) {
       void loadMoreHistory();
     }
-  }, [historyFiltersActive, historyHasMore, historyLoading, loadMoreHistory]);
+  }, [historyFiltersActive, historyHasMore, historyLoading, loadMoreHistory, pagedPastDateRange]);
 
   const resetFilters = useCallback(() => {
     setQ("");

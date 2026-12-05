@@ -1,6 +1,6 @@
 # 隐私政策
 
-最后更新：2026-12-03
+最后更新：2026-12-05
 
 本隐私政策适用于本仓库当前提供的 Image Studio 客户端，包括桌面版（Windows、macOS、Linux）与 Android 壳层版本。若你使用仓库中的浏览器预览/调试环境，部分本地存储行为会与正式客户端不同，本文也会一并说明。
 
@@ -79,7 +79,7 @@ Image Studio 在本地可能处理以下数据：
 
 ### 4.2 检查和下载更新
 
-桌面版和 Android 版会检查新版本：默认在启动时和运行期间每 6 小时检查一次，可以在设置里改为“仅手动检查”。检查时会先请求签名的更新清单：
+桌面版和 Android 版会检查新版本：默认在启动时和运行期间每小时检查一次，可以在设置里改为“仅手动检查”。检查时会先请求签名的更新清单：
 
 - `https://update.imagestudio.ink/image-studio/stable/manifest.json` 和它的签名文件（存放在 Cloudflare R2）
 - 无法访问时，改为请求 GitHub Releases 上的同一份清单：`https://github.com/RoseKhlifa/Image-Studio/releases/latest/download/update-manifest.json`

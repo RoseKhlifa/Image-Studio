@@ -15,6 +15,7 @@ import { HistoryPromptGroupCard } from "./HistoryPromptGroupCard";
 import { HistoryPromptGroupModal } from "./HistoryPromptGroupModal";
 import { HistoryTile } from "./HistoryTile";
 import { useHistoryBrowser, type DateFilter, type ModeFilter } from "./useHistoryBrowser";
+import { HISTORY_DATE_FILTER_OPTIONS } from "./historyFilters";
 import { WindowsHistoryRail } from "./WindowsHistoryRail";
 import { qualityLabel, sizeLabel } from "./historyLabels";
 
@@ -473,9 +474,9 @@ export function HistoryRail() {
                 onChange={(e) => setDateF(e.target.value as DateFilter)}
                 className={`focus-ring flex-1 border border-black/[0.08] bg-[var(--surface)] px-3 ${isAndroidPhone ? "py-1.5" : "py-2.5"} text-[12px] text-zinc-700 dark:border-white/[0.08] dark:text-zinc-300 ${usesFluentUI ? "rounded-[10px]" : "rounded-[16px]"}`}
               >
-                <option value="all">全部日期</option>
-                <option value="today">今天</option>
-                <option value="week">本周</option>
+                {HISTORY_DATE_FILTER_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>{option.value === "all" ? "全部日期" : option.label}</option>
+                ))}
               </select>
             </div>
           </>

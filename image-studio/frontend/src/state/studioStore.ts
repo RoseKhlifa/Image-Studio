@@ -3302,10 +3302,10 @@ function enableCompatibilityExport() {
 }
 
 // 更新检查走网络（桌面端最长 8 秒超时），不能挡在 bootstrap 里拖慢启动：
-// 首屏渲染完成后再在后台检查，有新版本时再弹窗。之后每 6 小时检查一次，
+// 首屏渲染完成后再在后台检查，有新版本时再弹窗。之后每小时检查一次，
 // 发现新版本只用提示条告知，不打断正在进行的工作。
 const STARTUP_APP_UPDATE_CHECK_DELAY_MS = 1500;
-const PERIODIC_APP_UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const PERIODIC_APP_UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 let startupAppUpdateCheckScheduled = false;
 
 function scheduleStartupAppUpdateCheck() {

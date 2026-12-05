@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { CircleCheck, Download, ExternalLink, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
-import { ReleaseNotes } from "../../../components/common/ReleaseNotes";
+import { RELEASE_NOTE_LANGUAGE_OPTIONS, useReleaseNotesLanguage } from "../../../components/common/ReleaseNotes";
 import { OpenExternalURL } from "../../../platform/runtime/host";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
@@ -12,11 +12,12 @@ import {
   formatReleaseDate,
   formatUpdateSize,
 } from "../../../lib/appUpdate";
-import { parseReleaseNotes } from "../../../lib/releaseNotes";
+import { buildReleaseNotesView } from "../../../lib/releaseNotes";
 import type { AppUpdateInfo, AppUpdateStatus } from "../../../types/domain";
 import { WbDialog } from "./WbDialog";
+import { WbReleaseNotes } from "./WbReleaseNotes";
 import { SettingsNote } from "./WbSettingsKit";
-import { cx } from "./wbPrimitives";
+import { cx, Seg } from "./wbPrimitives";
 import "./wb-info-dialogs.css";
 
 // 应用内更新：版本号 + 更新说明 + 下载 / 安装进度。流程、文案和按钮都跟旧弹窗
@@ -44,6 +45,9 @@ export function WbAppUpdateDialog() {
     "installAppUpdate",
     "pushToast",
   ]);
+  // Bilingual notes show one language at a time; the choice is remembered.
+  const notes = useMemo(() => buildReleaseNotesView(update?.body ?? ""), [update?.body]);
+  const [notesLang, setNotesLang] = useReleaseNotesLanguage();
 
   if (!open || !update) return null;
 
@@ -64,7 +68,8 @@ export function WbAppUpdateDialog() {
 
   const releaseDate = formatReleaseDate(update.publishedAt);
   const packageSize = formatUpdateSize(update.downloadSize);
-  const hasNotes = parseReleaseNotes(update.body ?? "").length > 0;
+  const shownLang = notes.bilingual ? notesLang : "zh";
+  const shownNotes = notes[shownLang];
 
   // 安装中不再提供按钮，进度区已经说明应用即将关闭。
   let actions: ReactNode = null;
@@ -126,7 +131,7 @@ export function WbAppUpdateDialog() {
       onClose={dismiss}
       title="发现新版本"
       icon={<Download />}
-      width={520}
+      width={560}
       bodyClassName="wb-upd"
       footer={actions}
     >
@@ -145,15 +150,27 @@ export function WbAppUpdateDialog() {
       <section className="wb-upd-sec">
         <div className="wb-row wb-upd-sec-h">
           <span className="wb-lbl">更新内容</span>
-          {update.releaseURL ? (
-            <button type="button" className="wb-link wb-upd-release" onClick={() => openURL(update.releaseURL)}>
-              发布页<ExternalLink className="wb-xs" />
-            </button>
-          ) : null}
+          <span className="wb-upd-sec-tools">
+            {notes.bilingual ? (
+              <Seg
+                size="sm"
+                value={shownLang}
+                options={RELEASE_NOTE_LANGUAGE_OPTIONS}
+                onChange={setNotesLang}
+                ariaLabel="更新内容的语言"
+              />
+            ) : null}
+            {update.releaseURL ? (
+              <button type="button" className="wb-link wb-upd-release" onClick={() => openURL(update.releaseURL)}>
+                发布页<ExternalLink className="wb-xs" />
+              </button>
+            ) : null}
+          </span>
         </div>
-        <div className="wb-upd-notes wb-scroll">
-          {hasNotes ? (
-            <ReleaseNotes markdown={update.body ?? ""} onOpenLink={openURL} className="wb-upd-md" />
+        {/* Keyed by language so switching starts again at the top. */}
+        <div key={shownLang} className="wb-upd-notes wb-scroll" lang={shownLang === "zh" ? "zh-CN" : "en"}>
+          {shownNotes.length > 0 ? (
+            <WbReleaseNotes blocks={shownNotes} onOpenLink={openURL} />
           ) : (
             <p className="wb-upd-blank">这个版本没有附带更新说明，可以在发布页查看详情。</p>
           )}
