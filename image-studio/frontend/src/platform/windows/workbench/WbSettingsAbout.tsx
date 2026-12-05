@@ -90,7 +90,7 @@ export function WbSettingsAbout({ hidden }: { hidden?: boolean }) {
 
       {canCheck ? (
         <SettingsGroup>
-          <SettingCard icon={<Download />} title="自动检查更新" description="启动时检查一次，之后每 6 小时一次，手动检查也会显示已跳过的版本">
+          <SettingCard icon={<Download />} title="自动检查更新" description="启动时检查一次，之后每小时一次，手动检查也会显示已跳过的版本">
             <SettingSwitch label="自动检查更新" checked={autoCheckAppUpdates} onChange={updateAutoCheck} />
           </SettingCard>
         </SettingsGroup>

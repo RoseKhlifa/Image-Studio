@@ -533,7 +533,7 @@ export function AndroidSettingsPanel({
         <div>
           <span className="android-settings-field-title">当前版本 v{appUpdate.version}</span>
           <span className="android-settings-field-subtitle">
-            {appUpdate.summary || (appUpdate.autoCheck ? "启动时和之后每 6 小时自动检查一次。" : "只在点“检查更新”时检查。")}
+            {appUpdate.summary || (appUpdate.autoCheck ? "启动时和之后每小时自动检查一次。" : "只在点“检查更新”时检查。")}
           </span>
         </div>
         <div className="android-settings-action-grid">

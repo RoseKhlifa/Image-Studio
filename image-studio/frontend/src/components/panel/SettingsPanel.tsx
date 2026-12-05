@@ -882,7 +882,7 @@ export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () =>
                 </SettingsSegButton>
               </div>
               <p className="mt-1 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-300">
-                自动检查会在启动时和之后每 6 小时进行一次，发现新版本时提醒你。手动检查也会显示已跳过的版本。
+                自动检查会在启动时和之后每小时进行一次，发现新版本时提醒你。手动检查也会显示已跳过的版本。
               </p>
             </SettingsRow>
           )}
