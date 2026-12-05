@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   Calendar, ChevronDown, Columns2, Ellipsis, FolderOpen, History, ImagePlus,
   LoaderCircle, Search, Trash2,
@@ -10,6 +10,7 @@ import {
   historyPromptGroupContains,
   type HistoryPromptEntry,
 } from "../../../components/history/historyPromptGroups";
+import { HISTORY_DATE_FILTER_OPTIONS, historyDateFilterRange } from "../../../components/history/historyFilters";
 import {
   useHistoryBrowser,
   type DateFilter,
@@ -29,51 +30,55 @@ const MODE_OPTIONS: Array<{ value: ModeFilter; label: string }> = [
   { value: "edit", label: "图生图" },
 ];
 
-const DATE_OPTIONS: Array<{ value: DateFilter; label: string }> = [
-  { value: "all", label: "全部时间" },
-  { value: "today", label: "今天" },
-  { value: "week", label: "最近 7 天" },
-];
+const DATE_OPTIONS = HISTORY_DATE_FILTER_OPTIONS;
+// Separators in the range menu: 全部 | 今天、昨天 | 最近 N 天 | 今年.
+const DATE_GROUP_STARTS = new Set<DateFilter>(["today", "week", "year"]);
 
-const DAY_MS = 24 * 3600 * 1000;
-type DayBucket = "today" | "yesterday" | "week" | "older";
-const DAY_ORDER: DayBucket[] = ["today", "yesterday", "week", "older"];
-const DAY_NAMES: Record<DayBucket, string> = {
-  today: "今天",
-  yesterday: "昨天",
-  week: "本周早些时候",
-  older: "更早",
-};
+type HistoryDaySection = { key: string; name: string; count: number; entries: HistoryPromptEntry[] };
 
-type HistoryDaySection = { key: DayBucket; name: string; count: number; entries: HistoryPromptEntry[] };
-
-// Buckets entries by the day of their representative. The header count is
+// Buckets entries by when their representative was made: 今天, 昨天, 7 天内,
+// 30 天内, then one section per calendar month (months of earlier years carry
+// the year). The ranges are the same as the range menu's. The header count is
 // images, so a same-prompt group counts for all of its items.
 function groupEntriesByDay(entries: HistoryPromptEntry[]): HistoryDaySection[] {
-  const dayStart = new Date();
-  dayStart.setHours(0, 0, 0, 0);
-  const today = dayStart.getTime();
-  const yesterday = today - DAY_MS;
-  const week = today - 6 * DAY_MS;
-  const sections: Record<DayBucket, HistoryDaySection> = {
-    today: { key: "today", name: DAY_NAMES.today, count: 0, entries: [] },
-    yesterday: { key: "yesterday", name: DAY_NAMES.yesterday, count: 0, entries: [] },
-    week: { key: "week", name: DAY_NAMES.week, count: 0, entries: [] },
-    older: { key: "older", name: DAY_NAMES.older, count: 0, entries: [] },
-  };
+  const now = Date.now();
+  const thisYear = new Date(now).getFullYear();
+  const recent: Array<{ key: string; name: string; start: number }> = [
+    { key: "today", name: "今天", start: historyDateFilterRange("today", now).start ?? 0 },
+    { key: "yesterday", name: "昨天", start: historyDateFilterRange("yesterday", now).start ?? 0 },
+    { key: "week", name: "7 天内", start: historyDateFilterRange("week", now).start ?? 0 },
+    { key: "month", name: "30 天内", start: historyDateFilterRange("month", now).start ?? 0 },
+  ];
+  const sections = new Map<string, HistoryDaySection & { order: number }>();
   for (const entry of entries) {
     const createdAt = entry.group.representative.createdAt;
-    const bucket: DayBucket = createdAt >= today
-      ? "today"
-      : createdAt >= yesterday
-        ? "yesterday"
-        : createdAt >= week
-          ? "week"
-          : "older";
-    sections[bucket].entries.push(entry);
-    sections[bucket].count += entry.kind === "group" ? entry.group.items.length : 1;
+    const index = recent.findIndex((bucket) => createdAt >= bucket.start);
+    let key: string;
+    let name: string;
+    let order: number;
+    if (index >= 0) {
+      ({ key, name } = recent[index]);
+      order = index;
+    } else {
+      const date = new Date(createdAt);
+      const year = date.getFullYear();
+      const month = date.getMonth() + 1;
+      key = `m-${year}-${month}`;
+      name = year === thisYear ? `${month} 月` : `${year} 年 ${month} 月`;
+      // After the recent buckets, newer months first.
+      order = 1_000_000 - (year * 12 + month);
+    }
+    let section = sections.get(key);
+    if (!section) {
+      section = { key, name, count: 0, entries: [], order };
+      sections.set(key, section);
+    }
+    section.entries.push(entry);
+    section.count += entry.kind === "group" ? entry.group.items.length : 1;
   }
-  return DAY_ORDER.map((key) => sections[key]).filter((section) => section.entries.length > 0);
+  return [...sections.values()]
+    .sort((a, b) => a.order - b.order)
+    .map(({ order: _order, ...section }) => section);
 }
 
 // Right pane: search, mode and date filters, then day sections of square
@@ -203,16 +208,18 @@ export function WbHistory() {
           </button>
           <Flyout anchorRef={dateFlyout.anchorRef} open={dateFlyout.open} onClose={dateFlyout.close} align="end" ariaLabel="时间范围">
             {DATE_OPTIONS.map((option) => (
-              <MenuItem
-                key={option.value}
-                checked={dateF === option.value}
-                onSelect={() => {
-                  dateFlyout.close();
-                  setDateF(option.value);
-                }}
-              >
-                {option.label}
-              </MenuItem>
+              <Fragment key={option.value}>
+                {DATE_GROUP_STARTS.has(option.value) ? <MenuSeparator /> : null}
+                <MenuItem
+                  checked={dateF === option.value}
+                  onSelect={() => {
+                    dateFlyout.close();
+                    setDateF(option.value);
+                  }}
+                >
+                  {option.label}
+                </MenuItem>
+              </Fragment>
             ))}
           </Flyout>
         </div>
