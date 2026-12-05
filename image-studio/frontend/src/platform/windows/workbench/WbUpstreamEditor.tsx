@@ -264,7 +264,7 @@ export function WbUpstreamEditor({
           <SettingCard
             icon={<WandSparkles aria-hidden="true" />}
             title="AI 文字模型"
-            description={<>这条渠道负责 AI 优化和反推时用，请求走 <span className="wb-num">/v1/responses</span>。留空就用默认模型</>}
+            description={<>这条渠道做 AI 优化和反推时用，请求走 <span className="wb-num">/v1/responses</span>。留空就用默认模型</>}
             className="wb-up-pair"
           >
             <input

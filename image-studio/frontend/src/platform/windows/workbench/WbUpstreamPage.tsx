@@ -549,9 +549,9 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
     ...profiles.filter((profile) => canServeAI(profile)).map((profile) => ({ value: profile.id, label: profileOptionLabel(profile) })),
   ];
   const aiDescription = aiChannel.kind === "explicit"
-    ? <>固定用这条，切换生图渠道时不变 · 模型 <span className="wb-num">{aiTextModelOf(aiChannel.profile)}</span></>
+    ? <>单独指定，不随生图切换 · 模型 <span className="wb-num wb-nowrap">{aiTextModelOf(aiChannel.profile)}</span></>
     : aiChannel.kind === "follow"
-      ? <>跟随生图渠道，切换生图时一起切换 · 模型 <span className="wb-num">{aiTextModelOf(aiChannel.profile)}</span></>
+      ? <>跟随生图渠道 · 模型 <span className="wb-num wb-nowrap">{aiTextModelOf(aiChannel.profile)}</span></>
       : aiChannelUnavailableReason(aiChannel);
 
   const status = !draft
@@ -570,69 +570,74 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
               ].filter(Boolean).join(" · ") || "已保存",
             };
 
+  // 「渠道」小标题和右边的导入 / 新建 / 更多：空列表时在最上面，有配置时排在「分工」下面。
+  const channelsHeader = (
+    <SettingsSub
+      title="渠道"
+      actions={(
+        <>
+          <button type="button" className="wb-btn is-sm" onClick={() => void handleImportConfigs()}>
+            <Upload className="wb-sm" aria-hidden="true" />导入
+          </button>
+          <button type="button" className="wb-btn is-sm" onClick={() => void handleNew()}>
+            <Plus className="wb-sm" aria-hidden="true" />新建
+          </button>
+          <button
+            type="button"
+            className="wb-icon-btn is-sm"
+            aria-label="更多渠道操作"
+            data-tip="更多操作|粘贴导入、导出配置"
+            {...moreMenu.anchorProps}
+          >
+            <MoreHorizontal />
+          </button>
+          <Flyout anchorRef={moreMenu.anchorRef} open={moreMenu.open} onClose={moreMenu.close} align="end" ariaLabel="渠道操作">
+            <MenuItem
+              icon={<ClipboardPaste />}
+              onSelect={() => {
+                moreMenu.close();
+                void openQuickImport();
+              }}
+            >
+              粘贴 JSON 快捷导入
+            </MenuItem>
+            <MenuItem
+              icon={<Download />}
+              disabled={profiles.length === 0}
+              onSelect={() => {
+                moreMenu.close();
+                void handleExportConfigs();
+              }}
+            >
+              导出全部配置
+            </MenuItem>
+            {canSyncCodexConfig ? (
+              <>
+                <MenuSeparator />
+                <MenuItem
+                  icon={<RefreshCw />}
+                  disabled={syncingCodexConfig}
+                  onSelect={() => {
+                    moreMenu.close();
+                    void handleSyncCodex();
+                  }}
+                >
+                  {syncingCodexConfig ? "正在同步 Codex 配置..." : "同步 Codex 配置"}
+                </MenuItem>
+              </>
+            ) : null}
+          </Flyout>
+        </>
+      )}
+    />
+  );
+
   return (
     <SettingsPage className="wb-up-page">
-      <SettingsSub
-        title="渠道"
-        actions={(
-          <>
-            <button type="button" className="wb-btn is-sm" onClick={() => void handleImportConfigs()}>
-              <Upload className="wb-sm" aria-hidden="true" />导入
-            </button>
-            <button type="button" className="wb-btn is-sm" onClick={() => void handleNew()}>
-              <Plus className="wb-sm" aria-hidden="true" />新建
-            </button>
-            <button
-              type="button"
-              className="wb-icon-btn is-sm"
-              aria-label="更多渠道操作"
-              data-tip="更多操作|粘贴导入、导出配置"
-              {...moreMenu.anchorProps}
-            >
-              <MoreHorizontal />
-            </button>
-            <Flyout anchorRef={moreMenu.anchorRef} open={moreMenu.open} onClose={moreMenu.close} align="end" ariaLabel="渠道操作">
-              <MenuItem
-                icon={<ClipboardPaste />}
-                onSelect={() => {
-                  moreMenu.close();
-                  void openQuickImport();
-                }}
-              >
-                粘贴 JSON 快捷导入
-              </MenuItem>
-              <MenuItem
-                icon={<Download />}
-                disabled={profiles.length === 0}
-                onSelect={() => {
-                  moreMenu.close();
-                  void handleExportConfigs();
-                }}
-              >
-                导出全部配置
-              </MenuItem>
-              {canSyncCodexConfig ? (
-                <>
-                  <MenuSeparator />
-                  <MenuItem
-                    icon={<RefreshCw />}
-                    disabled={syncingCodexConfig}
-                    onSelect={() => {
-                      moreMenu.close();
-                      void handleSyncCodex();
-                    }}
-                  >
-                    {syncingCodexConfig ? "正在同步 Codex 配置..." : "同步 Codex 配置"}
-                  </MenuItem>
-                </>
-              ) : null}
-            </Flyout>
-          </>
-        )}
-      />
 
       {profiles.length === 0 ? (
         <>
+          {channelsHeader}
           <SettingsNote>
             先保存一条可用配置。生图默认走 Images API；AI 优化和图片反推默认跟随生图渠道（走 Responses API），也可以单独指定一条 OpenAI 兼容渠道。
           </SettingsNote>
@@ -680,6 +685,7 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
         </>
       ) : (
         <>
+          <SettingsSub title="分工" />
           <SettingsGroup label="渠道分工">
             <SettingCard
               icon={<ImageIcon aria-hidden="true" />}
@@ -708,6 +714,7 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
             </SettingCard>
           </SettingsGroup>
 
+          {channelsHeader}
           <WbUpstreamProfileCards
             profiles={profiles}
             selectedId={selectedId}
