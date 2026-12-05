@@ -89,7 +89,7 @@ const COPY: Record<UpstreamErrorKind, { title: string; hint: string; fix?: Upstr
   },
   content_blocked: {
     title: "内容被审核拦截",
-    hint: "提示词或参考图触发了上游的内容审核。换个说法、去掉敏感元素或换一张参考图再试。",
+    hint: "提示词或参考图触发了上游的内容审核，通常是涉及色情、暴力等内容。换个说法、去掉敏感元素或换一张参考图再试。",
   },
   org_verification: {
     title: "需要组织验证",
