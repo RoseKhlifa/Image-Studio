@@ -47,7 +47,7 @@ export function PromptEditorSection({
   }
 
   return (
-    <section className={`platform-card relative overflow-visible ${promptPopover ? "z-30" : "z-0"} ${isMac ? "p-5" : "p-4"}`}>
+    <section data-drop-reuse="" className={`platform-card relative overflow-visible ${promptPopover ? "z-30" : "z-0"} ${isMac ? "p-5" : "p-4"}`}>
       <div className="mb-3">
         <ParameterPresetsSection />
       </div>
