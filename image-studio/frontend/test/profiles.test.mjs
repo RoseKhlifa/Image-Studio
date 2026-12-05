@@ -80,9 +80,53 @@ test("AI profile selection stays independent from the active image profile", () 
   assert.equal(profiles.pickAIProfile([imageProfile, aiProfile], "ai", "image")?.id, "ai");
 });
 
-test("AI profile selection falls back only to Responses profiles", () => {
-  const firstImage = { ...makeProfile("image-a"), apiMode: "images" };
-  const activeAI = makeProfile("responses-active");
-  assert.equal(profiles.pickAIProfile([firstImage, activeAI], "missing", "responses-active")?.id, "responses-active");
-  assert.equal(profiles.pickAIProfile([firstImage], "missing", "image-a"), null);
+test("any OpenAI-compatible profile can serve AI, whatever its image API; Google / Grok cannot", () => {
+  assert.equal(profiles.canServeAI({ provider: "openai" }), true);
+  assert.equal(profiles.canServeAI({}), true);
+  assert.equal(profiles.canServeAI({ ...makeProfile("relay"), apiMode: "images" }), true);
+  assert.equal(profiles.canServeAI({ provider: "google" }), false);
+  assert.equal(profiles.canServeAI({ provider: "grok" }), false);
+  assert.equal(profiles.canServeAI(null), false);
+});
+
+test("with nothing pinned the AI channel follows the active image profile", () => {
+  const imageA = { ...makeProfile("image-a"), apiMode: "images" };
+  const imageB = { ...makeProfile("image-b"), apiMode: "images" };
+  assert.equal(profiles.pickAIProfile([imageA, imageB], "", "image-a")?.id, "image-a");
+  assert.equal(profiles.pickAIProfile([imageA, imageB], "", "image-b")?.id, "image-b");
+  assert.equal(profiles.describeAIChannel([imageA, imageB], "", "image-b").kind, "follow");
+});
+
+test("a stale or unusable AI pin reverts to follow and never jumps to another profile", () => {
+  const google = { ...makeProfile("google"), apiMode: "images", provider: "google" };
+  const relay = { ...makeProfile("relay"), apiMode: "images" };
+  const other = makeProfile("other");
+
+  // The pinned profile was deleted: follow the active one, not "other".
+  assert.equal(profiles.normalizeAIProfileId([relay, other], "missing"), "");
+  assert.equal(profiles.pickAIProfile([relay, other], "missing", "relay")?.id, "relay");
+
+  // The pinned profile became Google: back to follow.
+  assert.equal(profiles.normalizeAIProfileId([google, relay], "google"), "");
+
+  // The active profile is Google and nothing is pinned: unavailable, with a reason.
+  assert.equal(profiles.pickAIProfile([google, relay], "", "google"), null);
+  const state = profiles.describeAIChannel([google, relay], "", "google");
+  assert.equal(state.kind, "follow-unavailable");
+  assert.match(profiles.aiChannelUnavailableReason(state), /「google」是 Google Gemini/);
+  assert.equal(profiles.aiChannelUnavailableReason(profiles.describeAIChannel([], "", "")), "还没有上游配置");
+
+  // An explicit pin wins over the active profile.
+  assert.equal(profiles.describeAIChannel([google, relay], "relay", "google").kind, "explicit");
+  assert.equal(profiles.pickAIProfile([google, relay], "relay", "google")?.id, "relay");
+});
+
+test("AI text model defaults to gpt-6-sol", () => {
+  assert.equal(profiles.DEFAULT_TEXT_MODEL, "gpt-6-sol");
+  assert.equal(profiles.aiTextModelOf({ textModelID: "  " }), "gpt-6-sol");
+  assert.equal(profiles.aiTextModelOf({ textModelID: "gpt-5.5" }), "gpt-5.5");
+});
+
+test("new profiles generate through the Images API by default", () => {
+  assert.equal(profiles.makeBlankProfile().apiMode, "images");
 });

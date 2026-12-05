@@ -146,9 +146,12 @@ import {
 } from "../lib/security";
 import { loadProxyConfig, normalizeProxyMode, persistProxyConfig } from "../lib/proxy";
 import {
+  aiChannelUnavailableReason,
+  describeAIChannel,
   duplicateProfile as cloneProfile,
   genProfileId,
   keyringUserFor,
+  normalizeAIProfileId,
   pickAIProfile,
   pickActiveProfile,
 } from "../lib/profiles";
@@ -2097,9 +2100,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       activeProfileId = activeProfile.id;
       persistActiveProfileId(activeProfileId);
     }
-    const aiProfile = pickAIProfile(profiles, aiProfileId, activeProfileId);
-    if ((aiProfile?.id ?? "") !== aiProfileId) {
-      aiProfileId = aiProfile?.id ?? "";
+    // 只保留仍然有效的单独指定;否则 AI 渠道跟随生图渠道(空 id),
+    // 不再把推出来的那条写死成单独指定。
+    const normalizedAIProfileId = normalizeAIProfileId(profiles, aiProfileId);
+    if (normalizedAIProfileId !== aiProfileId) {
+      aiProfileId = normalizedAIProfileId;
       persistAIProfileId(aiProfileId);
     }
     const provider = activeProfile?.provider ?? "openai";
@@ -2624,7 +2629,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     if (s.isRunning || s.isOptimizingPrompt || s.isInferringPrompt) return;
     const aiProfile = pickAIProfile(s.profiles, s.aiProfileId, s.activeProfileId);
     if (!aiProfile) {
-      s.pushToast("先在上游配置里指定一个 Responses 配置作为 AI 渠道", "warn", 5000);
+      s.pushToast(aiChannelUnavailableReason(describeAIChannel(s.profiles, s.aiProfileId, s.activeProfileId)) || "还没有可用的 AI 渠道", "warn", 6000);
       return;
     }
     if (aiProfile.allowInsecureConnection && s.kernelRuntimeMode === "remote" && !readRuntimePlatformState().isAndroid) {
@@ -2688,7 +2693,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }
     const aiProfile = pickAIProfile(s.profiles, s.aiProfileId, s.activeProfileId);
     if (!aiProfile) {
-      s.pushToast("先在上游配置里指定一个 Responses 配置作为 AI 渠道", "warn", 5000);
+      s.pushToast(aiChannelUnavailableReason(describeAIChannel(s.profiles, s.aiProfileId, s.activeProfileId)) || "还没有可用的 AI 渠道", "warn", 6000);
       return;
     }
     if (aiProfile.allowInsecureConnection && s.kernelRuntimeMode === "remote" && !readRuntimePlatformState().isAndroid) {

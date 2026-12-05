@@ -1,4 +1,5 @@
 import { ChooseDirectory } from "../../platform/runtime/host";
+import { pickAIProfile } from "../../lib/profiles";
 import type { StudioState } from "../../state/studioStore.types";
 import { useStudioFields } from "../../state/useStudioFields";
 import type { SizeValue } from "../../types/domain";
@@ -32,7 +33,7 @@ export const COMPOSE_MODEL_FIELDS = [
   "editSourceMode", "editAutoAspectResolution", "batchProcess",
   "sources", "currentImage",
   "apiMode", "requestPolicy", "imageModelID", "customAspectRatios",
-  "profiles", "aiProfileId",
+  "profiles", "aiProfileId", "activeProfileId",
   "setField",
 ] as const satisfies ReadonlyArray<keyof StudioState>;
 
@@ -50,11 +51,12 @@ export function buildComposeModel(state: ComposeModelInput) {
     editSourceMode, editAutoAspectResolution, batchProcess,
     sources, currentImage,
     apiMode, requestPolicy, imageModelID, customAspectRatios,
-    profiles, aiProfileId,
+    profiles, aiProfileId, activeProfileId,
     setField,
   } = state;
 
-  const aiProfile = profiles.find((profile) => profile.id === aiProfileId && profile.apiMode === "responses");
+  // Same rule the store uses when it runs optimize / describe.
+  const aiProfile = pickAIProfile(profiles, aiProfileId, activeProfileId);
   const aiReady = !!aiProfile?.baseURL.trim();
   const capabilityInput = { apiMode, requestPolicy, imageModelID };
   const normalizedSize = normalizeSizeSelection(size, capabilityInput, customAspectRatios);

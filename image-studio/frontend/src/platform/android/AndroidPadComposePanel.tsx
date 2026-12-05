@@ -3,6 +3,7 @@ import {
   CheckCircle2, ImagePlus, ListPlus, ScanSearch, Sparkles,
 } from "lucide-react";
 import { useStudioStore } from "../../state/studioStore";
+import { pickAIProfile } from "../../lib/profiles";
 import { useStudioFields } from "../../state/useStudioFields";
 import { availableQualityOptions, normalizeQualitySelection, STYLE_CHIPS } from "../../components/panel/panelOptions";
 import type { Mode, SizeValue } from "../../types/domain";
@@ -72,8 +73,8 @@ export function AndroidPadComposePanel({
   const isMediumPad = androidWidthClass === "medium";
   const isLandscapePad = androidOrientation === "landscape";
   const needsUpstreamSetup = !apiKey.trim() || !baseURL.trim();
-  const aiProfile = profiles.find((profile) => profile.id === aiProfileId && profile.apiMode === "responses");
-  const aiReady = !!aiProfile?.baseURL.trim();
+  // Same rule the store uses when it runs optimize / describe.
+  const aiReady = useStudioStore((state) => !!pickAIProfile(state.profiles, state.aiProfileId, state.activeProfileId)?.baseURL.trim());
   const optimizeReady = !!(
     prompt.trim() && aiReady
   );
