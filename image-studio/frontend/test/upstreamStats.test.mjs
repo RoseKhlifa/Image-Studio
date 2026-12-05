@@ -15,6 +15,7 @@ import {
   buildUpstreamStatsReport,
   formatDurationMs,
   formatRate,
+  groupFailuresByKind,
   groupRunsByUpstream,
   percentile,
   statsWindow,
@@ -277,6 +278,32 @@ test("the report ties it together", () => {
   assert.equal(report.summary.requests, 15);
   assert.deepEqual(report.upstreams.map((g) => g.name), ["A", "B"]);
   assert.deepEqual(report.models.map((m) => [m.name, m.upstreams]), [["gpt-image-2", ["A"]], ["imagen-4", ["B"]]]);
+});
+
+test("failures are grouped by cause with the upstreams that hit them", () => {
+  seq = 0;
+  const runs = newestFirst([
+    ...many(3, "a", "failure", { errorKind: "rate_limited", status: 429, error: "429 Too Many Requests" }),
+    ...many(1, "b", "failure", { errorKind: "rate_limited", status: 429, error: "429 slow down" }),
+    ...many(2, "b", "failure", { errorKind: "content_blocked", status: 400, error: "moderation_blocked" }),
+    ...many(1, "a", "failure", { errorKind: undefined, status: undefined, error: "something odd" }),
+    ...many(5, "a", "success"),
+    ...many(2, "a", "cancelled"),
+  ]);
+  const groups = groupFailuresByKind(runs);
+  assert.deepEqual(
+    groups.map((g) => [g.kind, g.title, g.count, g.share, g.upstreams.map((u) => `${u.key}:${u.count}`)]),
+    [
+      ["rate_limited", "请求太频繁", 4, 4 / 7, ["profile:a:3", "profile:b:1"]],
+      ["content_blocked", "内容被审核拦截", 2, 2 / 7, ["profile:b:2"]],
+      ["unknown", "其他错误", 1, 1 / 7, ["profile:a:1"]],
+    ],
+  );
+  // 最近一次：a 的三条先生成，时间最新。
+  assert.equal(groups[0].sample, "429 Too Many Requests");
+  assert.equal(groups[0].status, 429);
+  assert.equal(groups[2].status, undefined);
+  assert.deepEqual(groupFailuresByKind(many(3, "a", "success")), []);
 });
 
 test("durations and rates read naturally", () => {

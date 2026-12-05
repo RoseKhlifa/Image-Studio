@@ -319,6 +319,55 @@ export function groupRunsByModel(
   return out;
 }
 
+export type FailureKindGroup = {
+  kind: string;
+  title: string;
+  count: number;
+  // 占这批失败请求的比例，0–1。
+  share: number;
+  // 各上游各失败了几次，多的在前。
+  upstreams: Array<{ key: string; count: number }>;
+  lastAt: number;
+  // 最近一次的报错原文和状态码。
+  sample: string;
+  status?: number;
+};
+
+// 失败的请求按原因分组，多的在前。runs 要新的在前（loadUpstreamRuns 就是这个顺序）。
+export function groupFailuresByKind(runs: UpstreamRun[]): FailureKindGroup[] {
+  const groups = new Map<string, UpstreamRun[]>();
+  let total = 0;
+  for (const run of runs) {
+    if (run.outcome !== "failure") continue;
+    total += 1;
+    const kind = run.errorKind || "unknown";
+    const list = groups.get(kind);
+    if (list) list.push(run);
+    else groups.set(kind, [run]);
+  }
+  const out: FailureKindGroup[] = [];
+  groups.forEach((list, kind) => {
+    const upstreams = new Map<string, number>();
+    for (const run of list) {
+      const key = upstreamKey(run);
+      upstreams.set(key, (upstreams.get(key) ?? 0) + 1);
+    }
+    const newest = list[0];
+    out.push({
+      kind,
+      title: failureKindTitle(kind),
+      count: list.length,
+      share: list.length / total,
+      upstreams: byCountDesc(upstreams).map((key) => ({ key, count: upstreams.get(key) ?? 0 })),
+      lastAt: newest.at,
+      sample: newest.error ?? "",
+      ...(newest.status ? { status: newest.status } : {}),
+    });
+  });
+  out.sort((a, b) => b.count - a.count || b.lastAt - a.lastAt);
+  return out;
+}
+
 // ---------- series ----------
 
 export type StatsPoint = {
