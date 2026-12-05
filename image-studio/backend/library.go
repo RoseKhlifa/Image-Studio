@@ -179,6 +179,50 @@ func (s *Service) LibrarySettingsUpdate(set map[string]string, remove []string) 
 	return store.UpdateSettings(context.Background(), set, remove)
 }
 
+// LibraryRunsPut saves upstream runs for the statistics panel. Runs without
+// an id or a start time are skipped.
+func (s *Service) LibraryRunsPut(runs []json.RawMessage) error {
+	store, err := s.libraryStore()
+	if err != nil {
+		return err
+	}
+	records := make([]library.RunRecord, 0, len(runs))
+	for _, raw := range runs {
+		record, err := library.ParseRunDoc(raw)
+		if err != nil {
+			continue
+		}
+		records = append(records, record)
+	}
+	return store.PutRuns(context.Background(), records)
+}
+
+// LibraryRunsSince returns the runs that started at or after since (Unix ms),
+// newest first; a positive limit keeps only the newest ones.
+func (s *Service) LibraryRunsSince(since int64, limit int) ([]json.RawMessage, error) {
+	store, err := s.libraryStore()
+	if err != nil {
+		return nil, err
+	}
+	return store.RunsSince(context.Background(), since, limit)
+}
+
+func (s *Service) LibraryRunsDeleteBefore(cutoff int64) (int, error) {
+	store, err := s.libraryStore()
+	if err != nil {
+		return 0, err
+	}
+	return store.DeleteRunsBefore(context.Background(), cutoff)
+}
+
+func (s *Service) LibraryRunsClear() (int, error) {
+	store, err := s.libraryStore()
+	if err != nil {
+		return 0, err
+	}
+	return store.ClearRuns(context.Background())
+}
+
 // prepareHistoryDoc turns an item from the frontend into what the library
 // stores. It never drops the image: when the image cannot be written to a
 // file, the base64 copy stays in the item.
