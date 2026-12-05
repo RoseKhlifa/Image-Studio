@@ -794,6 +794,28 @@ export function LibrarySettingsUpdate(set: Record<string, string>, remove: strin
   return invokeLibrary<void>("LibrarySettingsUpdate", set, remove);
 }
 
+// 上游请求记录（给上游统计用）。桌面端的 Go 后端提供；Android 壳还没有这些方法，
+// 前端改存 WebView 的 IndexedDB。
+export function canUseHostRunLibrary(): boolean {
+  return hasServiceMethod("LibraryRunsPut");
+}
+
+export function LibraryRunsPut(runs: unknown[]): Promise<void> {
+  return invokeLibrary<void>("LibraryRunsPut", runs);
+}
+
+export function LibraryRunsSince(since: number, limit = 0): Promise<unknown[]> {
+  return invokeLibrary<unknown[] | null>("LibraryRunsSince", Math.floor(since), Math.floor(limit)).then((runs) => runs ?? []);
+}
+
+export function LibraryRunsDeleteBefore(cutoff: number): Promise<number> {
+  return invokeLibrary<number | null>("LibraryRunsDeleteBefore", Math.floor(cutoff)).then((count) => Number(count) || 0);
+}
+
+export function LibraryRunsClear(): Promise<number> {
+  return invokeLibrary<number | null>("LibraryRunsClear").then((count) => Number(count) || 0);
+}
+
 // 数据目录和输出目录所在磁盘的剩余空间；宿主不支持时返回 null。
 export function StorageStatus(): Promise<StorageStatusLike | null> {
   if (!hasServiceMethod("StorageStatus") && detectHostKind() !== "android-shell") return Promise.resolve(null);

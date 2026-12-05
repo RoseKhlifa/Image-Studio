@@ -100,6 +100,55 @@ export function failureFields(message: string): Pick<UpstreamRun, "errorKind" | 
   };
 }
 
+function textField(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function msField(value: unknown): number | undefined {
+  const n = typeof value === "number" ? value : Number.NaN;
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : undefined;
+}
+
+// 读回来的记录可能来自别的版本，也可能被改坏：缺 id、时间或结果的丢掉，其余字段按类型收拾好。
+export function normalizeUpstreamRun(raw: unknown): UpstreamRun | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const id = textField(o.id).trim();
+  const at = typeof o.at === "number" && Number.isFinite(o.at) ? Math.round(o.at) : 0;
+  const outcome = o.outcome === "success" || o.outcome === "failure" || o.outcome === "cancelled" ? o.outcome : null;
+  if (!id || at <= 0 || !outcome) return null;
+  const tier = o.tier === "1K" || o.tier === "2K" || o.tier === "4K" ? o.tier : priceTierForSize(textField(o.size));
+  const run: UpstreamRun = {
+    id,
+    jobId: textField(o.jobId) || id,
+    at,
+    durationMs: msField(o.durationMs) ?? 0,
+    outcome,
+    attempt: Math.max(1, Math.round(Number(o.attempt)) || 1),
+    profileId: textField(o.profileId),
+    profileName: textField(o.profileName),
+    host: textField(o.host),
+    provider: textField(o.provider),
+    apiMode: textField(o.apiMode),
+    model: textField(o.model),
+    mode: o.mode === "edit" ? "edit" : "generate",
+    size: textField(o.size),
+    tier,
+    quality: textField(o.quality),
+  };
+  const firstFrameMs = msField(o.firstFrameMs);
+  if (firstFrameMs !== undefined) run.firstFrameMs = firstFrameMs;
+  if (o.fallback === true) run.fallback = true;
+  if (outcome === "failure") {
+    run.errorKind = textField(o.errorKind) || "unknown";
+    const status = Math.round(Number(o.status));
+    if (status >= 100 && status <= 599) run.status = status;
+    const error = textField(o.error);
+    if (error) run.error = error;
+  }
+  return run;
+}
+
 export type UpstreamRunTrackerInit = {
   jobId: string;
   primary: UpstreamTarget;
