@@ -29,12 +29,15 @@
 .wb-tile > img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .wb-tile[aria-current="true"] { box-shadow: 0 0 0 2px var(--accent), 0 0 0 5px var(--accent-soft); }
 .wb-tile.is-compare { box-shadow: 0 0 0 2px var(--warn); }
+/* 悬停时在图底部露出提示词的前两行。行数限制放在里层 span 上：外层带内边距，
+   overflow:hidden 按内边距外沿裁剪，限制放在外层的话第三行会从底部内边距里露出半截。 */
 .wb-tile-ov {
-  position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 8px 6px; text-align: left;
-  background: linear-gradient(transparent, rgb(0 0 0 / 0.66)); color: #fff; font-size: 11px; line-height: 1.4;
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 8px 7px; text-align: left;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.5) 45%, rgb(0 0 0 / 0.78)); color: #fff;
+  font-size: 11px; line-height: 1.4; text-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
   opacity: 0; transition: opacity 0.12s;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
+.wb-tile-ov-t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .wb-tile:hover .wb-tile-ov, .wb-tile:focus-visible .wb-tile-ov { opacity: 1; }
 .wb-badge {
   display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border-radius: 9px;
