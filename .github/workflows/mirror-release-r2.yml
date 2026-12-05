@@ -126,6 +126,7 @@ jobs:
               *.apk) content_type="application/vnd.android.package-archive" ;;
               *.exe) content_type="application/vnd.microsoft.portable-executable" ;;
               *.zip) content_type="application/zip" ;;
+              *.dmg) content_type="application/x-apple-diskimage" ;;
               *.tar.gz) content_type="application/gzip" ;;
               *.msix) content_type="application/msix" ;;
               *.msixbundle) content_type="application/msixbundle" ;;
