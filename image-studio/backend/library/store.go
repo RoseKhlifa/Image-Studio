@@ -1,5 +1,5 @@
-// Package library keeps history records and settings in one SQLite file in
-// the app's data directory.
+// Package library keeps history records, settings and upstream run statistics
+// in one SQLite file in the app's data directory.
 //
 // The webview's own storage (IndexedDB, localStorage) belongs to the browser
 // engine, which may evict it when the disk runs low. This file is only removed
@@ -25,8 +25,10 @@ import (
 )
 
 const (
-	// SchemaVersion is written to PRAGMA user_version.
-	SchemaVersion = 1
+	// SchemaVersion is written to PRAGMA user_version. Version 2 added the
+	// upstream_runs table; older versions still open the file because they
+	// never touch that table.
+	SchemaVersion = 2
 
 	// DirName and FileName place the database at <data root>/library/library.db.
 	DirName  = "library"
@@ -99,6 +101,16 @@ var schemaV1 = []string{
 	)`,
 }
 
+// schemaV2 only adds tables, so min_reader_version stays at 1.
+var schemaV2 = []string{
+	`CREATE TABLE IF NOT EXISTS upstream_runs (
+		id  TEXT PRIMARY KEY,
+		at  INTEGER NOT NULL,
+		doc TEXT NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS upstream_runs_by_at ON upstream_runs (at DESC)`,
+}
+
 // Open opens the library at path, creating the file and its folder if needed.
 func Open(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -148,9 +160,13 @@ func (s *Store) migrate(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	for _, stmt := range schemaV1 {
-		if _, err := tx.ExecContext(ctx, stmt); err != nil {
-			return fmt.Errorf("library: create schema: %w", err)
+	// Every statement is idempotent, so a version 1 file just gains the new
+	// tables.
+	for _, stmts := range [][]string{schemaV1, schemaV2} {
+		for _, stmt := range stmts {
+			if _, err := tx.ExecContext(ctx, stmt); err != nil {
+				return fmt.Errorf("library: create schema: %w", err)
+			}
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)`, MetaMinReaderVersion, "1"); err != nil {
