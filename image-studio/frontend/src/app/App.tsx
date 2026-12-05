@@ -24,10 +24,17 @@ import { useGlobalShortcuts } from "./hooks/useGlobalShortcuts";
 import { useStudioBootstrap } from "./hooks/useStudioBootstrap";
 import { WindowsTitleBarGate } from "../platform/windows/WindowsTitleBarGate";
 
-// The Windows workbench (and its bundled fonts) only ships in Windows builds;
-// dev servers keep it so ?target=windows previews work on any machine.
-const WindowsWorkbench = import.meta.env.VITE_TARGET_PLATFORM === "windows" || import.meta.env.DEV
-  ? lazy(() => import("../platform/windows/workbench/WindowsWorkbench").then((module) => ({ default: module.WindowsWorkbench })))
+// The workbench ships in Windows and macOS builds; dev servers keep it so
+// ?target=windows and ?target=macos previews work on any machine. Each build
+// brings only its own look: Windows its bundled fonts, macOS its system-font
+// stylesheet (both are scoped by html[data-platform], so a dev server can load
+// the two side by side).
+const WindowsWorkbench = import.meta.env.VITE_TARGET_PLATFORM === "windows" || import.meta.env.VITE_TARGET_PLATFORM === "macos" || import.meta.env.DEV
+  ? lazy(() => Promise.all([
+    import("../platform/windows/workbench/WindowsWorkbench"),
+    import.meta.env.VITE_TARGET_PLATFORM === "windows" || import.meta.env.DEV ? import("../platform/windows/workbench/windowsFonts.css") : null,
+    import.meta.env.VITE_TARGET_PLATFORM === "macos" || import.meta.env.DEV ? import("../platform/macos/mac-workbench.css") : null,
+  ]).then(([module]) => ({ default: module.WindowsWorkbench })))
   : null;
 
 export default function App() {
@@ -37,11 +44,12 @@ export default function App() {
   const settingsOpen = useStudioStore((state) => state.settingsOpen);
   const openSettings = useStudioStore((state) => state.openSettings);
   const closeSettings = useStudioStore((state) => state.closeSettings);
-  const { isMac, isWindows } = usePlatform();
+  const { isMac, isWindows, platform } = usePlatform();
   const { androidView, setAndroidView } = useAndroidView();
   const { dragHover } = useGlobalImageImport(importImageFile, reuseAsSource);
   const promptImportDialog = useDesktopPromptImport();
-  const useWorkbench = isWindows && WindowsWorkbench !== null;
+  // iOS keeps the older layout; the workbench is for desktop windows.
+  const useWorkbench = (isWindows || platform === "macos") && WindowsWorkbench !== null;
 
   useStudioBootstrap();
   useGlobalShortcuts({ isMac });

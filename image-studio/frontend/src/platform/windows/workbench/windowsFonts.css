@@ -1,0 +1,29 @@
+/* Windows 工作台的字体：Geist（西文）、思源黑体常用字子集（中文）和 Geist Mono（数字）。
+   只有 Windows 版（和开发服务器）加载这个文件，macOS 版用系统字体，不打包这些字体文件。 */
+
+@font-face {
+  font-family: "Geist";
+  src: url("../../../assets/fonts/geist-latin.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: block;
+  /* 破折号、引号和省略号交给思源黑体，和中文字形对齐。 */
+  unicode-range: U+0020-007E, U+00A0-00FF, U+2010-2013, U+20AC, U+2122, U+2190-2199, U+21B5, U+21E7, U+2212, U+2303, U+2318, U+2325, U+23CE;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("../../../assets/fonts/geist-mono-latin.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: block;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+2010-2013, U+20AC, U+2122, U+2190-2199, U+21B5, U+21E7, U+2212, U+2303, U+2318, U+2325, U+23CE;
+}
+
+@font-face {
+  font-family: "Noto Sans SC";
+  src: url("../../../assets/fonts/noto-sans-sc-common.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: block;
+}

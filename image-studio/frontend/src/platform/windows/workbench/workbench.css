@@ -1,34 +1,8 @@
 /* Windows 工作台：40px 标题栏 / [参数 | 画布 + 提示词 | 历史] / 28px 状态栏。
    颜色是偏冷的中性灰加 Windows 系统蓝；字体是 Geist（西文）、思源黑体常用字子集
-   （中文）和 Geist Mono（数字）。所有类名都带 wb- 前缀，避免和旧样式里的
-   .btn / .tab / .chip 等通用类名互相影响。各面板的样式在同目录的 wb-*.css。 */
-
-@font-face {
-  font-family: "Geist";
-  src: url("../../../assets/fonts/geist-latin.woff2") format("woff2");
-  font-weight: 400 600;
-  font-style: normal;
-  font-display: block;
-  /* 破折号、引号和省略号交给思源黑体，和中文字形对齐。 */
-  unicode-range: U+0020-007E, U+00A0-00FF, U+2010-2013, U+20AC, U+2122, U+2190-2199, U+21B5, U+21E7, U+2212, U+2303, U+2318, U+2325, U+23CE;
-}
-
-@font-face {
-  font-family: "Geist Mono";
-  src: url("../../../assets/fonts/geist-mono-latin.woff2") format("woff2");
-  font-weight: 400 600;
-  font-style: normal;
-  font-display: block;
-  unicode-range: U+0020-007E, U+00A0-00FF, U+2010-2013, U+20AC, U+2122, U+2190-2199, U+21B5, U+21E7, U+2212, U+2303, U+2318, U+2325, U+23CE;
-}
-
-@font-face {
-  font-family: "Noto Sans SC";
-  src: url("../../../assets/fonts/noto-sans-sc-common.woff2") format("woff2");
-  font-weight: 400 600;
-  font-style: normal;
-  font-display: block;
-}
+   （中文）和 Geist Mono（数字），字体文件只随 Windows 版打包（windowsFonts.css）。
+   所有类名都带 wb- 前缀，避免和旧样式里的 .btn / .tab / .chip 等通用类名互相影响。
+   各面板的样式在同目录的 wb-*.css；macOS 版的外观在 platform/macos/mac-workbench.css。 */
 
 /* ---------- tokens ---------- */
 html[data-platform="windows"][data-ui-family="fluent"] {
