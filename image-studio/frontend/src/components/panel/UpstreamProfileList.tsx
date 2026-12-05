@@ -1,5 +1,5 @@
 import { ClipboardPaste, Copy, Download, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
-import type { UpstreamProfile } from "../../types/domain";
+import type { UpstreamProfile, UpstreamProvider } from "../../types/domain";
 import { usePlatform } from "../../platform/context";
 
 export function UpstreamProfileList({
@@ -8,7 +8,7 @@ export function UpstreamProfileList({
   activeProfileId,
   aiProfileId,
   draftId,
-  draftAPIMode,
+  draftProvider,
   isAndroidPhone,
   canSyncCodexConfig,
   isSyncingCodexConfig,
@@ -28,7 +28,8 @@ export function UpstreamProfileList({
   activeProfileId: string;
   aiProfileId: string;
   draftId?: string;
-  draftAPIMode?: UpstreamProfile["apiMode"];
+  // AI 渠道只看服务商:OpenAI 兼容才行,跟 API 形态无关。
+  draftProvider?: UpstreamProvider;
   isAndroidPhone: boolean;
   canSyncCodexConfig: boolean;
   isSyncingCodexConfig: boolean;
@@ -158,8 +159,8 @@ export function UpstreamProfileList({
         <button
           type="button"
           onClick={() => void onHandleSetAI()}
-          disabled={!draftId || draftAPIMode !== "responses" || draftId === aiProfileId}
-          title={draftAPIMode === "responses" ? "用于 AI 优化与图片反推" : "AI 渠道必须使用 Responses API"}
+          disabled={!draftId || (draftProvider ?? "openai") !== "openai" || draftId === aiProfileId}
+          title={(draftProvider ?? "openai") === "openai" ? "用于 AI 优化与图片反推" : "Google / Grok 渠道不能做 AI 优化和反推"}
           className={`platform-action-btn inline-flex min-w-0 items-center justify-center border border-emerald-500/30 bg-emerald-500/10 px-2 py-1.5 text-[11px] font-medium text-emerald-700 transition-colors hover:bg-emerald-500/15 disabled:cursor-default disabled:opacity-45 dark:text-emerald-300 ${usesFluentUI ? "rounded-[8px]" : "rounded-full"}`}
         >
           {draftId === aiProfileId ? "当前 AI" : "设为 AI"}
