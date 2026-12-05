@@ -210,6 +210,10 @@ EOF
 /usr/bin/plutil -insert LSMinimumSystemVersion -string "10.13.0" "$PLIST_PATH"
 /usr/bin/plutil -insert NSHighResolutionCapable -bool YES "$PLIST_PATH"
 /usr/bin/plutil -insert NSHumanReadableCopyright -string "$APP_COPYRIGHT" "$PLIST_PATH"
+# The interface is Chinese, so the parts macOS draws itself (menu additions,
+# open and save panels, text field context menus) are Chinese too.
+/usr/bin/plutil -insert CFBundleDevelopmentRegion -string "zh-Hans" "$PLIST_PATH"
+/usr/bin/plutil -insert CFBundleLocalizations -json '["zh-Hans"]' "$PLIST_PATH"
 if [[ -n "$APP_PROTOCOLS_JSON" && "$APP_PROTOCOLS_JSON" != "[]" ]]; then
   /usr/bin/plutil -insert CFBundleURLTypes -json "$APP_PROTOCOLS_JSON" "$PLIST_PATH"
 fi
