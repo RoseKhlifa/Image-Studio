@@ -5,6 +5,16 @@
   container-type: inline-size; container-name: wb-cmp;
 }
 .wb-composer:focus-within { border-color: var(--accent-line); box-shadow: var(--shadow-md), 0 0 0 3px var(--accent-soft); }
+/* 从应用里拖出的图片经过输入框：松开就设为源图。 */
+.wb-composer[data-drop-active] {
+  position: relative; border-color: var(--accent); box-shadow: var(--shadow-md), 0 0 0 3px var(--accent-soft);
+}
+.wb-composer[data-drop-active]::after {
+  content: "松开设为源图"; position: absolute; inset: 6px; z-index: 2;
+  display: grid; place-items: center; border-radius: calc(var(--r-xl) - 6px);
+  border: 1.5px dashed var(--accent-line); background: color-mix(in srgb, var(--card) 86%, var(--accent-soft));
+  color: var(--accent); font-size: 13px; font-weight: 600; pointer-events: none;
+}
 .wb-cmp-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 0; }
 .wb-cmp-tools { display: flex; gap: 2px; min-width: 0; }
 

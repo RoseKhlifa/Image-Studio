@@ -35,7 +35,7 @@ export function HistoryTile({
   variant?: "default" | "phone" | "phoneFeature" | "windowsFeature" | "windowsList";
 }) {
   const { isMac, targetPlatform, usesFluentUI } = usePlatform();
-  const nativeDrag = useNativeFileDrag(item.savedPath);
+  const nativeDrag = useNativeFileDrag(item.savedPath, { item });
   const previewURL = useBlobURL(item.previewBlob ?? item.imageBlob ?? null, item.imageB64 ?? null);
   const imageSrc = historyPreviewSrc(item, previewURL);
   const imageLoadState = useImageLoadState(imageSrc || null);

@@ -127,7 +127,7 @@ function HistoryPromptModalThumbnail({
   const displayIndex = typeof item.batchIndex === "number" ? item.batchIndex + 1 : index + 1;
   const dragSpec = buildHistoryItemDragExport(item);
   const { targetPlatform } = usePlatform();
-  const nativeDrag = useNativeFileDrag(item.savedPath);
+  const nativeDrag = useNativeFileDrag(item.savedPath, { item });
 
   function openMenu(event: React.MouseEvent) {
     event.preventDefault();

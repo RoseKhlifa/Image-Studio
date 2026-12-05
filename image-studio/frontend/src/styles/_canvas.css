@@ -348,6 +348,27 @@ html[data-target-platform="macos"] .source-strip {
   bottom: 14px;
 }
 
+/* 从应用里拖出的图片经过提示词卡片：松开就设为源图（旧界面；工作台在 wb-composer.css）。 */
+.platform-card[data-drop-active] {
+  outline: 2px dashed var(--accent);
+  outline-offset: -6px;
+}
+
+.platform-card[data-drop-active]::after {
+  content: "松开设为源图";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
 .stream-preview-badge {
   display: inline-flex;
   align-items: center;

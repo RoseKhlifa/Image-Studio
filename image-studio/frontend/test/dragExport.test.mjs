@@ -177,7 +177,7 @@ test("shouldUseNativeFileDrag routes persisted Windows and macOS files through t
 
 test("all persisted drag export surfaces use the shared native file drag route", async () => {
   const surfaces = [
-    "../src/components/canvas/DragExportHandle.tsx",
+    "../src/components/canvas/useImageDragOut.ts",
     "../src/components/common/SavePromptModal.tsx",
     "../src/components/history/HistoryPromptGroupModal.tsx",
     "../src/components/history/HistoryTile.tsx",
@@ -191,6 +191,17 @@ test("all persisted drag export surfaces use the shared native file drag route",
       /shouldUseNativeFileDrag\(targetPlatform,\s*[A-Za-z]+\.savedPath\)/,
       `${surface} must route persisted desktop files through the native drag helper`,
     );
+  }
+
+  // The canvas handle, the workbench copy button and result tiles drag through
+  // the shared hook above instead of repeating the route.
+  for (const surface of [
+    "../src/components/canvas/DragExportHandle.tsx",
+    "../src/platform/windows/workbench/WbCanvas.tsx",
+    "../src/platform/windows/workbench/WbRunStage.tsx",
+  ]) {
+    const source = await readFile(new URL(surface, import.meta.url), "utf8");
+    assert.match(source, /useImageDragOut\(/, `${surface} must drag through useImageDragOut`);
   }
 });
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type React from "react";
 import { ArrowLeft, TriangleAlert } from "lucide-react";
 import type { BatchResultGridProps } from "../../../components/canvas/BatchResultGrid";
-import { DragExportHandle } from "../../../components/canvas/DragExportHandle";
+import { useImageDragOut } from "../../../components/canvas/useImageDragOut";
 import { parseSizeValue } from "../../../components/panel/sizeCapabilities";
 import { historyPreviewSrc, isGIFImage, useBlobURL } from "../../../lib/images";
 import { runGridColumns, type BatchGridSlot } from "../../../state/runGridSlots";
@@ -103,6 +103,8 @@ function WbRunTile({
   onSelect: (item: HistoryItem) => void | Promise<void>;
 }) {
   const item = slot.type === "pending" || slot.type === "failed" ? null : slot.item;
+  // 出完的格子本身就能把原图拖出去，和历史缩略图一样，不再另挂手柄。
+  const dragOut = useImageDragOut(slot.type === "result" ? slot.item : null);
   // 每个格子按自己那张图的比例画;还没有图就用这次请求的目标比例。
   const ratio = item?.previewWidth && item?.previewHeight
     ? clampFrameRatio(item.previewWidth / item.previewHeight)
@@ -158,8 +160,9 @@ function WbRunTile({
             aria-current={current ? "true" : undefined}
             data-tip={slot.item.prompt || "这张图"}
             data-tip-long=""
-            data-tip-sub={live ? "点一下换到这张" : "点一下放到画布上"}
+            data-tip-sub={`${live ? "点一下换到这张" : "点一下放到画布上"}${dragOut ? "，按住拖动可拖到文件夹或其他软件" : ""}`}
             onClick={() => void onSelect(slot.item)}
+            {...dragOut?.props}
           >
             <WbRunImage item={slot.item} index={index} />
           </button>
@@ -170,7 +173,6 @@ function WbRunTile({
         ) : slot.item.elapsedSec ? (
           <span className="wb-run-meta wb-num">{slot.item.elapsedSec}s</span>
         ) : null}
-        {preview ? null : <DragExportHandle item={slot.item} className="wb-run-drag" />}
       </span>
     </span>
   );

@@ -123,17 +123,6 @@
   background: color-mix(in srgb, var(--card) 86%, transparent); box-shadow: 0 0 0 1px var(--line);
   font-size: 11px; color: var(--fg-2); white-space: nowrap; pointer-events: none;
 }
-/* 拖出复制的手柄沿用共享组件,只把外观换成工作台的 token(id 提权)。 */
-#wb-root .wb-run .wb-run-drag {
-  right: 7px; bottom: 7px; min-height: 22px; padding-inline: 8px;
-  border-radius: 11px; border: 1px solid var(--line-2);
-  background: var(--card); color: var(--fg-2);
-  font: 500 10.5px/1 var(--font-ui); box-shadow: var(--shadow-sm);
-  backdrop-filter: none; opacity: 0; transition: opacity 0.12s;
-}
-#wb-root .wb-run .wb-run-tile:hover .wb-run-drag,
-#wb-root .wb-run .wb-run-drag:focus-visible { opacity: 1; }
-#wb-root .wb-run .wb-run-drag:hover { color: var(--fg); border-color: var(--accent-line); transform: none; box-shadow: var(--shadow-sm); }
 
 /* ---------- 等待出图的占位层 ---------- */
 .wb-run-ph {

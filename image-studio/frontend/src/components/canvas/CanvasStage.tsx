@@ -28,10 +28,13 @@ function CanvasStageContent({
   emptyState,
   resultGrid: ResultGrid = BatchResultGrid,
   streamBadge,
+  dragHandle = true,
 }: {
   emptyState?: React.ReactNode;
   resultGrid?: React.ComponentType<BatchResultGridProps>;
   streamBadge?: React.ReactNode;
+  // 画布右下角的「拖出复制」手柄。工作台关掉它，改由工具栏的复制按钮拖出。
+  dragHandle?: boolean;
 }) {
   const {
     currentImage, tool, brushSize, brushMode,
@@ -564,7 +567,7 @@ function CanvasStageContent({
             {streamBadge ?? <StreamPreviewBadge />}
           </div>
         ) : null}
-        {!showingResultGrid && currentImage ? (
+        {dragHandle && !showingResultGrid && currentImage ? (
           <DragExportHandle
             item={currentImage}
             sourceURL={currentImageURL}

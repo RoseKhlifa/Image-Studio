@@ -6,6 +6,8 @@ import {
 } from "lucide-react";
 import { CanvasStage } from "../../../components/canvas/CanvasStage";
 import { copyImageB64ToClipboard, copyImageURLToClipboard } from "../../../components/canvas/canvasImage";
+import { useImageDragOut } from "../../../components/canvas/useImageDragOut";
+import { historyFullSrc } from "../../../lib/images";
 import { canRevealFile, RevealFile } from "../../../platform/runtime/host";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
@@ -87,6 +89,8 @@ export function WbCanvasToolbar() {
 
   const hasImage = !!currentImage;
   const savedPath = currentImage?.savedPath;
+  // 复制按钮兼做拖出：点一下复制到剪贴板，按住拖动把原图文件拖到文件夹或别的软件。
+  const dragOut = useImageDragOut(currentImage, historyFullSrc(currentImage, null));
   const maskDisabledReason = provider === "google"
     ? "Google Interactions 不支持 OpenAI 蒙版参数"
     : provider === "grok"
@@ -277,9 +281,12 @@ export function WbCanvasToolbar() {
           type="button"
           className="wb-icon-btn wb-tb-copy"
           aria-label="复制图片"
-          data-tip={`复制图片|${copyShortcutLabel}`}
+          data-tip={dragOut
+            ? `复制图片|${copyShortcutLabel} · 按住拖动可直接拖到文件夹或其他软件`
+            : `复制图片|${copyShortcutLabel}`}
           disabled={!hasImage}
           onClick={copyCurrentImage}
+          {...dragOut?.props}
         >
           <Copy />
         </button>
@@ -455,7 +462,7 @@ const WB_STREAM_BADGE = <WbStreamBadge />;
 export function WbCanvasViewport() {
   return (
     <div className="wb-viewport">
-      <CanvasStage emptyState={WB_EMPTY_STATE} resultGrid={WbRunStage} streamBadge={WB_STREAM_BADGE} />
+      <CanvasStage emptyState={WB_EMPTY_STATE} resultGrid={WbRunStage} streamBadge={WB_STREAM_BADGE} dragHandle={false} />
       <WbToasts />
     </div>
   );
