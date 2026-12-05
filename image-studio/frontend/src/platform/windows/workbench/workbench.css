@@ -465,8 +465,12 @@ html:has(#wb-layer > .wb-scrim, body > .app-modal-backdrop) .windows-titlebar :i
 html:has(#wb-layer > .wb-scrim, body > .app-modal-backdrop) .windows-titlebar-buttons { position: relative; z-index: 1; }
 @keyframes wb-fade { from { opacity: 0; } }
 
+/* 系统关了动画时只停装饰性的过渡和入场动画。转圈的加载图标和画布上的出图
+   动画(wb-run.css)照常跑:很多 Windows 机器默认就关着系统动画,停掉之后
+   「正在加载」看起来像卡死。 */
 @media (prefers-reduced-motion: reduce) {
-  .wb *, .wb *::before, .wb *::after, .wb-pop, .wb-pop *, .wb-scrim, .wb-scrim *, .windows-titlebar::after {
+  .wb *:not(.wb-spin, .wb-run, .wb-run *), .wb *:not(.wb-run *)::before, .wb *:not(.wb-run *)::after,
+  .wb-pop, .wb-pop *:not(.wb-spin), .wb-scrim, .wb-scrim *:not(.wb-spin), .windows-titlebar::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
