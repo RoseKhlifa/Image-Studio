@@ -31,6 +31,7 @@ import {
   upstreamProviderLabel,
 } from "../../../lib/profiles";
 import { cleanBaseURL } from "../../../lib/security";
+import { defaultImageModelFor } from "../../../lib/modelChoices";
 import { buildUpstreamModelCatalog, type UpstreamModelCatalog } from "../../../lib/upstreamModels";
 import {
   applyParsedUpstreamConfigImport,
@@ -52,7 +53,7 @@ import {
 } from "./WbSettingsKit";
 import { useWbSettingsLeaveGuard } from "./wbSettingsPages";
 import { Flyout, MenuItem, MenuSeparator, cx, useFlyout } from "./wbPrimitives";
-import { WbUpstreamEditor, defaultImageModelFor } from "./WbUpstreamEditor";
+import { WbUpstreamEditor } from "./WbUpstreamEditor";
 import { WbUpstreamImportDialog } from "./WbUpstreamImportDialog";
 import { WbUpstreamProfileCards } from "./WbUpstreamProfileCards";
 import "./wb-upstream.css";

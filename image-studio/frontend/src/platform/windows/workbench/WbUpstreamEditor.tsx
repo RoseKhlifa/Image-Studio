@@ -24,6 +24,7 @@ import {
   type UpstreamProvider,
 } from "../../../types/domain";
 import { DEFAULT_TEXT_MODEL, apiModeLabel, requestPolicyLabel, upstreamProviderLabel } from "../../../lib/profiles";
+import { defaultImageModelFor } from "../../../lib/modelChoices";
 import {
   formatUpstreamModelLabel,
   preferredModelsForAPIMode,
@@ -75,13 +76,6 @@ const NATIVE_PROTOCOL_LABEL: Record<Exclude<UpstreamProvider, "openai">, string>
   google: "Google Interactions API",
   grok: "Grok Imagine Images API",
 };
-
-// 新建 / 切服务商时给生图模型填的默认值，和老编辑器一致。
-export function defaultImageModelFor(provider: UpstreamProvider): string {
-  if (provider === "google") return "gemini-3.1-flash-image";
-  if (provider === "grok") return "grok-imagine-image";
-  return "";
-}
 
 export function WbUpstreamEditor({
   draft,
