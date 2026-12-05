@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, readlink, rm, writeFile } from "node:fs/promises";
 import { resolveVerifyOutputPath } from "./verify-output-paths.mjs";
 
 const root = process.cwd();
@@ -217,6 +217,36 @@ async function verifyRuntimeUpdateProbe() {
 }
 
 let capturedError = null;
+
+// The release ships a dmg next to the zip: build one from the packaged app,
+// mount it read-only and check that it holds the signed app and the
+// Applications shortcut to drag it onto.
+async function verifyDiskImage() {
+  const workDir = await mkdtemp(path.join(os.tmpdir(), "image-studio-dmg-"));
+  const dmgPath = path.join(workDir, "image-studio-verify.dmg");
+  const mountPoint = path.join(workDir, "mount");
+  try {
+    await run("bash", ["scripts/build-macos-dmg.sh", appBundle, dmgPath], { cwd: root });
+    await mkdir(mountPoint);
+    await runWithRetry("hdiutil", ["attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", mountPoint, dmgPath]);
+    try {
+      const entries = (await readdir(mountPoint)).filter((name) => !name.startsWith(".")).sort();
+      if (entries.join("|") !== "Applications|Image Studio.app") {
+        throw new Error(`dmg contents unexpected: ${entries.join(", ")}`);
+      }
+      const applicationsLink = await readlink(path.join(mountPoint, "Applications"));
+      if (applicationsLink !== "/Applications") {
+        throw new Error(`dmg Applications shortcut points to ${applicationsLink}`);
+      }
+      await run("codesign", ["--verify", "--deep", path.join(mountPoint, "Image Studio.app")]);
+      return { entries, applicationsLink, signatureVerified: true };
+    } finally {
+      await runWithRetry("hdiutil", ["detach", mountPoint, "-force"]).catch(() => undefined);
+    }
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
+}
 try {
   await runWithRetry("bash", ["scripts/package-local-macos-app.sh"], { cwd: root, env: packEnv });
   summary.packageScript = "ok";
@@ -269,6 +299,8 @@ try {
   if (!/Identifier=top\.gptcodex\.imagestudio/.test(codesignInfo.stdout + codesignInfo.stderr)) {
     throw new Error(`codesign output missing expected bundle identifier:\n${codesignInfo.stdout}\n${codesignInfo.stderr}`);
   }
+
+  summary.dmg = await verifyDiskImage();
 
   summary.universalBinary = lipoInfo.stdout.trim();
   summary.codesign = (codesignInfo.stdout + codesignInfo.stderr).trim();
