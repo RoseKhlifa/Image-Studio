@@ -69,7 +69,7 @@ body:
     attributes:
       label: 文本模型 ID
       description: 如果未使用可填 N/A
-      placeholder: gpt-5.5
+      placeholder: gpt-6-sol
     validations:
       required: true
 

@@ -7,7 +7,7 @@ import (
 
 const (
 	BaseURL                   = "" // 不再内置默认上游;调用方必须显式提供 Options.BaseURL
-	TextModel                 = "gpt-5.5"
+	TextModel                 = "gpt-6-sol"
 	ImageModel                = "gpt-image-2.6-sunburst"
 	DefaultSize               = "1024x1024"
 	DefaultQuality            = "auto"

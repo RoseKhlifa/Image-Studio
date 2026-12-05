@@ -3,6 +3,7 @@ import type React from "react";
 import { ChevronDown, LoaderCircle, Monitor, Moon, Plus, RefreshCw, Settings, Sun, WandSparkles, X } from "lucide-react";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
+import { aiChannelUnavailableReason, aiTextModelOf, canServeAI, describeAIChannel } from "../../../lib/profiles";
 import type { ThemeMode } from "../../../types/domain";
 import { Flyout, MenuHeader, MenuItem, cx, useFlyout } from "./wbPrimitives";
 
@@ -109,14 +110,33 @@ export function WbTitleActions() {
 function WbUpstreamPill() {
   const {
     profiles, activeProfileId, aiProfileId, apiKey, baseURL, imageModelID, isTestingKey,
-    setActiveProfile, testAPIKey, openUpstreamConfig,
+    setActiveProfile, setAIProfile, testAPIKey, openUpstreamConfig, pushToast,
   } = useStudioFields([
     "profiles", "activeProfileId", "aiProfileId", "apiKey", "baseURL", "imageModelID", "isTestingKey",
-    "setActiveProfile", "testAPIKey", "openUpstreamConfig",
+    "setActiveProfile", "setAIProfile", "testAPIKey", "openUpstreamConfig", "pushToast",
   ]);
   const flyout = useFlyout();
   const active = profiles.find((profile) => profile.id === activeProfileId) ?? null;
-  const aiProfile = profiles.find((profile) => profile.id === aiProfileId) ?? null;
+  // AI 渠道：单独指定的那条，或者跟随生图渠道（Google / Grok 跟不了）。
+  const aiChannel = describeAIChannel(profiles, aiProfileId, activeProfileId);
+  const explicitAIId = aiChannel.kind === "explicit" ? aiChannel.profile.id : "";
+  const aiCandidates = profiles.filter((profile) => canServeAI(profile));
+  const followMeta = !active
+    ? "还没有生图渠道"
+    : canServeAI(active)
+      ? `${active.name} · ${aiTextModelOf(active)}`
+      : `「${active.name}」不能做 AI`;
+
+  function chooseAI(id: string) {
+    flyout.close();
+    if (id === explicitAIId) return;
+    void setAIProfile(id).then((ok) => {
+      if (!ok) return;
+      const next = describeAIChannel(useStudioStore.getState().profiles, id, useStudioStore.getState().activeProfileId);
+      if (next.kind === "follow-unavailable") pushToast(aiChannelUnavailableReason(next), "warn", 6000);
+      else pushToast(next.kind === "follow" ? `AI 优化和反推改为跟随生图渠道` : `AI 优化和反推改用「${next.profile.name}」`, "success");
+    });
+  }
   const ready = !!apiKey.trim() && !!baseURL.trim();
   const dotClass = isTestingKey ? "is-busy" : ready ? "is-ok" : "is-off";
 
@@ -160,12 +180,48 @@ function WbUpstreamPill() {
             </button>
           );
         })}
-        <MenuHeader>AI 渠道 · 优化和反推</MenuHeader>
-        <div className="wb-up-row">
-          <WandSparkles className="wb-sm" />
-          <span className="wb-grow">{aiProfile ? aiProfile.name : "未指定"}</span>
-          <span className="wb-up-m">{aiProfile ? aiProfile.textModelID : "在管理上游里设置"}</span>
-        </div>
+        {profiles.length > 0 ? (
+          <>
+            <MenuHeader>AI 渠道 · 优化和反推</MenuHeader>
+            <button
+              type="button"
+              className="wb-up-opt"
+              role="menuitemradio"
+              aria-checked={!explicitAIId}
+              onClick={() => chooseAI("")}
+            >
+              <span className="wb-radio" />
+              <span>
+                <span className="wb-up-t">跟随生图渠道</span>
+                <span className="wb-up-m">{followMeta}</span>
+              </span>
+              {!explicitAIId && aiChannel.kind === "follow-unavailable" ? <span className="wb-tag is-warn">不可用</span> : <span />}
+            </button>
+            {aiCandidates.map((profile) => (
+              <button
+                key={profile.id}
+                type="button"
+                className="wb-up-opt"
+                role="menuitemradio"
+                aria-checked={profile.id === explicitAIId}
+                onClick={() => chooseAI(profile.id)}
+              >
+                <span className="wb-radio" />
+                <span>
+                  <span className="wb-up-t">{profile.name}</span>
+                  <span className="wb-up-m">{profile.baseURL.trim() ? aiTextModelOf(profile) : "未填写地址"}</span>
+                </span>
+                <span />
+              </button>
+            ))}
+            {aiChannel.kind === "follow-unavailable" ? (
+              <div className="wb-up-empty is-warn">
+                <WandSparkles className="wb-xs" aria-hidden="true" />
+                {aiChannelUnavailableReason(aiChannel)}
+              </div>
+            ) : null}
+          </>
+        ) : null}
         <div className="wb-up-foot">
           <button
             type="button"

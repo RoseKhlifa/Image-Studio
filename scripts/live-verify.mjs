@@ -38,7 +38,7 @@ const envValue = (key, fallback = "") => process.env[key] || envOverrides[key] |
 
 const upstreamBaseURL = normalizeBaseURL(envValue("IMAGE_STUDIO_UPSTREAM_BASE_URL"));
 const apiKey = envValue("IMAGE_STUDIO_API_KEY").trim();
-const textModelID = envValue("IMAGE_STUDIO_TEXT_MODEL_ID", "gpt-5.5").trim();
+const textModelID = envValue("IMAGE_STUDIO_TEXT_MODEL_ID", "gpt-6-sol").trim();
 const imageModelID = envValue("IMAGE_STUDIO_IMAGE_MODEL_ID", "gpt-image-2").trim();
 const port = envValue("LIVE_VERIFY_PORT").trim()
   ? Number(envValue("LIVE_VERIFY_PORT"))

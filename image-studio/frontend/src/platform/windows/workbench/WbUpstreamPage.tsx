@@ -3,12 +3,14 @@ import {
   ClipboardPaste,
   Download,
   HelpCircle,
+  Image as ImageIcon,
   MoreHorizontal,
   Plus,
   RefreshCw,
   Server,
   Sparkles,
   Upload,
+  WandSparkles,
 } from "lucide-react";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
@@ -20,7 +22,14 @@ import {
   canLoadCodexAPIConfig,
   probeCurrentUpstream,
 } from "../../runtime/host";
-import { keyringUserFor } from "../../../lib/profiles";
+import {
+  aiChannelUnavailableReason,
+  aiTextModelOf,
+  canServeAI,
+  describeAIChannel,
+  keyringUserFor,
+  upstreamProviderLabel,
+} from "../../../lib/profiles";
 import { cleanBaseURL } from "../../../lib/security";
 import { buildUpstreamModelCatalog, type UpstreamModelCatalog } from "../../../lib/upstreamModels";
 import {
@@ -33,11 +42,13 @@ import { WbFAQDialog } from "./WbFAQDialog";
 import { wbConfirm } from "./WbConfirm";
 import {
   SettingCard,
+  SettingSelect,
   SettingsFooter,
   SettingsGroup,
   SettingsNote,
   SettingsPage,
   SettingsSub,
+  type SettingSelectOption,
 } from "./WbSettingsKit";
 import { useWbSettingsLeaveGuard } from "./wbSettingsPages";
 import { Flyout, MenuItem, MenuSeparator, cx, useFlyout } from "./wbPrimitives";
@@ -47,11 +58,12 @@ import { WbUpstreamProfileCards } from "./WbUpstreamProfileCards";
 import "./wb-upstream.css";
 
 // 设置里的「上游接口」页，合并了老的 UpstreamConfigModal：
-// 上面是渠道列表（点一下 = 选中并编辑这条配置），下面是选中那条的连接表单。
+// 最上面是「分工」：生图用哪条、AI 优化和反推用哪条（默认跟随生图渠道）；
+// 中间是渠道列表（点一下 = 选中并编辑这条配置），下面是选中那条的连接表单。
 // 改字段只动草稿，点「保存」才写进 store 和系统凭据存储。
 
 const NEW_PROVIDER_CARDS: Array<{ id: UpstreamProvider; title: string; description: string }> = [
-  { id: "openai", title: "OpenAI / 兼容中转", description: "支持 Responses 与 Images API，适合 OpenAI、NewAPI 和兼容中转" },
+  { id: "openai", title: "OpenAI / 兼容中转", description: "默认 Images API 生图，也能做 AI 优化和反推。适合 OpenAI、NewAPI 和兼容中转" },
   { id: "google", title: "Google Gemini", description: "原生 /v1beta/interactions，使用 x-goog-api-key 与 Google payload" },
   { id: "grok", title: "Grok / xAI", description: "原生 Imagine generations / edits，图生图使用 JSON，不使用 multipart" },
 ];
@@ -77,6 +89,12 @@ function sameProfile(draft: UpstreamProfile, stored: UpstreamProfile): boolean {
 function codexProfileName(provider: string): string {
   const trimmed = provider.trim();
   return trimmed ? `Codex · ${trimmed}` : "Codex";
+}
+
+function profileOptionLabel(profile: UpstreamProfile): string {
+  const provider = profile.provider ?? "openai";
+  const name = profile.name || "未命名配置";
+  return provider === "openai" ? name : `${name} · ${upstreamProviderLabel(provider)}`;
 }
 
 export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
@@ -204,10 +222,9 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
     setSelectedId(id);
   }
 
-  async function handleNew(
-    provider: UpstreamProvider = "openai",
-    apiMode: APIMode = provider === "openai" ? "responses" : "images",
-  ) {
+  // 新建一律先用 Images API 生图（兼容面最广）；AI 优化和反推不看这个，
+  // 始终走 Responses，所以不用为了 AI 再单独建一条 Responses 配置。
+  async function handleNew(provider: UpstreamProvider = "openai", apiMode: APIMode = "images") {
     if (!(await confirmDiscard())) return;
     const id = await createProfile({
       provider,
@@ -287,11 +304,22 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
     await setActiveProfile(profile.id);
   }
 
+  // AI 渠道改回「跟随生图渠道」。
+  async function handleFollowAI() {
+    if (!(await setAIProfile(""))) return;
+    const next = describeAIChannel(useStudioStore.getState().profiles, "", useStudioStore.getState().activeProfileId);
+    if (next.kind === "follow") {
+      pushToast(`AI 优化和反推改为跟随生图渠道（现在是「${next.profile.name}」）`, "success");
+    } else {
+      pushToast(aiChannelUnavailableReason(next), "warn", 6000);
+    }
+  }
+
   async function handleSetAI(profile: UpstreamProfile) {
-    // 正在编辑的这条按草稿判断（草稿刚切成 Responses 也能设，设之前先保存）。
+    // 正在编辑的这条按草稿判断（草稿刚改了服务商也算，设之前先保存）。
     const editing = draft && profile.id === draft.id ? draft : null;
-    if ((editing ?? profile).apiMode !== "responses") {
-      pushToast("AI 优化与图片反推需要 Responses API 配置", "warn", 5000);
+    if (!canServeAI(editing ?? profile)) {
+      pushToast("Google / Grok 渠道不能做 AI 优化和反推，请选一条 OpenAI 兼容渠道", "warn", 5000);
       return;
     }
     if (editing) {
@@ -308,8 +336,22 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
       }
     }
     if (await setAIProfile(profile.id)) {
-      pushToast(`已将「${profile.name}」设为 AI 渠道`, "success");
+      pushToast(`AI 优化和反推固定用「${profile.name}」，不再跟随生图渠道`, "success");
     }
+  }
+
+  // 「分工」里两个下拉框的回调。
+  async function handleImageChoice(id: string) {
+    if (id && id !== activeProfileId) await setActiveProfile(id);
+  }
+
+  async function handleAIChoice(id: string) {
+    if (!id) {
+      await handleFollowAI();
+      return;
+    }
+    const profile = profiles.find((item) => item.id === id);
+    if (profile) await handleSetAI(profile);
   }
 
   async function handleSyncCodex() {
@@ -486,6 +528,32 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
     }
   }
 
+  // AI 渠道：单独指定了就用那条，否则跟随生图渠道（Google / Grok 跟不了）。
+  const aiChannel = describeAIChannel(profiles, aiProfileId, activeProfileId);
+  const resolvedAIId = aiChannel.kind === "follow-unavailable" ? "" : aiChannel.profile.id;
+  const explicitAIId = aiChannel.kind === "explicit" ? aiChannel.profile.id : "";
+  const activeProfile = profiles.find((profile) => profile.id === activeProfileId) ?? null;
+
+  const imageOptions: Array<SettingSelectOption<string>> = profiles.map((profile) => ({
+    value: profile.id,
+    label: profileOptionLabel(profile),
+  }));
+  if (!activeProfile) imageOptions.unshift({ value: activeProfileId, label: "未选择", disabled: true });
+  const aiOptions: Array<SettingSelectOption<string>> = [
+    {
+      value: "",
+      label: activeProfile && canServeAI(activeProfile)
+        ? `跟随生图渠道（${activeProfile.name || "未命名配置"}）`
+        : "跟随生图渠道（当前不可用）",
+    },
+    ...profiles.filter((profile) => canServeAI(profile)).map((profile) => ({ value: profile.id, label: profileOptionLabel(profile) })),
+  ];
+  const aiDescription = aiChannel.kind === "explicit"
+    ? <>单独指定，不随生图切换 · 模型 <span className="wb-num wb-nowrap">{aiTextModelOf(aiChannel.profile)}</span></>
+    : aiChannel.kind === "follow"
+      ? <>跟随生图渠道 · 模型 <span className="wb-num wb-nowrap">{aiTextModelOf(aiChannel.profile)}</span></>
+      : aiChannelUnavailableReason(aiChannel);
+
   const status = !draft
     ? null
     : isTestingKey
@@ -498,75 +566,80 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
               tone: "is-ok",
               text: [
                 draft.id === activeProfileId ? "当前生图渠道" : null,
-                draft.id === aiProfileId ? "当前 AI 渠道" : null,
+                draft.id === resolvedAIId ? "当前 AI 渠道" : null,
               ].filter(Boolean).join(" · ") || "已保存",
             };
 
+  // 「渠道」小标题和右边的导入 / 新建 / 更多：空列表时在最上面，有配置时排在「分工」下面。
+  const channelsHeader = (
+    <SettingsSub
+      title="渠道"
+      actions={(
+        <>
+          <button type="button" className="wb-btn is-sm" onClick={() => void handleImportConfigs()}>
+            <Upload className="wb-sm" aria-hidden="true" />导入
+          </button>
+          <button type="button" className="wb-btn is-sm" onClick={() => void handleNew()}>
+            <Plus className="wb-sm" aria-hidden="true" />新建
+          </button>
+          <button
+            type="button"
+            className="wb-icon-btn is-sm"
+            aria-label="更多渠道操作"
+            data-tip="更多操作|粘贴导入、导出配置"
+            {...moreMenu.anchorProps}
+          >
+            <MoreHorizontal />
+          </button>
+          <Flyout anchorRef={moreMenu.anchorRef} open={moreMenu.open} onClose={moreMenu.close} align="end" ariaLabel="渠道操作">
+            <MenuItem
+              icon={<ClipboardPaste />}
+              onSelect={() => {
+                moreMenu.close();
+                void openQuickImport();
+              }}
+            >
+              粘贴 JSON 快捷导入
+            </MenuItem>
+            <MenuItem
+              icon={<Download />}
+              disabled={profiles.length === 0}
+              onSelect={() => {
+                moreMenu.close();
+                void handleExportConfigs();
+              }}
+            >
+              导出全部配置
+            </MenuItem>
+            {canSyncCodexConfig ? (
+              <>
+                <MenuSeparator />
+                <MenuItem
+                  icon={<RefreshCw />}
+                  disabled={syncingCodexConfig}
+                  onSelect={() => {
+                    moreMenu.close();
+                    void handleSyncCodex();
+                  }}
+                >
+                  {syncingCodexConfig ? "正在同步 Codex 配置..." : "同步 Codex 配置"}
+                </MenuItem>
+              </>
+            ) : null}
+          </Flyout>
+        </>
+      )}
+    />
+  );
+
   return (
     <SettingsPage className="wb-up-page">
-      <SettingsSub
-        title="渠道"
-        actions={(
-          <>
-            <button type="button" className="wb-btn is-sm" onClick={() => void handleImportConfigs()}>
-              <Upload className="wb-sm" aria-hidden="true" />导入
-            </button>
-            <button type="button" className="wb-btn is-sm" onClick={() => void handleNew()}>
-              <Plus className="wb-sm" aria-hidden="true" />新建
-            </button>
-            <button
-              type="button"
-              className="wb-icon-btn is-sm"
-              aria-label="更多渠道操作"
-              data-tip="更多操作|粘贴导入、导出配置"
-              {...moreMenu.anchorProps}
-            >
-              <MoreHorizontal />
-            </button>
-            <Flyout anchorRef={moreMenu.anchorRef} open={moreMenu.open} onClose={moreMenu.close} align="end" ariaLabel="渠道操作">
-              <MenuItem
-                icon={<ClipboardPaste />}
-                onSelect={() => {
-                  moreMenu.close();
-                  void openQuickImport();
-                }}
-              >
-                粘贴 JSON 快捷导入
-              </MenuItem>
-              <MenuItem
-                icon={<Download />}
-                disabled={profiles.length === 0}
-                onSelect={() => {
-                  moreMenu.close();
-                  void handleExportConfigs();
-                }}
-              >
-                导出全部配置
-              </MenuItem>
-              {canSyncCodexConfig ? (
-                <>
-                  <MenuSeparator />
-                  <MenuItem
-                    icon={<RefreshCw />}
-                    disabled={syncingCodexConfig}
-                    onSelect={() => {
-                      moreMenu.close();
-                      void handleSyncCodex();
-                    }}
-                  >
-                    {syncingCodexConfig ? "正在同步 Codex 配置..." : "同步 Codex 配置"}
-                  </MenuItem>
-                </>
-              ) : null}
-            </Flyout>
-          </>
-        )}
-      />
 
       {profiles.length === 0 ? (
         <>
+          {channelsHeader}
           <SettingsNote>
-            先保存一条可用配置。生图与 AI 操作可以分别指定渠道，图片反推与提示词优化使用 Responses API。
+            先保存一条可用配置。生图默认走 Images API；AI 优化和图片反推默认跟随生图渠道（走 Responses API），也可以单独指定一条 OpenAI 兼容渠道。
           </SettingsNote>
           <SettingsSub title="新建渠道" />
           <SettingsGroup label="新建渠道">
@@ -612,17 +685,49 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
         </>
       ) : (
         <>
+          <SettingsSub title="分工" />
+          <SettingsGroup label="渠道分工">
+            <SettingCard
+              icon={<ImageIcon aria-hidden="true" />}
+              title="生图"
+              description="文生图和图生图的请求发给这条渠道"
+            >
+              <SettingSelect<string>
+                label="生图渠道"
+                value={activeProfileId}
+                options={imageOptions}
+                onChange={(id) => void handleImageChoice(id)}
+              />
+            </SettingCard>
+            <SettingCard
+              icon={<WandSparkles aria-hidden="true" />}
+              title="AI 优化与反推"
+              description={aiDescription}
+              tone={aiChannel.kind === "follow-unavailable" ? "warn" : undefined}
+            >
+              <SettingSelect<string>
+                label="AI 渠道"
+                value={explicitAIId}
+                options={aiOptions}
+                onChange={(id) => void handleAIChoice(id)}
+              />
+            </SettingCard>
+          </SettingsGroup>
+
+          {channelsHeader}
           <WbUpstreamProfileCards
             profiles={profiles}
             selectedId={selectedId}
             activeProfileId={activeProfileId}
-            aiProfileId={aiProfileId}
+            aiProfileId={resolvedAIId}
+            aiExplicit={aiChannel.kind === "explicit"}
             isTestingKey={isTestingKey}
-            draftAPIMode={draft?.apiMode}
+            draftProvider={draft?.provider}
             autoFocusSelected={focusTargetRef.current === "card"}
             onSelect={(id) => void selectProfile(id)}
             onSetActive={(profile) => void handleSetActive(profile)}
             onSetAI={(profile) => void handleSetAI(profile)}
+            onFollowAI={() => void handleFollowAI()}
             onDuplicate={(profile) => void handleDuplicate(profile)}
             onDelete={(profile) => void handleDelete(profile)}
           />

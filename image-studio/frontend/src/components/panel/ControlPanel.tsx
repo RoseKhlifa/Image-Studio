@@ -27,7 +27,7 @@ export function ControlPanel({
     outputFormat, frameCount, frameDurationMs, batchCount, editSourceMode, editAutoAspectResolution, batchProcess, loopGeneration,
     sources, currentImage,
     errorMessage, errorCanRetry, errorRawPath, isRunning, lastPayload, isTestingKey, isOptimizingPrompt, isInferringPrompt,
-    apiMode, requestPolicy, baseURL, profiles, aiProfileId, imageModelID,
+    apiMode, requestPolicy, baseURL, profiles, aiProfileId, activeProfileId, imageModelID,
     customAspectRatios,
     setField, clearError, pushToast,
     selectSourceImage, chooseBatchInputDir, chooseBatchInputFiles, refreshBatchInputDir, removeSource, clearSources, viewSourceOnCanvas,
@@ -45,7 +45,7 @@ export function ControlPanel({
     "loopGeneration", "sources", "currentImage", "errorMessage",
     "errorCanRetry", "errorRawPath", "isRunning", "lastPayload",
     "isTestingKey", "isOptimizingPrompt", "isInferringPrompt", "apiMode",
-    "requestPolicy", "baseURL", "profiles", "aiProfileId",
+    "requestPolicy", "baseURL", "profiles", "aiProfileId", "activeProfileId",
     "imageModelID", "customAspectRatios", "setField", "clearError",
     "pushToast", "selectSourceImage", "chooseBatchInputDir", "chooseBatchInputFiles",
     "refreshBatchInputDir", "removeSource", "clearSources", "viewSourceOnCanvas",
@@ -101,7 +101,7 @@ export function ControlPanel({
     editSourceMode, editAutoAspectResolution, batchProcess,
     sources, currentImage,
     apiMode, requestPolicy, imageModelID, customAspectRatios,
-    profiles, aiProfileId,
+    profiles, aiProfileId, activeProfileId,
     setField,
   });
   const compactMacCompose = isMac;

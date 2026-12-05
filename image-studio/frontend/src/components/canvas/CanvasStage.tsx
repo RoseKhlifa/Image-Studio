@@ -7,7 +7,8 @@ import { HistoryItem } from "../../types/domain";
 import { usePlatform } from "../../platform/context";
 import { ContextMenu, MenuItem } from "../common/ContextMenu";
 import { isModalDialogOpen } from "../common/modalState";
-import { BatchResultGrid, type BatchGridSlot } from "./BatchResultGrid";
+import { BatchResultGrid, type BatchResultGridProps } from "./BatchResultGrid";
+import { deriveRunGrid, runGridTitle } from "../../state/runGridSlots";
 import { CompareOverlay } from "./CompareOverlay";
 import type { Stroke } from "../../state/studioStore.types";
 import { EmptyState } from "./EmptyState";
@@ -21,7 +22,17 @@ import { DragExportHandle } from "./DragExportHandle";
 import { MaskOverlayLayer } from "./MaskOverlayLayer";
 import { AnimatedCanvasImage } from "./AnimatedCanvasImage";
 
-function CanvasStageContent({ emptyState }: { emptyState?: React.ReactNode }) {
+// 画布的三个可替换件:空状态、运行 / 结果网格、流式预览角标。不传就用各平台
+// 现有的那一套(macOS / Linux / 安卓),Windows 工作台传自己的版本。
+function CanvasStageContent({
+  emptyState,
+  resultGrid: ResultGrid = BatchResultGrid,
+  streamBadge,
+}: {
+  emptyState?: React.ReactNode;
+  resultGrid?: React.ComponentType<BatchResultGridProps>;
+  streamBadge?: React.ReactNode;
+}) {
   const {
     currentImage, tool, brushSize, brushMode,
     annotationKind, annotationColor,
@@ -37,13 +48,13 @@ function CanvasStageContent({ emptyState }: { emptyState?: React.ReactNode }) {
     streamPreviews,
     runningJobs,
     jobsTotal,
-    jobsCompleted,
     fullscreen,
     toggleFullscreen,
     history,
     batchResults, resultGridOpen, selectBatchResult, closeResultGrid,
     canvasViewResetTick,
     stepBatchResult,
+    runSlots,
     activeWorkspaceId, mode, prompt, size, quality, outputFormat,
   } = useStudioFields([
     "currentImage", "tool", "brushSize", "brushMode",
@@ -54,9 +65,9 @@ function CanvasStageContent({ emptyState }: { emptyState?: React.ReactNode }) {
     "redo", "compareB", "compareSplit", "setCompareSplit",
     "setCompareB", "isRunning", "cancel", "errorMessage",
     "setField", "streamPreview", "streamPreviews", "runningJobs",
-    "jobsTotal", "jobsCompleted", "fullscreen", "toggleFullscreen",
+    "jobsTotal", "fullscreen", "toggleFullscreen",
     "history", "batchResults", "resultGridOpen", "selectBatchResult",
-    "closeResultGrid", "canvasViewResetTick", "stepBatchResult",
+    "closeResultGrid", "canvasViewResetTick", "stepBatchResult", "runSlots",
     "activeWorkspaceId", "mode", "prompt", "size", "quality", "outputFormat",
   ]);
   const { isMac } = usePlatform();
@@ -70,26 +81,20 @@ function CanvasStageContent({ emptyState }: { emptyState?: React.ReactNode }) {
     () => orderedNavigationItemsForCurrent(currentImage?.id, history, batchResults),
     [currentImage?.id, history, batchResults],
   );
-  const liveBatchSlotCount = runningJobs.length;
-  const liveBatchSlots: BatchGridSlot[] = Array.from({ length: liveBatchSlotCount }, (_, index) => ({ type: "pending", id: `pending-${index}` }));
-  for (const item of [...orderedBatchResults].reverse()) {
-    const index = typeof item.previewSlotIndex === "number"
-      ? item.previewSlotIndex
-      : liveBatchSlots.findIndex((slot) => slot.type === "pending");
-    if (index >= 0 && index < liveBatchSlots.length && liveBatchSlots[index].type === "pending") {
-      liveBatchSlots[index] = { type: "result", item };
-    }
-  }
-  for (const item of streamPreviewItems) {
-    const index = typeof item.previewSlotIndex === "number"
-      ? item.previewSlotIndex
-      : liveBatchSlots.findIndex((slot) => slot.type === "pending");
-    if (index >= 0 && index < liveBatchSlots.length) {
-      liveBatchSlots[index] = { type: "preview", item };
-    }
-  }
-  const showingLiveBatchGrid = isRunning && liveBatchSlotCount > 0;
-  const showingResultGrid = showingLiveBatchGrid || (resultGridOpen && batchResults.length > 1);
+  // 运行中 / 本批结果的格子都由 deriveRunGrid 算:格子数在运行开始时定下来,
+  // 中途有任务结束也不缩小,失败的那一路留在自己的格子里。
+  const runGrid = deriveRunGrid({
+    isRunning,
+    runningJobs,
+    jobsTotal,
+    runSlotCount: runSlots[activeWorkspaceId]?.count ?? 0,
+    failures: runSlots[activeWorkspaceId]?.failures,
+    results: orderedBatchResults,
+    previews: streamPreviewItems,
+    resultGridOpen,
+  });
+  const showingLiveBatchGrid = runGrid.live;
+  const showingResultGrid = runGrid.showing;
   const currentBatchIndex = currentImage ? navigationItems.findIndex((item) => item.id === currentImage.id) : -1;
   const canNavigateBatchResults = currentBatchIndex >= 0 && navigationItems.length > 1;
 
@@ -556,7 +561,7 @@ function CanvasStageContent({ emptyState }: { emptyState?: React.ReactNode }) {
         {!currentImage && !showingResultGrid && (emptyState ?? <EmptyState />)}
         {streamPreview && currentImage && !showingLiveBatchGrid ? (
           <div className="stream-preview-overlay">
-            <StreamPreviewBadge />
+            {streamBadge ?? <StreamPreviewBadge />}
           </div>
         ) : null}
         {!showingResultGrid && currentImage ? (
@@ -567,14 +572,14 @@ function CanvasStageContent({ emptyState }: { emptyState?: React.ReactNode }) {
           />
         ) : null}
         {showingResultGrid && (
-          <BatchResultGrid
+          <ResultGrid
             items={orderedBatchResults}
-            slots={showingLiveBatchGrid ? liveBatchSlots : undefined}
+            slots={runGrid.slots}
             currentId={currentImage?.id ?? null}
             onSelect={selectBatchResult}
             onClose={closeResultGrid}
             showClose={!showingLiveBatchGrid}
-            title={showingLiveBatchGrid ? `当前并发预览 · ${runningJobs.length} 路 · ${jobsCompleted}/${jobsTotal}` : undefined}
+            title={runGridTitle(runGrid)}
             livePreview={showingLiveBatchGrid}
           />
         )}

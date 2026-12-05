@@ -146,9 +146,12 @@ import {
 } from "../lib/security";
 import { loadProxyConfig, normalizeProxyMode, persistProxyConfig } from "../lib/proxy";
 import {
+  aiChannelUnavailableReason,
+  describeAIChannel,
   duplicateProfile as cloneProfile,
   genProfileId,
   keyringUserFor,
+  normalizeAIProfileId,
   pickAIProfile,
   pickActiveProfile,
 } from "../lib/profiles";
@@ -209,7 +212,7 @@ import {
   stripDataURLPrefix,
   tempDataURLFromB64,
 } from "./studioStore.shared";
-import type { ModeConfig, PromptOptimizeRequest, Stroke, StudioState, UndoEntry } from "./studioStore.types";
+import type { ModeConfig, PromptOptimizeRequest, RunSlotState, Stroke, StudioState, UndoEntry } from "./studioStore.types";
 import {
   cryptoIDFallback,
   ensureFullHistoryItem as ensureFullHistoryItemRuntime,
@@ -264,7 +267,9 @@ type LoopRunController = {
   totalJobs: number;
   maxConcurrent: number;
   launchedJobs: number;
-  nextPreviewSlotIndex: number;
+  // 正在占用的格子序号。循环出图 / 批处理复用格子,先结束的任务空出来的那个
+  // 格子给下一个任务用,不能按发起顺序轮流取,否则两路任务会抢同一格。
+  busySlots: Set<number>;
   mode: Mode;
   payload: RuntimeGenerateOptions;
   snapshotBase: Omit<JobSnapshot, "batchIndex">;
@@ -289,10 +294,76 @@ function stopLoopRun(workspaceId: string): void {
   loopRunControllers.delete(workspaceId);
 }
 
+// ---- 运行格子 ----
+// 画布网格的格子数在运行开始时定下来(= 并发路数),运行期间不随任务结束而
+// 变化;失败按格子序号记一行原因,这样跑完之后九宫格还是九宫格。顺手丢掉已经
+// 关掉的标签页那几份。
+function beginRunSlots(state: StudioState, workspaceId: string, count: number): Record<string, RunSlotState> {
+  const next: Record<string, RunSlotState> = {};
+  for (const workspace of state.workspaces) {
+    const existing = state.runSlots[workspace.id];
+    if (existing && workspace.id !== workspaceId) next[workspace.id] = existing;
+  }
+  next[workspaceId] = { count: Math.max(1, Math.floor(count) || 1), failures: {} };
+  return next;
+}
+
+function patchRunSlotFailures(
+  runSlots: Record<string, RunSlotState>,
+  workspaceId: string,
+  slotIndex: number,
+  message: string | null,
+): Record<string, RunSlotState> {
+  const previous = runSlots[workspaceId];
+  const failures = { ...(previous?.failures ?? {}) };
+  if (message === null) {
+    if (!(slotIndex in failures)) return runSlots;
+    delete failures[slotIndex];
+  } else {
+    if (failures[slotIndex] === message) return runSlots;
+    failures[slotIndex] = message;
+  }
+  return {
+    ...runSlots,
+    [workspaceId]: { count: Math.max(previous?.count ?? 0, slotIndex + 1), failures },
+  };
+}
+
+// 用户主动取消不算失败,不往格子上记(和 createFailureAlertGate 里那条判断
+// 保持一致:取消从来不弹失败提示)。
+const CANCELLED_JOB_MESSAGE = /\b(?:context canceled|cancelled|canceled|AbortError)\b|已取消|用户取消/i;
+
+function recordRunSlotFailure(workspaceId: string, slotIndex: number | undefined, message: string): void {
+  if (typeof slotIndex !== "number" || !Number.isInteger(slotIndex) || slotIndex < 0) return;
+  if (CANCELLED_JOB_MESSAGE.test(message)) return;
+  const short = message.trim().replace(/\s+/g, " ") || "未知错误";
+  useStudioStore.setState((state) => ({
+    runSlots: patchRunSlotFailures(state.runSlots, workspaceId, slotIndex, short),
+  }));
+}
+
+// 循环出图会复用格子:新任务占上来就把上一轮的失败记录清掉。
+function clearRunSlotFailure(workspaceId: string, slotIndex: number | undefined): void {
+  if (typeof slotIndex !== "number" || !Number.isInteger(slotIndex) || slotIndex < 0) return;
+  useStudioStore.setState((state) => ({
+    runSlots: patchRunSlotFailures(state.runSlots, workspaceId, slotIndex, null),
+  }));
+}
+
 function directoryFromPath(path: string): string {
   const normalized = path.trim();
   const idx = Math.max(normalized.lastIndexOf("/"), normalized.lastIndexOf("\\"));
   return idx >= 0 ? normalized.slice(0, idx) : "";
+}
+
+// 取一个空闲格子:并发闸门保证空闲格子一定存在。
+function takeFreeRunSlot(controller: LoopRunController): number {
+  const limit = Math.max(1, controller.maxConcurrent);
+  let index = 0;
+  while (index < limit && controller.busySlots.has(index)) index += 1;
+  const slot = index < limit ? index : controller.launchedJobs % limit;
+  controller.busySlots.add(slot);
+  return slot;
 }
 
 function launchQueuedLoopJobs(controller: LoopRunController): void {
@@ -317,8 +388,8 @@ function launchQueuedLoopJobs(controller: LoopRunController): void {
     if ((!batchQueueMode && latestRuntime.jobsTotal === 0) || latestRuntime.runningJobs.length >= controller.maxConcurrent) break;
     const batchIndex = controller.launchedJobs;
     controller.launchedJobs += 1;
-    const previewSlotIndex = controller.nextPreviewSlotIndex;
-    controller.nextPreviewSlotIndex = (controller.nextPreviewSlotIndex + 1) % Math.max(1, controller.maxConcurrent);
+    const previewSlotIndex = takeFreeRunSlot(controller);
+    clearRunSlotFailure(controller.workspaceId, previewSlotIndex);
     const payloadSeed = controller.payload.seed ? controller.payload.seed + batchIndex : 0;
     const batchSource = controller.batchSources?.[batchIndex];
     const batchPayloadSize = batchSource
@@ -353,9 +424,12 @@ function launchQueuedLoopJobs(controller: LoopRunController): void {
         : undefined,
     }, {
       onSettled: (status) => {
+        controller.busySlots.delete(previewSlotIndex);
         const current = loopRunControllers.get(controller.workspaceId);
         if (!current || current !== controller) return;
         if (status === "error" && !batchQueueMode) {
+          // 循环出图遇错就不再往下排,剩下的任务跑完就收工。格子数(runSlots)
+          // 不动,所以网格不会因为剩下的任务少了而缩小。
           stopLoopRun(controller.workspaceId);
           useStudioStore.setState((state) => {
             const runtime = workspaceRuntimeFromState(state, controller.workspaceId);
@@ -763,6 +837,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   isRunning: false,
   lastPayload: null,
   runningJobMeta: {},
+  runSlots: {},
 
   currentImage: null,
   history: [],
@@ -1498,6 +1573,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       ...runPatch,
       batchCount,
       batchResults: [],
+      // 网格的格子数 = 并发路数:普通批量一路一张,循环出图 / 批处理会复用格子。
+      runSlots: beginRunSlots(get(), workspaceId, requestedConcurrency),
       resultGridOpen: requestedJobCount > 1,
       compareB: null,
       currentImage: clearCurrentForNewRun ? null : s.currentImage,
@@ -1666,7 +1743,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         totalJobs: batchProcess.discoveredSources.length,
         maxConcurrent: requestedConcurrency,
         launchedJobs: 0,
-        nextPreviewSlotIndex: 0,
+        busySlots: new Set<number>(),
         mode: s.mode,
         payload: remotePayload,
         snapshotBase,
@@ -1693,7 +1770,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         totalJobs: requestedJobCount,
         maxConcurrent: requestedConcurrency,
         launchedJobs: 0,
-        nextPreviewSlotIndex: 0,
+        busySlots: new Set<number>(),
         mode: s.mode,
         payload: remotePayload,
         snapshotBase,
@@ -2097,9 +2174,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       activeProfileId = activeProfile.id;
       persistActiveProfileId(activeProfileId);
     }
-    const aiProfile = pickAIProfile(profiles, aiProfileId, activeProfileId);
-    if ((aiProfile?.id ?? "") !== aiProfileId) {
-      aiProfileId = aiProfile?.id ?? "";
+    // 只保留仍然有效的单独指定;否则 AI 渠道跟随生图渠道(空 id),
+    // 不再把推出来的那条写死成单独指定。
+    const normalizedAIProfileId = normalizeAIProfileId(profiles, aiProfileId);
+    if (normalizedAIProfileId !== aiProfileId) {
+      aiProfileId = normalizedAIProfileId;
       persistAIProfileId(aiProfileId);
     }
     const provider = activeProfile?.provider ?? "openai";
@@ -2624,7 +2703,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     if (s.isRunning || s.isOptimizingPrompt || s.isInferringPrompt) return;
     const aiProfile = pickAIProfile(s.profiles, s.aiProfileId, s.activeProfileId);
     if (!aiProfile) {
-      s.pushToast("先在上游配置里指定一个 Responses 配置作为 AI 渠道", "warn", 5000);
+      s.pushToast(aiChannelUnavailableReason(describeAIChannel(s.profiles, s.aiProfileId, s.activeProfileId)) || "还没有可用的 AI 渠道", "warn", 6000);
       return;
     }
     if (aiProfile.allowInsecureConnection && s.kernelRuntimeMode === "remote" && !readRuntimePlatformState().isAndroid) {
@@ -2688,7 +2767,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }
     const aiProfile = pickAIProfile(s.profiles, s.aiProfileId, s.activeProfileId);
     if (!aiProfile) {
-      s.pushToast("先在上游配置里指定一个 Responses 配置作为 AI 渠道", "warn", 5000);
+      s.pushToast(aiChannelUnavailableReason(describeAIChannel(s.profiles, s.aiProfileId, s.activeProfileId)) || "还没有可用的 AI 渠道", "warn", 6000);
       return;
     }
     if (aiProfile.allowInsecureConnection && s.kernelRuntimeMode === "remote" && !readRuntimePlatformState().isAndroid) {
@@ -3109,6 +3188,7 @@ async function launchOneJob(
           } catch { /* localStorage 不可用 → 静默跳过 */ }
         } catch (err: any) {
           notifyFailure(`处理结果失败:${err?.message ?? err}`);
+          recordRunSlotFailure(snapshot.workspaceId, snapshot.previewSlotIndex, `处理结果失败:${err?.message ?? err}`);
           const patch: WorkspacePatch = {
             errorMessage: `处理结果失败:${err?.message ?? err}`,
             errorCanRetry: true,
@@ -3127,6 +3207,8 @@ async function launchOneJob(
     offError = EventsOn(`error:${jobId}`, (e: { message: string; rawPath?: string }) => {
       cleanup();
       notifyFailure(e?.message ?? "未知错误");
+      // 这一路失败了:在它的格子上留一条原因,网格照常保持原来的形状。
+      recordRunSlotFailure(snapshot.workspaceId, snapshot.previewSlotIndex, e?.message ?? "未知错误");
       store.setState((state) => {
         const runtime = workspaceRuntimeFromState(state, snapshot.workspaceId);
         const prunedPreview = removeStreamPreview(runtime.streamPreviews, jobId);
@@ -3169,6 +3251,7 @@ async function launchOneJob(
   } catch (e: any) {
     cleanup();
     notifyFailure(`提交失败:${e?.message ?? e}`);
+    recordRunSlotFailure(snapshot.workspaceId, snapshot.previewSlotIndex, `提交失败:${e?.message ?? e}`);
     const patch: WorkspacePatch = {
       errorMessage: `提交失败:${e?.message ?? e}`,
       errorCanRetry: true,

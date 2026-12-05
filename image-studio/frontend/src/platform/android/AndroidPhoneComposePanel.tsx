@@ -3,6 +3,7 @@ import {
   ArchiveRestore, FileText, ListPlus, RotateCw, ScanSearch, Settings, Sparkles, X,
 } from "lucide-react";
 import { useStudioStore } from "../../state/studioStore";
+import { pickAIProfile } from "../../lib/profiles";
 import { useStudioFields } from "../../state/useStudioFields";
 import { OpenFile } from "../runtime/host";
 import { Mode, SizeValue } from "../../types/domain";
@@ -78,8 +79,8 @@ export function AndroidPhoneComposePanel({
   const needsUpstreamSetup = !apiKey.trim() || !baseURL.trim();
   // 重装后还没有上游配置时，可以直接从卸载前留下的配置备份恢复。
   const canRestoreConfig = configBackupAvailable && profiles.length === 0;
-  const aiProfile = profiles.find((profile) => profile.id === aiProfileId && profile.apiMode === "responses");
-  const aiReady = !!aiProfile?.baseURL.trim();
+  // Same rule the store uses when it runs optimize / describe.
+  const aiReady = useStudioStore((state) => !!pickAIProfile(state.profiles, state.aiProfileId, state.activeProfileId)?.baseURL.trim());
   const optimizeReady = !!(
     prompt.trim() && aiReady
   );

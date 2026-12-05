@@ -1046,7 +1046,7 @@ func (a *App) layoutSettingsHelpModal(gtx layout.Context) layout.Dimensions {
 								return a.label(gtx, "Responses API 与 Images API 都只填写一个请求模型 ID；Responses API 可使用上游支持的文本或图像模型。", unit.Sp(11), fluent.textMuted, font.Normal)
 							}),
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-								return a.label(gtx, "Responses API 留空默认 gpt-5.5；Images API 留空默认 gpt-image-2。", unit.Sp(11), fluent.textMuted, font.Normal)
+								return a.label(gtx, "Responses API 留空默认 gpt-6-sol；Images API 留空默认 gpt-image-2。", unit.Sp(11), fluent.textMuted, font.Normal)
 							}),
 						)
 					})

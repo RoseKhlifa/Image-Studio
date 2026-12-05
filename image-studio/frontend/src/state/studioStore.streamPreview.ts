@@ -209,7 +209,12 @@ export function streamPreviewItemsFromPreviews(
       partialImageIndex: preview.partialImageIndex,
       mode: snapshot.mode,
       prompt: snapshot.prompt,
-    }, { ...snapshot, batchIndex: preview.batchIndex ?? snapshot.batchIndex }))
+    }, {
+      ...snapshot,
+      batchIndex: preview.batchIndex ?? snapshot.batchIndex,
+      // 每一路的格子序号跟着它自己的预览走,不然并发时预览帧会跳到别的格子上。
+      previewSlotIndex: preview.previewSlotIndex ?? snapshot.previewSlotIndex,
+    }))
     .filter((item): item is HistoryItem => !!item);
 }
 

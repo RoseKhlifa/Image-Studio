@@ -6,13 +6,14 @@ import {
 import type { APIMode, ReasoningEffortValue, RequestPolicy, UpstreamProfile, UpstreamProvider } from "../types/domain";
 import type { StudioState } from "./studioStore.types";
 import {
+  canServeAI,
   duplicateProfile as cloneProfile,
   genProfileId,
   keyringUserFor,
   nextDefaultProfileName,
+  normalizeAIProfileId,
   normalizeResponsesTransport,
   pickActiveProfile,
-  pickAIProfile,
   persistAIProfileId,
 } from "../lib/profiles";
 import { cleanBaseURL } from "../lib/security";
@@ -69,11 +70,8 @@ export function createProfileActions(store: StateAdapter) {
       }
       const next = [...list, profile];
       persistProfiles(next);
-      const aiProfile = pickAIProfile(next, store.getState().aiProfileId, store.getState().activeProfileId);
-      if (aiProfile?.id && aiProfile.id !== store.getState().aiProfileId) {
-        persistAIProfileId(aiProfile.id);
-      }
-      store.setState({ profiles: next, aiProfileId: aiProfile?.id ?? "" });
+      // 新建不改 AI 渠道:没单独指定时它本来就跟着生图渠道走。
+      store.setState({ profiles: next });
       if (input.setActive ?? true) {
         await this.setActiveProfile(id);
       }
@@ -109,11 +107,10 @@ export function createProfileActions(store: StateAdapter) {
       };
       const nextList = list.map((profile, idx) => (idx === index ? next : profile));
       persistProfiles(nextList);
-      const aiProfile = pickAIProfile(nextList, store.getState().aiProfileId, store.getState().activeProfileId);
-      if ((aiProfile?.id ?? "") !== store.getState().aiProfileId) {
-        persistAIProfileId(aiProfile?.id ?? "");
-      }
-      store.setState({ profiles: nextList, aiProfileId: aiProfile?.id ?? "" });
+      // 单独指定为 AI 的这条被改成 Google / Grok 时,AI 渠道回到跟随生图渠道。
+      const aiProfileId = normalizeAIProfileId(nextList, store.getState().aiProfileId);
+      if (aiProfileId !== store.getState().aiProfileId) persistAIProfileId(aiProfileId);
+      store.setState({ profiles: nextList, aiProfileId });
       if (patch.apiKey !== undefined) {
         try { await SetStoredAPIKey(keyringUserFor(id), patch.apiKey); }
         catch (e: any) {
@@ -148,9 +145,10 @@ export function createProfileActions(store: StateAdapter) {
       catch (e: any) {
         if (typeof console !== "undefined") console.warn("删 keyring 项失败(继续)", e);
       }
-      const aiProfile = pickAIProfile(nextList, store.getState().aiProfileId === id ? "" : store.getState().aiProfileId, store.getState().activeProfileId);
-      persistAIProfileId(aiProfile?.id ?? "");
-      store.setState({ profiles: nextList, aiProfileId: aiProfile?.id ?? "" });
+      // 删掉的正好是单独指定的 AI 渠道,就回到跟随生图渠道。
+      const aiProfileId = normalizeAIProfileId(nextList, store.getState().aiProfileId);
+      if (aiProfileId !== store.getState().aiProfileId) persistAIProfileId(aiProfileId);
+      store.setState({ profiles: nextList, aiProfileId });
       if (store.getState().activeProfileId === id) {
         const fallback = pickActiveProfile(nextList, "");
         if (fallback) {
@@ -218,9 +216,12 @@ export function createProfileActions(store: StateAdapter) {
       });
     },
 
+    // id 为空 = 跟随生图渠道。只有 OpenAI 兼容的 profile 能单独指定。
     async setAIProfile(id: string) {
-      const profile = store.getState().profiles.find((item) => item.id === id);
-      if (!profile || profile.apiMode !== "responses") return false;
+      if (id) {
+        const profile = store.getState().profiles.find((item) => item.id === id);
+        if (!canServeAI(profile)) return false;
+      }
       persistAIProfileId(id);
       store.setState({ aiProfileId: id });
       return true;

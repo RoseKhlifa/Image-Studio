@@ -11,7 +11,7 @@ import {
   canLoadCodexAPIConfig,
   probeCurrentUpstream,
 } from "../../platform/runtime/host";
-import { genProfileId, keyringUserFor } from "../../lib/profiles";
+import { canServeAI, genProfileId, keyringUserFor, pickAIProfile } from "../../lib/profiles";
 import type { APIMode, RequestPolicy, UpstreamProfile, UpstreamProvider } from "../../types/domain";
 import { FAQModal } from "./FAQModal";
 import { UpstreamProfileEditor } from "./UpstreamProfileEditor";
@@ -233,7 +233,8 @@ export function UpstreamConfigModal({
     }
   }
 
-  async function handleNew(provider: UpstreamProvider = "openai", apiMode: APIMode = provider === "openai" ? "responses" : "images") {
+  // 新建默认走 Images API(兼容面最广);AI 优化和反推不看这个,始终走 Responses。
+  async function handleNew(provider: UpstreamProvider = "openai", apiMode: APIMode = "images") {
     const id = await createProfile({
       provider,
       apiMode,
@@ -287,8 +288,8 @@ export function UpstreamConfigModal({
 
   async function handleSetAI() {
     if (!draft) return;
-    if (draft.apiMode !== "responses") {
-      pushToast("AI 优化与图片反推需要 Responses API 配置", "warn", 5000);
+    if (!canServeAI(draft)) {
+      pushToast("Google / Grok 渠道不能做 AI 优化和反推,请选一个 OpenAI 兼容渠道", "warn", 5000);
       return;
     }
     if (!canSave) {
@@ -480,9 +481,9 @@ export function UpstreamConfigModal({
           profiles={profiles}
           selectedId={selectedId}
           activeProfileId={activeProfileId}
-          aiProfileId={aiProfileId}
+          aiProfileId={pickAIProfile(profiles, aiProfileId, activeProfileId)?.id ?? ""}
           draftId={draft?.id}
-          draftAPIMode={draft?.apiMode}
+          draftProvider={draft?.provider}
           isAndroidPhone={isAndroidPhone}
           canSyncCodexConfig={canSyncCodexConfig}
           isSyncingCodexConfig={syncingCodexConfig}

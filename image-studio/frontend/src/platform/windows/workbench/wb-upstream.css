@@ -39,6 +39,7 @@
 
 /* 页面里零散的说明条和空列表提示 */
 .wb-up-note { margin-top: 10px; }
+.wb-up-page .wb-nowrap { white-space: nowrap; }
 .wb-up-blank { padding: 14px 16px; }
 
 /* 拉取回来的模型列表：条目多的时候自己滚动（配合 .wb-scroll） */

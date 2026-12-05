@@ -6,7 +6,8 @@ import { useStudioFields } from "../../../state/useStudioFields";
 import type { HistoryItem } from "../../../types/domain";
 import type { Stroke } from "../../../state/studioStore.types";
 import { AnnotationShape } from "../../../components/canvas/AnnotationShape";
-import { BatchResultGrid, type BatchGridSlot } from "../../../components/canvas/BatchResultGrid";
+import { BatchResultGrid } from "../../../components/canvas/BatchResultGrid";
+import { deriveRunGrid, runGridTitle } from "../../../state/runGridSlots";
 import { CompareOverlay } from "../../../components/canvas/CompareOverlay";
 import { copyImageB64ToClipboard, copyImageURLToClipboard, useImageFromSource } from "../../../components/canvas/canvasImage";
 import { StreamPreviewBadge } from "../../../components/canvas/StreamPreviewBadge";
@@ -44,7 +45,6 @@ function AndroidCanvasStageContent() {
     streamPreviews,
     runningJobs,
     jobsTotal,
-    jobsCompleted,
     activeWorkspaceId,
     fullscreen,
     toggleFullscreen,
@@ -52,6 +52,7 @@ function AndroidCanvasStageContent() {
     batchResults, resultGridOpen, selectBatchResult, closeResultGrid,
     canvasViewResetTick,
     stepBatchResult,
+    runSlots,
     mode, prompt, size, quality, outputFormat,
   } = useStudioFields([
     "currentImage", "tool", "brushSize", "brushMode",
@@ -61,10 +62,10 @@ function AndroidCanvasStageContent() {
     "undo", "redo", "compareB", "compareSplit",
     "setCompareSplit", "setCompareB", "isRunning", "cancel",
     "errorMessage", "setField", "streamPreview", "streamPreviews",
-    "runningJobs", "jobsTotal", "jobsCompleted", "activeWorkspaceId",
+    "runningJobs", "jobsTotal", "activeWorkspaceId",
     "fullscreen", "toggleFullscreen", "history", "batchResults",
     "resultGridOpen", "selectBatchResult", "closeResultGrid", "canvasViewResetTick",
-    "stepBatchResult",
+    "stepBatchResult", "runSlots",
     "mode", "prompt", "size", "quality", "outputFormat",
   ]);
   const streamPreviewItems = streamPreviewItemsFromPreviews(streamPreviews, {
@@ -77,26 +78,20 @@ function AndroidCanvasStageContent() {
     () => orderedNavigationItemsForCurrent(currentImage?.id, history, batchResults),
     [currentImage?.id, history, batchResults],
   );
-  const liveBatchSlotCount = runningJobs.length;
-  const liveBatchSlots: BatchGridSlot[] = Array.from({ length: liveBatchSlotCount }, (_, index) => ({ type: "pending", id: `pending-${index}` }));
-  for (const item of [...orderedBatchResults].reverse()) {
-    const index = typeof item.previewSlotIndex === "number"
-      ? item.previewSlotIndex
-      : liveBatchSlots.findIndex((slot) => slot.type === "pending");
-    if (index >= 0 && index < liveBatchSlots.length && liveBatchSlots[index].type === "pending") {
-      liveBatchSlots[index] = { type: "result", item };
-    }
-  }
-  for (const item of streamPreviewItems) {
-    const index = typeof item.previewSlotIndex === "number"
-      ? item.previewSlotIndex
-      : liveBatchSlots.findIndex((slot) => slot.type === "pending");
-    if (index >= 0 && index < liveBatchSlots.length) {
-      liveBatchSlots[index] = { type: "preview", item };
-    }
-  }
-  const showingLiveBatchGrid = isRunning && liveBatchSlotCount > 0;
-  const showingResultGrid = showingLiveBatchGrid || (resultGridOpen && batchResults.length > 1);
+  // 和桌面端共用 deriveRunGrid:格子数在运行开始时定下来,中途有任务结束也不
+  // 缩小,失败的那一路留在自己的格子里。
+  const runGrid = deriveRunGrid({
+    isRunning,
+    runningJobs,
+    jobsTotal,
+    runSlotCount: runSlots[activeWorkspaceId]?.count ?? 0,
+    failures: runSlots[activeWorkspaceId]?.failures,
+    results: orderedBatchResults,
+    previews: streamPreviewItems,
+    resultGridOpen,
+  });
+  const showingLiveBatchGrid = runGrid.live;
+  const showingResultGrid = runGrid.showing;
   const currentBatchIndex = currentImage ? navigationItems.findIndex((item) => item.id === currentImage.id) : -1;
   const canNavigateBatchResults = currentBatchIndex >= 0 && navigationItems.length > 1;
 
@@ -566,12 +561,12 @@ function AndroidCanvasStageContent() {
       {showingResultGrid ? (
         <BatchResultGrid
           items={orderedBatchResults}
-          slots={showingLiveBatchGrid ? liveBatchSlots : undefined}
+          slots={runGrid.slots}
           currentId={currentImage?.id ?? null}
           onSelect={selectBatchResult}
           onClose={closeResultGrid}
           showClose={!showingLiveBatchGrid}
-          title={showingLiveBatchGrid ? `当前并发预览 · ${runningJobs.length} 路 · ${jobsCompleted}/${jobsTotal}` : undefined}
+          title={runGridTitle(runGrid)}
           livePreview={showingLiveBatchGrid}
         />
       ) : null}

@@ -23,6 +23,9 @@ async function mount() {
             applyMacWorkspacePreviewToStore: previewScenario.applyMacWorkspacePreviewToStore,
             applyWindowsRightRailPreviewToStore: previewScenario.applyWindowsRightRailPreviewToStore,
             getState: () => useStudioStore.getState(),
+            // Dev builds only: lets a DevTools session put the store into states
+            // that are hard to reach by hand (a running batch, a stream preview).
+            setState: (partial: Parameters<typeof useStudioStore.setState>[0]) => useStudioStore.setState(partial),
         }
     }
 

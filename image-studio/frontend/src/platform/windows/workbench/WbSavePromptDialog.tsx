@@ -180,9 +180,8 @@ export function WbSavePromptDialog() {
     );
   }
 
-  // 格子最大 168px，居中排：三张以内一行，六张以内三列，再多四列。
-  const columns = batchItems.length <= 3 ? Math.max(batchItems.length, 1) : batchItems.length <= 6 ? 3 : 4;
-  const gridStyle: React.CSSProperties = { gridTemplateColumns: `repeat(${columns}, minmax(0, 168px))` };
+  const layout = batchGridLayout(batchItems.length);
+  const gridStyle: React.CSSProperties = { gridTemplateColumns: `repeat(${layout.columns}, minmax(0, ${layout.tile}px))` };
   // 没法另存时焦点给「稍后」：禁用的按钮接不住焦点，Tab 就会跑出弹窗。
   const batchBlocked = selectedItems.length === 0 || !canSaveToDirectory;
 
@@ -194,7 +193,7 @@ export function WbSavePromptDialog() {
       subtitle="单次任务只弹这一次。勾选需要的图片后，再统一另存为到目标目录。"
       icon={<Images />}
       width={760}
-      height={batchDialogHeight(batchItems.length)}
+      height={layout.height}
       bodyClassName="wb-sv-body"
       footerStart={suppressCheck}
       footer={(
@@ -270,9 +269,20 @@ export function WbSavePromptDialog() {
   );
 }
 
-// 固定卡片高度（网格自己滚动）：一行刚好放下，两行以上放两行，更多的在网格里滚。
-function batchDialogHeight(count: number): number {
-  return count <= 3 ? 420 : 600;
+// 批量网格的列数、格子尺寸和弹窗高度。格子居中排：三张以内一行；4 张 2×2；
+// 5、6 张 3×2；7–9 张排成九宫格，格子缩到 144px，整格不用滚；再多就四列，
+// 超过三行的在网格里滚。弹窗高度按行数算，网格刚好放下。
+const SV_CHROME_HEIGHT = 222; // 标题、勾选栏、底栏和内边距（实测 219，留几像素余量）
+const SV_GRID_GAP = 8;
+const SV_GRID_FRAME = 22; // 网格 10px 内边距 + 1px 边框，上下各一份
+
+function batchGridLayout(count: number): { columns: number; tile: number; height: number } {
+  const total = Math.max(count, 1);
+  const columns = total <= 3 ? total : total === 4 ? 2 : total <= 9 ? 3 : 4;
+  const tile = total <= 6 ? 168 : 144;
+  const rows = Math.min(Math.ceil(total / columns), 3);
+  const grid = rows * tile + (rows - 1) * SV_GRID_GAP + SV_GRID_FRAME;
+  return { columns, tile, height: SV_CHROME_HEIGHT + grid };
 }
 
 // 批量网格里的一张：点一下切换勾选，左上角打勾、右下角标序号。

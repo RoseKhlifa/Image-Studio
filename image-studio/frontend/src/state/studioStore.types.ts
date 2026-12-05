@@ -41,6 +41,15 @@ import type {
   Workspace,
 } from "../types/domain";
 import type { RunningJobMeta } from "./workspaceRuntime";
+import type { RunSlotFailures } from "./runGridSlots";
+
+// 一次运行的格子布局。画布网格的格子数在运行开始时定下来,中途有任务结束也
+// 不会缩小;失败的任务按格子序号记一行原因,跑完之后网格还能把它留在原位。
+// 按工作区 id 存:后台标签页在跑的时候切回去也能拿到自己那一份。
+export interface RunSlotState {
+  count: number;
+  failures: RunSlotFailures;
+}
 
 export interface ModeConfig {
   baseURL: string;
@@ -136,6 +145,7 @@ export interface StudioState {
   isRunning: boolean;
   lastPayload: GenerateOptionsLike | null;
   runningJobMeta: Record<string, RunningJobMeta>;
+  runSlots: Record<string, RunSlotState>;
   currentImage: HistoryItem | null;
   history: HistoryItem[];
   historyHasMore: boolean;

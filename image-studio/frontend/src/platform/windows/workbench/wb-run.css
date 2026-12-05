@@ -1,0 +1,239 @@
+/* 画布上的「正在出图」层:顶上一条状态(药丸 + 计时),下面是一张目标比例的
+   空框或并发网格。动画只动 transform / rotate / opacity;成品格子不再渲染占位层
+   和流光,动画跟着停。
+   这一层故意不跟 prefers-reduced-motion 停掉(workbench.css 的全局规则也放过了
+   它):很多 Windows 机器关了系统动画,停掉之后正在出图看起来像卡死。和
+   _canvas.css 里棋盘格漂移是同一个取舍。 */
+.wb-run {
+  position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; gap: 10px;
+  padding: 12px 14px 14px;
+  background: radial-gradient(130% 70% at 50% -14%, var(--accent-soft), transparent 62%), var(--stage);
+}
+
+/* ---------- 顶部状态 ---------- */
+.wb-run-head { display: flex; align-items: center; gap: 10px; flex: none; min-height: 28px; }
+.wb-run-pill {
+  display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px 0 9px; flex: none;
+  border-radius: 13px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-sm);
+  font-size: 12px; font-weight: 500; color: var(--fg); white-space: nowrap;
+}
+.wb-run-live {
+  width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--accent);
+  animation: wb-run-beat 1.7s ease-in-out infinite;
+}
+@keyframes wb-run-beat {
+  0%, 100% { opacity: 0.4; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+.wb-run-time { flex: none; font: 500 12px var(--font-num); color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.wb-run-title { display: inline-flex; align-items: baseline; gap: 8px; flex: none; font-size: 12.5px; font-weight: 600; }
+.wb-run-title .wb-num { font-family: var(--font-num); }
+.wb-run-fail-tag {
+  display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 10px;
+  background: var(--danger-soft); color: var(--danger); font-size: 11px; font-weight: 500;
+}
+.wb-run-head > .wb-btn { flex: none; }
+
+/* ---------- 版面 ---------- */
+/* 每个格子外面套一层 wb-run-cell:它是尺寸容器(container-type: size),里面
+   的框按 min(宽, 高 × 比例) 取边长,所以不管格子多扁多窄,框都严格是目标
+   比例,并且刚好塞进格子里。 */
+.wb-run-body { flex: 1 1 auto; min-height: 0; }
+.wb-run-body.is-solo { display: grid; padding: 2px 6px 6px; }
+.wb-run-body.is-grid { display: grid; gap: 10px; align-content: stretch; }
+.wb-run-body.is-scroll {
+  align-content: start; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+  grid-auto-rows: clamp(148px, 21vh, 232px); scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+}
+.wb-run-cell {
+  container-type: size;
+  display: grid; place-items: center; min-width: 0; min-height: 0;
+}
+
+.wb-run-tile {
+  --wb-ring: 1.5px;
+  position: relative; display: block; overflow: hidden; border-radius: var(--r-lg);
+  /* 100% 和 100cqw 在这里是同一个值(格子本身就是容器),写 100% 是为了万一
+     容器查询单位不可用时这条声明不至于整条作废。max-height 只在那种兜底情况
+     下起作用,防止纵向溢出。 */
+  width: min(100%, 100cqh * var(--wb-ar, 1));
+  max-height: 100%;
+  aspect-ratio: var(--wb-ar, 1);
+  background: var(--card); box-shadow: 0 0 0 1px var(--line);
+}
+.wb-run-body.is-solo .wb-run-tile {
+  --wb-ring: 2px;
+  border-radius: var(--r-xl); box-shadow: 0 0 0 1px var(--line), var(--shadow-md);
+}
+.wb-run-hit { display: block; width: 100%; height: 100%; border-radius: inherit; cursor: pointer; }
+.wb-run-tile.is-done:hover { box-shadow: 0 0 0 2px var(--line-2), var(--shadow-md); }
+.wb-run-tile.is-cur, .wb-run-tile.is-cur:hover { box-shadow: 0 0 0 2px var(--accent), 0 0 0 5px var(--accent-soft); }
+.wb-run-tile.is-live { box-shadow: 0 0 0 1px var(--accent-line); }
+
+.wb-run-img {
+  display: block; width: 100%; height: 100%; object-fit: contain; background: var(--track);
+  animation: wb-run-in 0.34s ease-out;
+}
+.wb-run-img-ph { display: block; width: 100%; height: 100%; background: var(--track); }
+@keyframes wb-run-in { from { opacity: 0; transform: scale(1.012); } }
+
+/* ---------- 流光边框 ---------- */
+/* 等待和预览中的格子:一道彗星状的光沿着边框转圈。格子底下转一张比格子对角线
+   还大的 conic-gradient 方块(边长 = 容器宽 + 高,一定盖得住),上面的占位层 /
+   预览图内缩 --wb-ring,只露出一圈边。只动 rotate,在合成层上跑。相邻格子的
+   相位错开,九宫格里九道光不会齐步走。 */
+.wb-run-ring {
+  position: absolute; left: 50%; top: 50%; width: calc(100cqw + 100cqh); aspect-ratio: 1;
+  translate: -50% -50%; pointer-events: none;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 50%,
+    color-mix(in srgb, var(--accent) 14%, transparent) 66%,
+    color-mix(in srgb, var(--accent) 62%, transparent) 84%,
+    var(--accent) 91%,
+    color-mix(in srgb, var(--accent) 45%, #fff) 93%,
+    transparent 93.6%
+  );
+  animation: wb-run-orbit 3.4s linear infinite;
+  animation-delay: calc(var(--wb-i, 0) * -0.57s);
+}
+@keyframes wb-run-orbit { to { rotate: 1turn; } }
+.wb-run-tile.is-live > .wb-run-img,
+.wb-run-tile.is-live > .wb-run-img-ph {
+  position: absolute; left: var(--wb-ring); top: var(--wb-ring);
+  width: calc(100% - 2 * var(--wb-ring)); height: calc(100% - 2 * var(--wb-ring));
+  border-radius: calc(var(--r-lg) - var(--wb-ring));
+}
+.wb-run-body.is-solo .wb-run-tile.is-live > .wb-run-img { border-radius: calc(var(--r-xl) - var(--wb-ring)); }
+
+/* ---------- 角标 ---------- */
+.wb-run-idx, .wb-run-meta {
+  position: absolute; top: 7px; display: inline-flex; align-items: center; height: 18px; padding: 0 6px;
+  border-radius: 9px; background: rgb(0 0 0 / 0.52); color: #fff;
+  font-size: 10.5px; font-weight: 500; line-height: 1; white-space: nowrap; pointer-events: none;
+}
+.wb-run-idx { left: 7px; font-family: var(--font-num); }
+.wb-run-meta { right: 7px; }
+/* 占位 / 失败的格子底下没有图,黑底角标在浅色主题里太重。 */
+.wb-run-tile.is-wait .wb-run-idx,
+.wb-run-tile.is-failed .wb-run-idx { background: var(--track); color: var(--fg-3); }
+.wb-run-state {
+  position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
+  display: inline-flex; align-items: center; height: 20px; padding: 0 9px; border-radius: 10px;
+  background: color-mix(in srgb, var(--card) 86%, transparent); box-shadow: 0 0 0 1px var(--line);
+  font-size: 11px; color: var(--fg-2); white-space: nowrap; pointer-events: none;
+}
+/* 拖出复制的手柄沿用共享组件,只把外观换成工作台的 token(id 提权)。 */
+#wb-root .wb-run .wb-run-drag {
+  right: 7px; bottom: 7px; min-height: 22px; padding-inline: 8px;
+  border-radius: 11px; border: 1px solid var(--line-2);
+  background: var(--card); color: var(--fg-2);
+  font: 500 10.5px/1 var(--font-ui); box-shadow: var(--shadow-sm);
+  backdrop-filter: none; opacity: 0; transition: opacity 0.12s;
+}
+#wb-root .wb-run .wb-run-tile:hover .wb-run-drag,
+#wb-root .wb-run .wb-run-drag:focus-visible { opacity: 1; }
+#wb-root .wb-run .wb-run-drag:hover { color: var(--fg); border-color: var(--accent-line); transform: none; box-shadow: var(--shadow-sm); }
+
+/* ---------- 等待出图的占位层 ---------- */
+.wb-run-ph {
+  position: absolute; inset: var(--wb-ring); overflow: hidden;
+  border-radius: calc(var(--r-lg) - var(--wb-ring)); background: var(--pane);
+}
+.wb-run-body.is-solo .wb-run-ph { border-radius: calc(var(--r-xl) - var(--wb-ring)); }
+/* 三片大色块。延迟必须写在 animation 简写之后(简写会把 animation-delay 重置
+   成 0),相邻格子靠 --wb-i 错开相位。不加 will-change:transform 动画本身就会
+   被提层,九个格子预先提 36 层反而更费显存。 */
+/* closest-side 的椭圆在自己的盒子里就淡到透明,怎么漂都不会露出被裁的硬边。 */
+.wb-run-ph-f { position: absolute; left: 4%; top: 4%; width: 92%; height: 92%; }
+.wb-run-ph-f.is-1 {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 52%, transparent), transparent);
+  animation: wb-run-f1 13s ease-in-out infinite alternate;
+  animation-delay: calc(var(--wb-i, 0) * -1.7s);
+}
+.wb-run-ph-f.is-2 {
+  left: 18%; top: 14%; width: 64%; height: 72%;
+  background: radial-gradient(closest-side, color-mix(in srgb, color-mix(in oklch, var(--accent) 55%, #a35cf5) 42%, transparent), transparent);
+  animation: wb-run-f2 17s ease-in-out infinite alternate;
+  animation-delay: calc(var(--wb-i, 0) * -2.3s);
+}
+.wb-run-ph-f.is-3 {
+  left: 30%; top: 26%; width: 52%; height: 58%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--fg) 13%, transparent), transparent);
+  animation: wb-run-f3 21s ease-in-out infinite alternate;
+  animation-delay: calc(var(--wb-i, 0) * -3.1s);
+}
+@keyframes wb-run-f1 {
+  from { transform: translate3d(-24%, -18%, 0) scale(0.8); }
+  to { transform: translate3d(18%, 14%, 0) scale(1.12); }
+}
+@keyframes wb-run-f2 {
+  from { transform: translate3d(34%, 22%, 0) scale(1.15); }
+  to { transform: translate3d(-30%, -20%, 0) scale(0.78); }
+}
+@keyframes wb-run-f3 {
+  from { transform: translate3d(26%, -34%, 0) scale(0.9); }
+  to { transform: translate3d(-32%, 30%, 0) scale(1.3); }
+}
+/* 很淡的点阵,像图还没显影。只呼吸透明度,不动 background-position。 */
+.wb-run-ph-dots {
+  position: absolute; inset: -2px;
+  background-image: radial-gradient(circle, var(--line-2) 1px, transparent 1.1px);
+  background-size: 8px 8px;
+  animation: wb-run-dots 5.5s ease-in-out infinite;
+  animation-delay: calc(var(--wb-i, 0) * -1.1s);
+}
+@keyframes wb-run-dots { 0%, 100% { opacity: 0.22; } 50% { opacity: 0.55; } }
+/* 光扫:每一轮从左边斜着扫过去,然后停在框外等下一轮。渐变是水平的,两头在
+   自己的盒子边上正好透明,斜度交给 skewX,所以看不到光带的边。深色主题里白光
+   要淡得多,不然像一块灰板。 */
+.wb-run-ph-sweep {
+  --wb-sheen: rgb(255 255 255 / 0.55);
+  position: absolute; top: -20%; bottom: -20%; left: -40%; width: 30%; opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--wb-sheen) 50%, transparent);
+  animation: wb-run-sweep 4.6s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+  animation-delay: calc(var(--wb-i, 0) * -0.9s);
+}
+html.dark .wb-run-ph-sweep { --wb-sheen: rgb(255 255 255 / 0.08); }
+@keyframes wb-run-sweep {
+  0% { transform: translate3d(0, 0, 0) skewX(-16deg); opacity: 0; }
+  10% { opacity: 1; }
+  56% { opacity: 1; }
+  70%, 100% { transform: translate3d(470%, 0, 0) skewX(-16deg); opacity: 0; }
+}
+
+/* ---------- 生成失败的格子 ---------- */
+.wb-run-tile.is-failed {
+  background: var(--danger-soft);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--danger) 26%, transparent);
+}
+.wb-run-fail {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; padding: 14px; text-align: center;
+}
+.wb-run-fail > .lucide { width: 20px; height: 20px; color: var(--danger); stroke-width: 1.6; }
+.wb-run-fail > b { font-size: 12.5px; font-weight: 600; color: var(--fg); }
+.wb-run-fail-msg {
+  max-width: 100%; color: var(--fg-2); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
+}
+.wb-run-body.is-solo .wb-run-fail-msg { -webkit-line-clamp: 2; font-size: 12px; }
+
+/* ---------- 画布上的流式预览角标 ---------- */
+#wb-root .stream-preview-overlay { top: 10px; right: 10px; }
+.wb-stream-badge {
+  display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 10px 0 9px;
+  border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-sm);
+  font-size: 11.5px; font-weight: 500; color: var(--fg-2); white-space: nowrap; pointer-events: auto;
+}
+
+/* 「已完成 (1/9)」这类提示原本压在网格左上角的状态药丸上。提示条本身不动,
+   只在运行网格盖住画布时把整叠提示往下挪一行。 */
+.wb-viewport:has(.wb-run) .wb-toasts { top: 48px; }
+
+/* 窄画布:格子的留白收一点。 */
+@media (max-width: 1279px) {
+  .wb-run { padding: 10px 10px 12px; }
+  .wb-run-body.is-grid { gap: 8px; }
+}
+

@@ -216,7 +216,7 @@ export function AndroidUpstreamProfileForm({
               type="text"
               value={draft.textModelID}
               onChange={(event) => onPatchDraft({ textModelID: event.target.value })}
-              placeholder="留空 = 默认 gpt-5.5"
+              placeholder="留空 = 默认 gpt-6-sol"
               className="focus-ring android-upstream-input font-mono-token"
               spellCheck={false}
             />
