@@ -344,7 +344,7 @@ const TimelineRow = memo(function TimelineRow({
   const previewURL = useBlobURL(item.previewBlob ?? item.imageBlob ?? null, item.imageB64 ?? null);
   const imageSrc = historyPreviewSrc(item, previewURL);
   const loadState = useImageLoadState(imageSrc || null);
-  const nativeDrag = useNativeFileDrag(item.savedPath);
+  const nativeDrag = useNativeFileDrag(item.savedPath, { item });
   const dragSpec = buildHistoryItemDragExport(item);
   const isCurrent = isGroup ? historyPromptGroupContains(group, currentItemId) : item.id === currentItemId;
   const isCompare = isGroup ? historyPromptGroupContains(group, compareItemId) : item.id === compareItemId;

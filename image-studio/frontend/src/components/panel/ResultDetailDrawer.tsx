@@ -21,7 +21,7 @@ export function ResultDetailDrawer() {
   const setField = useStudioStore((s) => s.setField);
   const pushToast = useStudioStore((s) => s.pushToast);
   const { usesFluentUI, targetPlatform } = usePlatform();
-  const nativeDrag = useNativeFileDrag(item?.savedPath);
+  const nativeDrag = useNativeFileDrag(item?.savedPath, { item });
   const previewURL = useBlobURL(isGIFImage(item) ? item?.imageBlob : item?.previewBlob ?? item?.imageBlob ?? null, item?.imageB64 ?? null);
 
   if (!item) return null;

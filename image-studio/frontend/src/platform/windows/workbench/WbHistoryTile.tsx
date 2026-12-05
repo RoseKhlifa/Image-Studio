@@ -58,7 +58,7 @@ export const WbHistoryTile = memo(function WbHistoryTile({
   // dragged and previewed; the badge opens the whole group.
   const item = entry.kind === "group" ? entry.group.representative : entry.item;
   const groupSize = entry.kind === "group" ? entry.group.items.length : 1;
-  const nativeDrag = useNativeFileDrag(item.savedPath);
+  const nativeDrag = useNativeFileDrag(item.savedPath, { item });
   const previewURL = useBlobURL(item.previewBlob ?? item.imageBlob ?? null, item.imageB64 ?? null);
   const imageSrc = historyPreviewSrc(item, previewURL);
   const imageLoadState = useImageLoadState(imageSrc || null);

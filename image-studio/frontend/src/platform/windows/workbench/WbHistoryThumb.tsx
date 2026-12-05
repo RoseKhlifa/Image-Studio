@@ -39,7 +39,7 @@ export function WbHistoryThumb({
   const previewURL = useBlobURL(item.previewBlob ?? item.imageBlob ?? null, item.imageB64 ?? null);
   const imageSrc = historyPreviewSrc(item, previewURL);
   const loadState = useImageLoadState(imageSrc || null);
-  const nativeDrag = useNativeFileDrag(item.savedPath);
+  const nativeDrag = useNativeFileDrag(item.savedPath, { item });
   const dragSpec = buildHistoryItemDragExport(item);
   // 组里按位置编号。批量序号（batchIndex）在这里没用：分几次生成的同提示词
   // 图片各自都是第 1 张，会显示成一排 #1。

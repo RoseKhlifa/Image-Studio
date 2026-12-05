@@ -53,7 +53,7 @@ export function WbSavePromptDialog() {
     [batchItems, selectedIds],
   );
   const singlePreviewURL = useBlobURL(singleItem?.previewBlob ?? singleItem?.imageBlob ?? null, singleItem?.imageB64 ?? null);
-  const nativeDrag = useNativeFileDrag(singleItem?.savedPath);
+  const nativeDrag = useNativeFileDrag(singleItem?.savedPath, { item: singleItem });
   // 批量另存要调系统目录选择器，Android 壳层没有。
   const canSaveToDirectory = getHostCapabilities().nativeOutputDirectoryPicker && !isAndroid;
 

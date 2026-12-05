@@ -43,7 +43,7 @@ export function SavePromptModal() {
   const singleItem = request?.kind === "single" ? request.item : null;
   const batchRequest = request?.kind === "batch" ? request : null;
   const singlePreviewURL = useBlobURL(singleItem?.previewBlob ?? singleItem?.imageBlob ?? null, singleItem?.imageB64 ?? null);
-  const nativeDrag = useNativeFileDrag(singleItem?.savedPath);
+  const nativeDrag = useNativeFileDrag(singleItem?.savedPath, { item: singleItem });
   if (!request) return null;
 
   async function saveSingleAs() {

@@ -29,7 +29,7 @@ export function WbResultDetailDialog() {
     "resultDetail", "closeResultDetail", "setField", "pushToast",
   ]);
   const { targetPlatform } = usePlatform();
-  const nativeDrag = useNativeFileDrag(resultDetail?.savedPath);
+  const nativeDrag = useNativeFileDrag(resultDetail?.savedPath, { item: resultDetail });
   // GIF 用整张原图才能动，静态图优先用小一些的预览。
   const previewURL = useBlobURL(
     isGIFImage(resultDetail) ? resultDetail?.imageBlob : resultDetail?.previewBlob ?? resultDetail?.imageBlob ?? null,
