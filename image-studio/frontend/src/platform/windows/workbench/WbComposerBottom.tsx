@@ -4,6 +4,7 @@ import { COMPOSE_MODEL_FIELDS, buildComposeModel } from "../../../components/pan
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
 import { useWorkbenchLayout, type InspectorTarget } from "./workbenchLayout";
+import { WbComposerModel } from "./WbComposerModel";
 
 type SummaryField = Exclude<(typeof COMPOSE_MODEL_FIELDS)[number], "prompt">;
 
@@ -16,8 +17,8 @@ const BOTTOM_FIELDS: ReadonlyArray<BottomField> = [
   "batchCount", "apiKey", "baseURL", "isRunning", "submit", "cancel", "openUpstreamConfig",
 ];
 
-// Summary chips that jump into the inspector, the character count and the
-// submit button.
+// Summary chips that jump into the inspector, the character count, the model
+// switcher and the submit button.
 export function WbComposerBottom() {
   const state = useStudioFields(BOTTOM_FIELDS);
   const layout = useWorkbenchLayout();
@@ -58,6 +59,7 @@ export function WbComposerBottom() {
       </div>
       <div className="wb-cmp-go">
         <WbComposerChars />
+        {noUpstream ? null : <WbComposerModel running={state.isRunning} />}
         {noUpstream ? (
           <button
             type="button"
