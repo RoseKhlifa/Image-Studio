@@ -2688,7 +2688,14 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       return;
     }
     const label = profile?.name.trim() ? `「${profile.name.trim()}」` : "";
-    s.pushToast(`正在测试${label}连接...`, "info", 8000);
+    const progressText = `正在测试${label}连接...`;
+    s.pushToast(progressText, "info", 8000);
+    // The result replaces the progress note instead of stacking under it.
+    const finish = () => {
+      set({ isTestingKey: false });
+      const progress = get().toasts.find((toast) => toast.text === progressText);
+      if (progress) get().dismissToast(progress.id);
+    };
     try {
       const result = await probeCurrentUpstream(
         cleanBaseURL(baseURL),
@@ -2701,7 +2708,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         undefined,
         profile?.provider ?? "openai",
       );
-      set({ isTestingKey: false });
+      finish();
       if (result.responsesTransport === "websocket" && result.responsesTransportOK === false) {
         s.pushToast(`${label}基础连接 OK，但 Responses WebSocket 不可用:${result.responsesTransportError || "未返回具体原因"}`, "warn", 7000);
       } else if (result.responsesTransport === "websocket") {
@@ -2710,7 +2717,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         s.pushToast(`${label}连接 OK · 上游 models 列表可访问`, "success");
       }
     } catch (e: any) {
-      set({ isTestingKey: false });
+      finish();
       const message = String(e?.message ?? e);
       const info = describeUpstreamError(message);
       if (!info) {

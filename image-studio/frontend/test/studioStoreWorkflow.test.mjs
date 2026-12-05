@@ -90,7 +90,7 @@ test.beforeEach(async () => {
     completionSound: { enabled: true, mode: "default", customName: "", customDataURL: "" },
     completionNotification: { enabled: true },
     pushToast(text, kind, ttl, action) {
-      store.setState((state) => ({ toasts: [...state.toasts, { text, kind, action }] }));
+      store.setState((state) => ({ toasts: [...state.toasts, { id: `toast-${state.toasts.length}-${text}`, text, kind, action }] }));
     },
   });
 });
@@ -177,6 +177,8 @@ test("a failed connection test names the cause and keeps the raw error one click
   probeError = "上游 /v1/models 返回 401: Invalid API key";
   await store.getState().testAPIKey();
   assert.equal(store.getState().isTestingKey, false);
+  // The result replaces the "testing..." note.
+  assert.deepEqual(store.getState().toasts.filter((toast) => toast.kind === "info"), []);
   const failures = store.getState().toasts.filter((toast) => toast.kind === "error");
   assert.equal(failures.length, 1);
   assert.match(failures[0].text, /^连接失败:API Key 无效（HTTP 401）。上游拒绝了这个 Key/);
