@@ -106,7 +106,7 @@ func TestMacAppMenuItemsAreWired(t *testing.T) {
 		macMenuActionAbout: true, macMenuActionSettings: true, macMenuActionCheckUpdate: true,
 		macMenuActionNewTab: true, macMenuActionCloseTab: true, macMenuActionOpenImage: true,
 		macMenuActionToggleInspect: true, macMenuActionToggleHistory: true, macMenuActionFocusMode: true,
-		macMenuActionFullscreen: true, macMenuActionTimeline: true, macMenuActionHelp: true,
+		macMenuActionFullscreen: true, macMenuActionTimeline: true, macMenuActionUpstreamStats: true, macMenuActionHelp: true,
 		macMenuActionProjectHome: true, macMenuActionReportProblem: true,
 	}
 	emitted := map[string]int{}

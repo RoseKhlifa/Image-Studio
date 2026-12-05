@@ -31,6 +31,7 @@ const (
 	macMenuActionFocusMode     = "toggle-focus"
 	macMenuActionFullscreen    = "toggle-fullscreen"
 	macMenuActionTimeline      = "history-timeline"
+	macMenuActionUpstreamStats = "upstream-stats"
 	macMenuActionHelp          = "help"
 	macMenuActionProjectHome   = "project-home"
 	macMenuActionReportProblem = "report-problem"
@@ -93,6 +94,7 @@ func buildMacAppMenu(host macMenuHost) *menu.Menu {
 	view.AddText(macMenuFocusTitle, nil, emit(macMenuActionFocusMode))
 	view.AddSeparator()
 	view.AddText("历史时间线…", nil, emit(macMenuActionTimeline))
+	view.AddText("上游统计…", nil, emit(macMenuActionUpstreamStats))
 	view.AddSeparator()
 	view.AddText("全屏预览", keys.Combo("f", keys.ControlKey, keys.CmdOrCtrlKey), emit(macMenuActionFullscreen))
 
