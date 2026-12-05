@@ -736,7 +736,7 @@ class AndroidImageStudioBridge internal constructor(
                     result["responsesTransport"] = "websocket"
                     val probePayload = JSONObject()
                         .put("type", "response.create")
-                        .put("model", "gpt-5.5")
+                        .put("model", "gpt-6-sol")
                         .put("store", false)
                         .put("generate", false)
                         .put("input", JSONArray().put(

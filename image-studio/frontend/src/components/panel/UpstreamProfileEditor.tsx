@@ -325,7 +325,7 @@ export function UpstreamProfileEditor({
             <input
               type="text"
               value={draft.textModelID}
-              placeholder="留空=默认 gpt-5.5"
+              placeholder="留空=默认 gpt-6-sol"
               onChange={(e) => onPatchDraft({ textModelID: e.target.value })}
               spellCheck={false}
               className={`focus-ring w-full min-w-0 border border-black/[0.08] bg-[var(--surface)] px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 dark:border-white/[0.08] dark:text-zinc-100 dark:placeholder:text-zinc-500 font-mono-token ${usesFluentUI ? "rounded-[10px]" : "rounded-[14px]"}`}

@@ -1,4 +1,5 @@
-export const DEFAULT_TEXT_MODEL = "gpt-5.5";
+// 和 go-cli pkg/client 的 TextModel 保持一致。
+export const DEFAULT_TEXT_MODEL = "gpt-6-sol";
 export const DEFAULT_IMAGE_MODEL = "gpt-image-2.6-sunburst";
 export const DEFAULT_SIZE = "1024x1024";
 export const DEFAULT_QUALITY = "auto";

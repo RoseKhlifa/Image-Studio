@@ -57,12 +57,15 @@ function looksLikeTextModel(model: UpstreamModelDescriptor): boolean {
 
 function scoreTextModel(model: UpstreamModelDescriptor): number {
   const id = model.id.toLowerCase();
-  if (id === "gpt-5.5") return 0;
-  if (id.startsWith("gpt-5.5")) return 1;
-  if (id.startsWith("gpt-5")) return 2;
-  if (id.startsWith("gpt-4.1")) return 3;
-  if (id.startsWith("o3")) return 4;
-  if (id.startsWith("o4")) return 5;
+  // gpt-6-sol is the default text model (pkg/client TextModel), so it ranks first.
+  if (id === "gpt-6-sol") return 0;
+  if (id.startsWith("gpt-6")) return 1;
+  if (id === "gpt-5.5") return 2;
+  if (id.startsWith("gpt-5.5")) return 3;
+  if (id.startsWith("gpt-5")) return 4;
+  if (id.startsWith("gpt-4.1")) return 5;
+  if (id.startsWith("o3")) return 6;
+  if (id.startsWith("o4")) return 7;
   return 100;
 }
 
