@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useState } from "react";
 import type React from "react";
 import {
   Calendar, CalendarDays, ChevronDown, ChevronRight, Clock3, Columns2, Ellipsis,
@@ -6,7 +6,11 @@ import {
 } from "lucide-react";
 import { ContextMenu } from "../../../components/common/ContextMenu";
 import { useNativeFileDrag } from "../../../components/common/useNativeFileDrag";
-import { historyDayKey, isHistoryInDateFilter } from "../../../components/history/historyFilters";
+import {
+  HISTORY_DATE_FILTER_OPTIONS,
+  historyDayKey,
+  isHistoryInDateFilter,
+} from "../../../components/history/historyFilters";
 import { qualityLabel, sizeLabel } from "../../../components/history/historyLabels";
 import {
   buildHistoryPromptEntries,
@@ -32,7 +36,7 @@ import { wbConfirm } from "./WbConfirm";
 import { WbDialog } from "./WbDialog";
 import { WbHistoryThumb } from "./WbHistoryThumb";
 import { WbRawResponseDialog } from "./WbRawResponseDialog";
-import { cx, Flyout, MenuItem, Seg, useFlyout } from "./wbPrimitives";
+import { cx, Flyout, MenuItem, MenuSeparator, Seg, useFlyout } from "./wbPrimitives";
 import "./wb-history-dialogs.css";
 
 // 「指定日期」在共用的 useHistoryBrowser 里没有对应项（它只有相对时间），
@@ -46,11 +50,11 @@ const MODE_OPTIONS: Array<{ value: ModeFilter; label: string }> = [
 ];
 
 const DATE_OPTIONS: Array<{ value: DateChoice; label: string }> = [
-  { value: "all", label: "全部时间" },
-  { value: "today", label: "今天" },
-  { value: "week", label: "最近 7 天" },
+  ...HISTORY_DATE_FILTER_OPTIONS,
   { value: "pick", label: "指定日期" },
 ];
+// Separators in the range menu: 全部 | 今天、昨天 | 最近 N 天 | 今年 | 指定日期.
+const DATE_GROUP_STARTS = new Set<DateChoice>(["today", "week", "year", "pick"]);
 
 const DAY_MS = 24 * 3600 * 1000;
 const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
@@ -223,9 +227,12 @@ export function WbHistoryTimelineDialog() {
         </button>
         <Flyout anchorRef={dateFlyout.anchorRef} open={dateFlyout.open} onClose={dateFlyout.close} align="end" ariaLabel="时间范围">
           {DATE_OPTIONS.map((option) => (
-            <MenuItem key={option.value} checked={dateChoice === option.value} onSelect={() => chooseDate(option.value)}>
-              {option.label}
-            </MenuItem>
+            <Fragment key={option.value}>
+              {DATE_GROUP_STARTS.has(option.value) ? <MenuSeparator /> : null}
+              <MenuItem checked={dateChoice === option.value} onSelect={() => chooseDate(option.value)}>
+                {option.label}
+              </MenuItem>
+            </Fragment>
           ))}
         </Flyout>
         {dateChoice === "pick" ? (
