@@ -82,6 +82,12 @@ image-studio/build/bin/Image Studio.app
 
 脚本会分别构建 arm64 与 amd64，再用 `lipo` 合成 universal 二进制，并执行本地自签。
 
+需要 dmg 安装包时，再把应用打进磁盘映像（发版流程也是这样生成 dmg 的）：
+
+```bash
+bash scripts/build-macos-dmg.sh "image-studio/build/bin/Image Studio.app" dist/image-studio-macos-universal.dmg
+```
+
 ## Windows / Linux Wails 构建
 
 Wails v2 桌面端需要在目标平台原生构建。

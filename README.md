@@ -72,17 +72,17 @@ Cloudflare、Nginx 这类网关会主动断开长时间没有数据的连接（C
 | 平台 | 安装包 | 说明 |
 |---|---|---|
 | Windows | `image-studio-<版本>-windows-installer.exe` | 推荐。同时包含 x64 与 ARM64，安装时自动选择 |
-| macOS | `image-studio-<版本>-macos-universal.zip` | 同时支持 Apple 芯片与 Intel |
+| macOS | `image-studio-<版本>-macos-universal.dmg` | 同时支持 Apple 芯片与 Intel。打开后把应用拖进「应用程序」 |
 | Linux | `image-studio-<版本>-linux-amd64.tar.gz`<br />`image-studio-<版本>-linux-arm64.tar.gz` | 需要 GTK 与 WebKitGTK |
 | Android | `image-studio-<版本>-android-release.apk` | 手机和平板通用，按屏幕自动切换布局 |
 
 Windows 便携版、MSIX、不依赖 WebView 的 Gio 原生版，以及抢先体验用的 CI 构建，见[安装包说明](./docs/packages.md)。
 
 > [!NOTE]
-> macOS 首次打开如果被 Gatekeeper 拦截，在 Finder 里右键选择「打开」，或者执行：
+> macOS 首次打开如果被 Gatekeeper 拦截，到「系统设置 › 隐私与安全性」里点「仍要打开」，或者执行：
 >
 > ```bash
-> xattr -dr com.apple.quarantine "Image Studio.app"
+> xattr -dr com.apple.quarantine "/Applications/Image Studio.app"
 > ```
 
 > [!IMPORTANT]
@@ -232,17 +232,17 @@ Get the latest version from [Releases](https://github.com/RoseKhlifa/Image-Studi
 | Platform | Package | Notes |
 |---|---|---|
 | Windows | `image-studio-<version>-windows-installer.exe` | Recommended. Contains both x64 and ARM64 and installs the right one |
-| macOS | `image-studio-<version>-macos-universal.zip` | Apple silicon and Intel |
+| macOS | `image-studio-<version>-macos-universal.dmg` | Apple silicon and Intel. Open it and drag the app into Applications |
 | Linux | `image-studio-<version>-linux-amd64.tar.gz`<br />`image-studio-<version>-linux-arm64.tar.gz` | Needs GTK and WebKitGTK |
 | Android | `image-studio-<version>-android-release.apk` | One APK for phones and tablets; the layout adapts to the screen |
 
 For the Windows portable build, MSIX, the native Gio build that doesn't need a WebView, and preview CI builds, see the [package guide](./docs/packages.md) (in Chinese).
 
 > [!NOTE]
-> If Gatekeeper blocks the app the first time you open it on macOS, right-click it in Finder and choose Open, or run:
+> If Gatekeeper blocks the app the first time you open it on macOS, click Open Anyway in System Settings › Privacy & Security, or run:
 >
 > ```bash
-> xattr -dr com.apple.quarantine "Image Studio.app"
+> xattr -dr com.apple.quarantine "/Applications/Image Studio.app"
 > ```
 
 > [!IMPORTANT]

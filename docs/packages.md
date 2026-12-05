@@ -28,7 +28,8 @@ Windows 用户需要额外注意：Actions 里的 CI artifact 如果没有经过
 | Windows MSIX x64 | `image-studio-<version>-windows-x64.msix` | 面向 Microsoft Store / 企业分发的 x64 MSIX 包。 |
 | Windows MSIX ARM64 | `image-studio-<version>-windows-arm64.msix` | 面向 Microsoft Store / 企业分发的 ARM64 MSIX 包。 |
 | Windows MSIX Bundle | `image-studio-<version>-windows.msixbundle` | 同时包含 x64 与 ARM64 的 MSIX Bundle，优先用于 Microsoft Store 提交。 |
-| macOS universal | `image-studio-<version>-macos-universal.zip` | 解压后得到 `Image Studio.app`。 |
+| macOS universal | `image-studio-<version>-macos-universal.dmg` | 推荐。打开后把 `Image Studio.app` 拖进「应用程序」。 |
+| macOS universal (zip) | `image-studio-<version>-macos-universal.zip` | 解压后得到 `Image Studio.app`；应用内更新下载的是这个包。 |
 | Linux x64 | `image-studio-<version>-linux-amd64.tar.gz` | 标准 Wails 桌面版。 |
 | Linux ARM64 | `image-studio-<version>-linux-arm64.tar.gz` | 面向 ARM64 Linux 桌面环境。 |
 | Android | `image-studio-<version>-android-release.apk` | 单 APK，运行时自适应 phone / pad 布局。 |
@@ -79,13 +80,14 @@ Release 附件里的 `SHA256SUMS.txt` 用来校验下载的文件；`update-mani
 ### macOS
 
 - 安装包是 universal 产物，同时覆盖 Apple Silicon 和 Intel。
+- 推荐下载 `.dmg`：打开后把 `Image Studio.app` 拖到旁边的「应用程序」上即可安装。`.zip` 内容相同，供应用内更新使用。
 - 如果被 Gatekeeper 拦截，可执行：
 
 ```bash
-xattr -dr com.apple.quarantine "Image Studio.app"
+xattr -dr com.apple.quarantine "/Applications/Image Studio.app"
 ```
 
-或者在 Finder 中右键选择“打开”。
+或者到「系统设置 › 隐私与安全性」里点「仍要打开」。
 
 ### Linux
 
