@@ -1,12 +1,8 @@
 import type { HistoryItem } from "../../types/domain";
-import {
-  buildHistoryItemDragExport,
-  shouldUseNativeFileDrag,
-  writeHistoryItemFileDragData,
-} from "../../lib/dragExport.ts";
-import { useNativeFileDrag } from "../common/useNativeFileDrag";
-import { usePlatform } from "../../platform/context";
+import { useImageDragOut } from "./useImageDragOut";
 
+// 旧界面画布和结果网格上的「拖出复制」手柄。工作台不用它：画布上由工具栏的
+// 「复制图片」按钮负责拖出，结果网格的格子本身就能拖。
 export function DragExportHandle({
   item,
   className = "",
@@ -16,10 +12,9 @@ export function DragExportHandle({
   className?: string;
   sourceURL?: string | null;
 }) {
-  const { targetPlatform } = usePlatform();
-  const nativeDrag = useNativeFileDrag(item.savedPath);
-  const spec = buildHistoryItemDragExport(item, sourceURL);
-  if (!spec) return null;
+  const dragOut = useImageDragOut(item, sourceURL);
+  if (!dragOut) return null;
+  const { spec, props } = dragOut;
 
   const classes = ["image-drag-export", className].filter(Boolean).join(" ");
   const label = "拖到文件夹复制";
@@ -28,27 +23,21 @@ export function DragExportHandle({
     <a
       href={spec.href}
       download={spec.fileName}
-      draggable={!nativeDrag.native}
+      draggable={props.draggable}
       className={classes}
       title={`${label} · ${spec.fileName}`}
       aria-label={`${label} · ${spec.fileName}`}
       onMouseDown={(event) => {
+        // 画布上按下会开始平移，手柄自己的按下不往外传。
         event.stopPropagation();
-        nativeDrag.onMouseDown(event);
+        props.onMouseDown(event);
       }}
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
       }}
-      onDragStart={(event) => {
-        event.stopPropagation();
-        if (shouldUseNativeFileDrag(targetPlatform, item.savedPath)) {
-          event.preventDefault();
-          return;
-        }
-        event.dataTransfer.effectAllowed = "copy";
-        writeHistoryItemFileDragData(event.dataTransfer, item, spec);
-      }}
+      onDragStart={props.onDragStart}
+      onDragEnd={props.onDragEnd}
     >
       拖出复制
     </a>
