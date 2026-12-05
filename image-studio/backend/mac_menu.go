@@ -44,6 +44,7 @@ const (
 	macMenuHelpTitle      = "帮助"
 	macMenuInspectorTitle = "参数面板"
 	macMenuHistoryTitle   = "历史面板"
+	macMenuFocusTitle     = "专注画布"
 )
 
 // macMenuHost is what the menu needs from the running app. Tests pass fakes.
@@ -86,9 +87,10 @@ func buildMacAppMenu(host macMenuHost) *menu.Menu {
 	root.Append(menu.EditMenu())
 
 	view := root.AddSubmenu(macMenuViewTitle)
-	view.AddText(macMenuInspectorTitle, nil, emit(macMenuActionToggleInspect))
+	// ⌃⌘S is the standard Mac shortcut for showing or hiding the sidebar.
+	view.AddText(macMenuInspectorTitle, keys.Combo("s", keys.ControlKey, keys.CmdOrCtrlKey), emit(macMenuActionToggleInspect))
 	view.AddText(macMenuHistoryTitle, nil, emit(macMenuActionToggleHistory))
-	view.AddText("专注画布", nil, emit(macMenuActionFocusMode))
+	view.AddText(macMenuFocusTitle, nil, emit(macMenuActionFocusMode))
 	view.AddSeparator()
 	view.AddText("历史时间线…", nil, emit(macMenuActionTimeline))
 	view.AddSeparator()

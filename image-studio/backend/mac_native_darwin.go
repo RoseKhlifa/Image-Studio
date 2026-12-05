@@ -76,22 +76,61 @@ static BOOL image_studio_menu_has_action(NSMenu *menu, SEL action) {
 	return NO;
 }
 
-// 隐藏其他 / 全部显示 need NSApplication actions, which Go menu items cannot
-// call. They go right after 隐藏 Image Studio (⌘H) in the app menu.
-static void image_studio_add_hide_items(void) {
-	NSMenuItem *first = [NSApp mainMenu].itemArray.firstObject;
-	NSMenu *appMenu = first.submenu;
-	if (appMenu == nil || image_studio_menu_has_action(appMenu, @selector(hideOtherApplications:))) {
-		return;
+// The app's own window. mainWindow is nil while the app is in the background.
+static NSWindow *image_studio_app_window(void) {
+	NSWindow *window = [NSApp mainWindow];
+	if (window != nil) {
+		return window;
 	}
-	NSInteger index = -1;
+	for (NSWindow *candidate in [NSApp windows]) {
+		if (candidate.canBecomeMainWindow && [candidate standardWindowButton:NSWindowZoomButton] != nil) {
+			return candidate;
+		}
+	}
+	return [NSApp keyWindow];
+}
+
+static NSMenu *image_studio_app_menu(void) {
+	return [NSApp mainMenu].itemArray.firstObject.submenu;
+}
+
+// Index of 隐藏 Image Studio (⌘H) in the app menu, or -1.
+static NSInteger image_studio_hide_item_index(NSMenu *appMenu) {
 	for (NSInteger i = 0; i < appMenu.numberOfItems; i++) {
 		NSMenuItem *item = [appMenu itemAtIndex:i];
 		if ([item.keyEquivalent isEqualToString:@"h"] && (item.keyEquivalentModifierMask & NSEventModifierFlagOption) == 0) {
-			index = i;
-			break;
+			return i;
 		}
 	}
+	return -1;
+}
+
+// 服务 goes above 隐藏 Image Studio, as in every Mac app. The system fills it.
+static void image_studio_add_services_menu(void) {
+	NSMenu *appMenu = image_studio_app_menu();
+	if (appMenu == nil || [NSApp servicesMenu] != nil) {
+		return;
+	}
+	NSInteger index = image_studio_hide_item_index(appMenu);
+	if (index < 0) {
+		return;
+	}
+	NSMenu *services = [[NSMenu alloc] initWithTitle:@"服务"];
+	NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"服务" action:nil keyEquivalent:@""];
+	item.submenu = services;
+	[appMenu insertItem:item atIndex:index];
+	[appMenu insertItem:[NSMenuItem separatorItem] atIndex:index + 1];
+	[NSApp setServicesMenu:services];
+}
+
+// 隐藏其他 / 全部显示 need NSApplication actions, which Go menu items cannot
+// call. They go right after 隐藏 Image Studio (⌘H) in the app menu.
+static void image_studio_add_hide_items(void) {
+	NSMenu *appMenu = image_studio_app_menu();
+	if (appMenu == nil || image_studio_menu_has_action(appMenu, @selector(hideOtherApplications:))) {
+		return;
+	}
+	NSInteger index = image_studio_hide_item_index(appMenu);
 	if (index < 0) {
 		return;
 	}
@@ -129,6 +168,7 @@ static int image_studio_prepare_mac_menu(const char *windowTitle, const char *he
 			return;
 		}
 		image_studio_localize_menu([NSApp mainMenu], image_studio_menu_titles());
+		image_studio_add_services_menu();
 		image_studio_add_hide_items();
 		image_studio_finish_window_menu(window);
 		NSMenu *helpMenu = image_studio_top_menu(help);
@@ -171,10 +211,7 @@ static void image_studio_set_appearance(const char *mode) {
 // System Settings › Desktop & Dock › "Double-click a window's title bar to".
 static int image_studio_title_bar_double_click(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{
-		NSWindow *window = [NSApp keyWindow];
-		if (window == nil) {
-			window = [NSApp mainWindow];
-		}
+		NSWindow *window = image_studio_app_window();
 		if (window == nil) {
 			return;
 		}
@@ -190,6 +227,26 @@ static int image_studio_title_bar_double_click(void) {
 		}
 	});
 	return 1;
+}
+
+// out: native, right edge of the zoom button, vertical centre of the buttons
+// (both from the window's top-left corner), native full screen.
+static void image_studio_title_bar_metrics(double *out) {
+	image_studio_run_on_main_sync(^{
+		NSWindow *window = image_studio_app_window();
+		NSButton *zoom = [window standardWindowButton:NSWindowZoomButton];
+		NSView *content = window.contentView;
+		if (window == nil || zoom == nil || zoom.superview == nil || content == nil) {
+			return;
+		}
+		// Window coordinates start at the bottom left. With a full-size content
+		// view the content view covers the whole window, title bar included.
+		NSRect frame = [zoom convertRect:zoom.bounds toView:nil];
+		out[0] = 1;
+		out[1] = NSMaxX(frame);
+		out[2] = NSHeight(content.frame) - NSMidY(frame);
+		out[3] = (window.styleMask & NSWindowStyleMaskFullScreen) != 0 ? 1 : 0;
+	});
 }
 
 // The app's own 全屏预览 (⌃⌘F) is the only full-screen item; without this
@@ -234,4 +291,18 @@ func macNativeSetAppearance(mode string) {
 
 func macNativeTitleBarDoubleClick() bool {
 	return C.image_studio_title_bar_double_click() == 1
+}
+
+func macNativeTitleBarMetrics() MacTitleBarMetrics {
+	var out [4]C.double
+	C.image_studio_title_bar_metrics(&out[0])
+	if out[0] != 1 {
+		return MacTitleBarMetrics{}
+	}
+	return MacTitleBarMetrics{
+		Native:        true,
+		LightsRight:   float64(out[1]),
+		LightsCenterY: float64(out[2]),
+		Fullscreen:    out[3] == 1,
+	}
 }

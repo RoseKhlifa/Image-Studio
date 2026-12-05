@@ -146,6 +146,7 @@ func TestMacAppMenuStandardShortcuts(t *testing.T) {
 		"cmdorctrl+w":      "关闭标签页",
 		"cmdorctrl+m":      "最小化",
 		"cmdorctrl+ctrl+f": "全屏预览",
+		"cmdorctrl+ctrl+s": macMenuInspectorTitle,
 	} {
 		if byKey[key] != label {
 			t.Errorf("shortcut %s = %q, want %q", key, byKey[key], label)
@@ -159,7 +160,7 @@ func TestMacAppMenuNativeLookups(t *testing.T) {
 	root := buildMacAppMenu(newFakeMacMenuHost().host())
 
 	view := macMenuSubmenu(t, root, macMenuViewTitle)
-	for _, title := range []string{macMenuInspectorTitle, macMenuHistoryTitle} {
+	for _, title := range []string{macMenuInspectorTitle, macMenuHistoryTitle, macMenuFocusTitle} {
 		found := false
 		for _, item := range view.Items {
 			if item.Label == title {
