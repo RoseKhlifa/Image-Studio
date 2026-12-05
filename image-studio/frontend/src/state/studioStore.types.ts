@@ -335,7 +335,9 @@ export interface StudioState {
   settingsOpen: boolean;
   openSettings: () => void;
   closeSettings: () => void;
-  testAPIKey: () => Promise<void>;
+  // Tests one profile's connection (the image profile when no id is given)
+  // without changing which profile generates or optimizes.
+  testAPIKey: (profileId?: string) => Promise<void>;
   isTestingKey: boolean;
   isOptimizingPrompt: boolean;
   isInferringPrompt: boolean;

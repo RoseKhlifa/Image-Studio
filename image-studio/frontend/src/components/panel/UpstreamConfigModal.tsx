@@ -304,13 +304,11 @@ export function UpstreamConfigModal({
 
   async function handleTest() {
     if (!draft || !canSave) return;
-    // 先保存,再测;testAPIKey 读 active profile 的字段,所以要让它先切到 selected
+    // 先保存,再测这一条;只测试,不把它切成当前上游。
     await handleSave();
-    if (draft.id !== activeProfileId) {
-      await setActiveProfile(draft.id);
-    }
+    const testedId = draft.id;
     onClose();
-    setTimeout(() => { void testAPIKey(); }, 0);
+    setTimeout(() => { void testAPIKey(testedId); }, 0);
   }
 
   async function handleLoadModels() {

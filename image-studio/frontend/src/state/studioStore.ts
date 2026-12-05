@@ -2657,44 +2657,57 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     persistProxyConfig(normalizedMode, nextURL);
   },
 
-  testAPIKey: async () => {
+  testAPIKey: async (profileId?: string) => {
     const s = get();
-    if (!s.apiKey.trim()) {
+    if (s.isTestingKey) return;
+    // Buttons sometimes pass their click event straight through; only a
+    // string names a profile. Testing a profile never changes which profile
+    // generates or which one optimizes: the roles stay as the user set them.
+    const targetId = typeof profileId === "string" && profileId ? profileId : s.activeProfileId;
+    const profile = s.profiles.find((item) => item.id === targetId);
+    const testingActive = !profile || profile.id === s.activeProfileId;
+    // Busy before the keyring read below, so a second click cannot start a
+    // second test while the key loads.
+    set({ isTestingKey: true });
+    const apiKey = testingActive
+      ? s.apiKey.trim()
+      : (await GetStoredAPIKey(keyringUserFor(profile.id)).catch(() => "")).trim();
+    const baseURL = testingActive ? s.baseURL : profile.baseURL;
+    if (!apiKey) {
+      set({ isTestingKey: false });
       s.pushToast("先填入 API Key", "warn");
       return;
     }
-    if (!s.baseURL.trim()) {
+    if (!baseURL.trim()) {
+      set({ isTestingKey: false });
       s.pushToast("先在「上游配置」里填入中转站地址", "warn", 5000);
       return;
     }
-    const cleanedBaseURL = cleanBaseURL(s.baseURL);
-    if (s.isTestingKey) return;
-    set({ isTestingKey: true });
-    s.pushToast("正在测试连接...", "info", 8000);
+    const label = profile?.name.trim() ? `「${profile.name.trim()}」` : "";
+    s.pushToast(`正在测试${label}连接...`, "info", 8000);
     try {
-      const activeProfile = s.profiles.find((profile) => profile.id === s.activeProfileId);
       const result = await probeCurrentUpstream(
-        cleanedBaseURL,
-        s.apiKey.trim(),
+        cleanBaseURL(baseURL),
+        apiKey,
         s.proxyMode,
         s.proxyURL,
-        s.apiMode,
-        s.responsesTransport,
-        activeProfile?.allowInsecureConnection === true,
+        testingActive ? s.apiMode : profile.apiMode,
+        testingActive ? s.responsesTransport : (profile.responsesTransport ?? "sse"),
+        profile?.allowInsecureConnection === true,
         undefined,
-        activeProfile?.provider ?? "openai",
+        profile?.provider ?? "openai",
       );
       set({ isTestingKey: false });
       if (result.responsesTransport === "websocket" && result.responsesTransportOK === false) {
-        s.pushToast(`基础连接 OK，但 Responses WebSocket 不可用:${result.responsesTransportError || "未返回具体原因"}`, "warn", 7000);
+        s.pushToast(`${label}基础连接 OK，但 Responses WebSocket 不可用:${result.responsesTransportError || "未返回具体原因"}`, "warn", 7000);
       } else if (result.responsesTransport === "websocket") {
-        s.pushToast("连接 OK · /v1/models 可访问，Responses WebSocket 可用", "success");
+        s.pushToast(`${label}连接 OK · /v1/models 可访问，Responses WebSocket 可用`, "success");
       } else {
-        s.pushToast("连接 OK · 上游 models 列表可访问", "success");
+        s.pushToast(`${label}连接 OK · 上游 models 列表可访问`, "success");
       }
     } catch (e: any) {
       set({ isTestingKey: false });
-      s.pushToast(`连接失败:${e?.message ?? e}`, "error", 6000);
+      s.pushToast(`${label}连接失败:${e?.message ?? e}`, "error", 6000);
     }
   },
 
