@@ -8,10 +8,29 @@ import {
 } from "../../../lib/dragExport";
 import { historyPreviewSrc, useBlobURL, useImageLoadState } from "../../../lib/images";
 import { useNativeFileDrag } from "../../../components/common/useNativeFileDrag";
+import { qualityLabel, sizeLabel } from "../../../components/history/historyLabels";
 import type { HistoryPromptEntry, HistoryPromptGroup } from "../../../components/history/historyPromptGroups";
 import { usePlatform } from "../../../platform/context";
 import type { HistoryItem } from "../../../types/domain";
 import { cx } from "./wbPrimitives";
+
+// Footer line of the hover card: mode, size, quality, when, group size.
+function tileMeta(item: HistoryItem, groupSize: number): string {
+  const parts = [item.mode === "edit" ? "图生图" : "文生图", sizeLabel(item.size), qualityLabel(item.quality), whenLabel(item.createdAt)];
+  if (groupSize > 1) parts.push(`同提示词 ${groupSize} 张`);
+  return parts.join(" · ");
+}
+
+// The pane's day headers include ranges such as 本周早些时候, so anything
+// older than today carries its date.
+function whenLabel(createdAt: number): string {
+  const date = new Date(createdAt);
+  const now = new Date();
+  const clock = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
+  if (date.toDateString() === now.toDateString()) return clock;
+  const day = `${date.getMonth() + 1}月${date.getDate()}日`;
+  return date.getFullYear() === now.getFullYear() ? `${day} ${clock}` : `${date.getFullYear()}年${day} ${clock}`;
+}
 
 // One square thumbnail in the history grid. Memoized because the pane can hold
 // hundreds of tiles: every callback it takes has a stable identity.
@@ -90,6 +109,12 @@ export const WbHistoryTile = memo(function WbHistoryTile({
       className={cx("wb-tile", isCompare && "is-compare")}
       aria-current={isCurrent ? "true" : undefined}
       aria-label={label}
+      // The tile only has room for two lines of the prompt; hovering it (or
+      // focusing it from the keyboard) opens the whole prompt beside the pane.
+      data-tip={label}
+      data-tip-long=""
+      data-tip-sub={tileMeta(item, groupSize)}
+      data-tip-place="left"
       onClick={handleSelect}
       onMouseDown={handleMouseDown}
       onDoubleClick={() => onReuse(item)}
@@ -124,7 +149,7 @@ export const WbHistoryTile = memo(function WbHistoryTile({
           <span className="wb-num">{groupSize}</span>
         </span>
       ) : null}
-      <span className="wb-tile-ov">{label}</span>
+      <span className="wb-tile-ov" aria-hidden="true"><span className="wb-tile-ov-t">{label}</span></span>
     </button>
   );
 });

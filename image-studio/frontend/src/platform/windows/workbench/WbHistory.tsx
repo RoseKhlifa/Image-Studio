@@ -131,7 +131,8 @@ export function WbHistory() {
   }, [hasEntries, historyHasMore, loadMoreHistory]);
 
   return (
-    <aside className="wb-hist" aria-label="历史">
+    // data-tip-edge: tile prompt cards open left of the whole pane (useWbTooltip).
+    <aside className="wb-hist" aria-label="历史" data-tip-edge="">
       <div className="wb-pane-head">
         <h2>
           历史
