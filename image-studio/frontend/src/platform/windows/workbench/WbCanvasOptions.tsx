@@ -6,6 +6,7 @@ import type React from "react";
 import { useStudioFields } from "../../../state/useStudioFields";
 import { ANNOTATION_COLORS } from "../../../types/domain";
 import type { Annotation } from "../../../types/domain";
+import { WbOutpaintOptions } from "./WbOutpaintOptions";
 import { Seg } from "./wbPrimitives";
 
 // Colour names for the annotation swatches, in ANNOTATION_COLORS order.
@@ -26,6 +27,7 @@ export function WbOptionsBar() {
   if (!currentImage) return null;
   if (tool === "mask") return <WbMaskOptions />;
   if (tool === "annotate") return <WbAnnotateOptions />;
+  if (tool === "outpaint") return <WbOutpaintOptions />;
   return null;
 }
 
