@@ -5,7 +5,6 @@
 import type { UpstreamProfile, UpstreamProvider } from "../types/domain";
 import { runGridColumns } from "../state/runGridSlots.ts";
 
-export const COMPARE_ENABLED_KEY = "gptcodex.compareEnabled";
 export const COMPARE_PROFILE_IDS_KEY = "gptcodex.compareProfileIds";
 // 最多四个渠道、每个渠道最多四张，再多画布上就看不清了。
 export const COMPARE_MAX_PROFILES = 4;

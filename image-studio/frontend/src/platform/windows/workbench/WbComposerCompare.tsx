@@ -29,6 +29,9 @@ export function WbComposerCompare() {
   const flyout = useFlyout();
   const ready = resolveCompareProfiles(profiles, compareProfileIds).length;
   const short = compareEnabled && ready < 2;
+  // 只有一个能用的渠道时对比无从谈起，先不占位置；开着的时候总要留个地方关掉它。
+  const usable = profiles.filter((profile) => profile.baseURL.trim()).length;
+  if (usable < 2 && !compareEnabled) return null;
   const tip = !compareEnabled
     ? "多渠道对比|同一个提示词同时发给几个渠道，看哪个出得好"
     : short
