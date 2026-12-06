@@ -1,15 +1,16 @@
 // Shared tokens and controls load before the panel styles, so a panel rule
 // wins over a generic one of equal weight (e.g. .wb-prompt over .wb-bare).
 import "./workbench.css";
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PromptImportDialogState } from "../../../app/hooks/useDesktopPromptImport";
+import { registerUIConfirm } from "../../../state/uiConfirm";
 import { usePlatform } from "../../context";
 import { MacTitleBarGate } from "../../macos/MacTitleBar";
 import { useMacAppMenu } from "../../macos/useMacAppMenu";
 import { WindowsTitleBarGate } from "../WindowsTitleBarGate";
 import { WbCanvasNotices, WbCanvasToolbar, WbCanvasViewport, WbOptionsBar } from "./WbCanvas";
 import { WbComposer } from "./WbComposer";
-import { WbConfirmHost } from "./WbConfirm";
+import { WbConfirmHost, wbConfirm } from "./WbConfirm";
 import { WbDialogGates } from "./WbDialogGates";
 import { WbHistory } from "./WbHistory";
 import { WbInspector } from "./WbInspector";
@@ -36,6 +37,8 @@ export function WindowsWorkbench({ fullscreen, promptImport }: { fullscreen: boo
   const [historyOpen, setHistoryOpen] = usePersistentFlag("image-studio.wb.history", true);
   const [focusMode, setFocusMode] = useState(false);
   useWbTooltip(rootRef);
+  // store 里要先问一句的流程用工作台的确认框。
+  useEffect(() => registerUIConfirm((request) => wbConfirm(request)), []);
 
   const revealInspector = useCallback((target: InspectorTarget) => {
     setFocusMode(false);
