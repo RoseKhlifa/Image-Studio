@@ -238,6 +238,11 @@ export interface HistoryItem {
   batchIndex?: number;
   previewSlotIndex?: number;
   elapsedSec?: number;     // generation duration in seconds
+  // 这张图是哪个生图渠道出的（主上游失败后改发备用上游时记备用的那个）。
+  // 名字和模型记的是出图时的样子，渠道改名或删掉以后照样能看出来。
+  upstreamProfileId?: string;
+  upstreamName?: string;
+  upstreamModel?: string;
 
   sourcePaths?: string[];
   savedPath?: string;

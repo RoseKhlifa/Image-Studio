@@ -56,6 +56,9 @@ type InternalHistoryDragItem = Pick<
   | "styleTag"
   | "batchIndex"
   | "elapsedSec"
+  | "upstreamProfileId"
+  | "upstreamName"
+  | "upstreamModel"
   | "savedPath"
   | "rawPath"
 >;
@@ -194,6 +197,9 @@ export function writeInternalHistoryItemDragData(
       styleTag: item.styleTag,
       batchIndex: item.batchIndex,
       elapsedSec: item.elapsedSec,
+      upstreamProfileId: item.upstreamProfileId,
+      upstreamName: item.upstreamName,
+      upstreamModel: item.upstreamModel,
       savedPath: item.savedPath,
       rawPath: item.rawPath,
     } satisfies InternalHistoryDragItem));
