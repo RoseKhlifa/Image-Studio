@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+const refs = await import("../src/lib/historyReferences.ts");
+
+test("an edit record lists every source in request order", () => {
+  const item = { mode: "edit", parentId: "C:\\out\\a.png", sourcePaths: ["C:\\out\\a.png", " D:\\imports\\b.png ", "", "C:\\out\\a.png", "D:\\imports\\c.png"] };
+  assert.deepEqual(refs.historyReferencePaths(item), ["C:\\out\\a.png", "D:\\imports\\b.png", "D:\\imports\\c.png"]);
+});
+
+test("older records fall back to the first source they kept", () => {
+  assert.deepEqual(refs.historyReferencePaths({ mode: "edit", parentId: "/data/imports/a.png" }), ["/data/imports/a.png"]);
+  assert.deepEqual(refs.historyReferencePaths({ mode: "edit", parentId: "/data/imports/a.png", sourcePaths: [] }), ["/data/imports/a.png"]);
+  // 不像路径的 parentId 不当成文件。
+  assert.deepEqual(refs.historyReferencePaths({ mode: "edit", parentId: "9b1d3c" }), []);
+});
+
+test("text-to-image records have no references", () => {
+  assert.deepEqual(refs.historyReferencePaths({ mode: "generate", sourcePaths: ["/a.png"], parentId: "/a.png" }), []);
+  assert.deepEqual(refs.historyReferencePaths(null), []);
+});
+
+test("cleaning keeps the cap and ignores junk", () => {
+  const many = Array.from({ length: 40 }, (_, i) => `/p/${i}.png`);
+  assert.equal(refs.cleanReferencePaths(many).length, refs.MAX_HISTORY_REFERENCE_PATHS);
+  assert.deepEqual(refs.cleanReferencePaths([null, 3, "/x.png", {}]), ["/x.png"]);
+  assert.deepEqual(refs.cleanReferencePaths(undefined), []);
+});
+
+test("labels and names match what the composer shows", () => {
+  assert.equal(refs.referenceLabel(0), "源图");
+  assert.equal(refs.referenceLabel(2), "参考 2");
+  // 导入目录里的副本名字带 12 位内容哈希，显示时去掉。
+  assert.equal(refs.referenceFileName("C:\\data\\imports\\My-Photo-1a2b3c4d5e6f.png"), "My-Photo.png");
+  assert.equal(refs.referenceFileName("/data/imports/20261206-101500-cat.jpg"), "20261206-101500-cat.jpg");
+  assert.equal(refs.referenceFileName("/out/images/result.webp"), "result.webp");
+});
