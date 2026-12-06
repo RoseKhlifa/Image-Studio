@@ -35,3 +35,16 @@ test("labels and names match what the composer shows", () => {
   assert.equal(refs.referenceFileName("/data/imports/20261206-101500-cat.jpg"), "20261206-101500-cat.jpg");
   assert.equal(refs.referenceFileName("/out/images/result.webp"), "result.webp");
 });
+
+test("regeneration is held back only by canvas drafts that belong to another image", () => {
+  const clean = { maskDataURL: null, maskTargetPath: null, strokes: [], annotations: [], sources: [] };
+  assert.equal(refs.regenerateBlockReason(clean, "/a.png"), null);
+  // 蒙版画的正是第一张源图：带上，重抽一次同样的局部重绘。
+  assert.equal(refs.regenerateBlockReason({ ...clean, maskDataURL: "data:x", maskTargetPath: "/a.png" }, "/a.png"), null);
+  assert.match(refs.regenerateBlockReason({ ...clean, maskDataURL: "data:x", maskTargetPath: "/b.png" }, "/a.png"), /蒙版/);
+  // 只有橡皮擦笔触不算蒙版。
+  assert.equal(refs.regenerateBlockReason({ ...clean, strokes: [{ erase: true }] }, "/a.png"), null);
+  // 没记目标时按输入框第一张算。
+  assert.match(refs.regenerateBlockReason({ ...clean, strokes: [{}], sources: [{ path: "/b.png" }] }, "/a.png"), /蒙版/);
+  assert.match(refs.regenerateBlockReason({ ...clean, annotations: [{}] }, "/a.png"), /标注/);
+});

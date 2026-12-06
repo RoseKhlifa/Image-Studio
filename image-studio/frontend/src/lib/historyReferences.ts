@@ -43,3 +43,27 @@ export function referenceFileName(path: string): string {
   const base = path.split(/[\\/]/).pop() || path;
   return base.replace(/-[0-9a-f]{12}(\.[A-Za-z0-9]+)$/, "$1");
 }
+
+type CanvasDrafts = {
+  maskDataURL: string | null;
+  maskTargetPath: string | null;
+  strokes: readonly { erase?: boolean }[];
+  annotations: readonly unknown[];
+  sources: readonly { path: string }[];
+};
+
+/**
+ * 按一条图生图记录重新生成之前，看画布上有没有会把请求带偏的东西，有就返回原因。
+ * 蒙版只在它画的正是这条记录的第一张源图时才带上（重抽一次同样的局部重绘）；
+ * 标注每次出图后都会清掉，还在的一定是后来画的，跟这条记录无关。
+ */
+export function regenerateBlockReason(drafts: CanvasDrafts, firstPath: string): string | null {
+  const hasMask = !!drafts.maskDataURL || drafts.strokes.some((stroke) => !stroke.erase);
+  if (hasMask && (drafts.maskTargetPath || drafts.sources[0]?.path || "") !== firstPath) {
+    return "画布上的蒙版是给另一张图画的，按这条记录重新生成用不上它。先清空蒙版再试。";
+  }
+  if (drafts.annotations.length > 0) {
+    return "画布上有标注，按这条记录重新生成用不上它们。先清掉标注再试。";
+  }
+  return null;
+}
