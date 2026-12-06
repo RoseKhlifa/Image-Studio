@@ -50,8 +50,9 @@ func (s *Service) runNativeFileDrag(allowed string, run func(string) error) erro
 }
 
 // OpenImageDialog shows a file picker filtered to supported image types and
-// returns the selected absolute path, size, and a managed AVIF preview URL when
-// thumbnail generation succeeds.
+// returns the picked file's name and size, the path to use (its managed copy in
+// imports when one could be made, see adoptPickedImage), and a managed AVIF
+// preview URL when thumbnail generation succeeds.
 const maxDialogReadBytes int64 = 50 * 1024 * 1024
 
 func (s *Service) openSingleImageDialog(title string) (string, os.FileInfo, error) {
@@ -80,9 +81,14 @@ func (s *Service) OpenImageDialog() (SelectFileResponse, error) {
 	if err != nil || path == "" {
 		return SelectFileResponse{}, err
 	}
-	resp := SelectFileResponse{Path: path, Size: info.Size()}
+	resp := SelectFileResponse{Path: path, Name: filepath.Base(path), Size: info.Size()}
+	// 历史记录会存下这次用到的源图路径，放进导入目录后详情里才能再预览、另存。
+	// 复制不了（太大、格式认不出、写不进去）就照旧用原路径。
+	if adopted, adoptErr := s.adoptPickedImage(path); adoptErr == nil {
+		resp.Path = adopted
+	}
 	if info.Size() > 0 && info.Size() <= maxDialogReadBytes {
-		if preview, previewErr := s.registerImportedPreview(path); previewErr == nil {
+		if preview, previewErr := s.registerImportedPreview(resp.Path); previewErr == nil {
 			resp.ImageID = preview.ID
 			resp.PreviewURL = preview.PreviewURL
 			resp.PreviewWidth = preview.PreviewWidth
