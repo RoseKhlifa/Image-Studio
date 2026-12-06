@@ -400,3 +400,59 @@ test("a record's images go back into the composer in order, skipping the ones th
     delete service.RegisterImportedImageAsset;
   }
 });
+
+test("regenerating an edit record sends that record's own images, not the composer's", async () => {
+  const service = window.go.backend.Service;
+  service.RegisterImportedImageAsset = async (path) => {
+    if (path.includes("gone")) throw new Error("文件不存在");
+    return { savedPath: path, previewUrl: `/media/preview/${path.split("/").pop()}` };
+  };
+  try {
+    store.setState({ mode: "generate", sources: [{ path: "/tmp/other.png", name: "other.png", size: 0 }], prompt: "别的提示词" });
+    const record = {
+      id: "r1", mode: "edit", prompt: "换成夜景", size: "1024x1024", quality: "medium", createdAt: 1,
+      sourcePaths: ["/data/a.png", "/data/b.png"], parentId: "/data/a.png",
+    };
+    await store.getState().regenerateFromHistory(record);
+    await waitFor(() => !store.getState().isRunning && requests.length === 1);
+    assert.deepEqual(requests[0].imagePaths, ["/data/a.png", "/data/b.png"]);
+    assert.match(requests[0].prompt, /换成夜景/);
+    assert.deepEqual(store.getState().sources.map((source) => source.path), ["/data/a.png", "/data/b.png"]);
+
+    // 有一张不在了：不发请求，输入框不动。
+    await store.getState().regenerateFromHistory({ ...record, id: "r2", sourcePaths: ["/data/a.png", "/data/gone.png"] });
+    assert.equal(requests.length, 1);
+    assert.deepEqual(store.getState().sources.map((source) => source.path), ["/data/a.png", "/data/b.png"]);
+    assert.ok(store.getState().toasts.some((toast) => /1 张源图或参考图用不了/.test(toast.text)));
+
+    // 旧记录只记了第一张：只用它，并且说一声。
+    await store.getState().regenerateFromHistory({ id: "r3", mode: "edit", prompt: "旧的", size: "1024x1024", quality: "medium", createdAt: 3, parentId: "/data/old.png" });
+    await waitFor(() => !store.getState().isRunning && requests.length === 2);
+    assert.deepEqual(requests[1].imagePaths, ["/data/old.png"]);
+    assert.ok(store.getState().toasts.some((toast) => /旧记录/.test(toast.text)));
+  } finally {
+    delete service.RegisterImportedImageAsset;
+  }
+});
+
+test("a mask for another image or leftover annotations keep a record from regenerating", async () => {
+  const service = window.go.backend.Service;
+  service.RegisterImportedImageAsset = async (path) => ({ savedPath: path });
+  try {
+    const record = { id: "r1", mode: "edit", prompt: "换成夜景", size: "1024x1024", quality: "medium", createdAt: 1, sourcePaths: ["/data/a.png"] };
+    const before = [{ path: "/tmp/other.png", name: "other.png", size: 0 }];
+    store.setState({ sources: before, maskDataURL: "data:image/png;base64,AAAA", maskTargetPath: "/tmp/other.png" });
+    await store.getState().regenerateFromHistory(record);
+    assert.equal(requests.length, 0);
+    assert.equal(store.getState().sources, before);
+    assert.ok(store.getState().toasts.some((toast) => /蒙版是给另一张图画的/.test(toast.text)));
+
+    store.setState({ maskDataURL: null, maskTargetPath: null, strokes: [], annotations: [{ id: "a1", x: 0, y: 0, width: 10, height: 10 }] });
+    await store.getState().regenerateFromHistory(record);
+    assert.equal(requests.length, 0);
+    assert.ok(store.getState().toasts.some((toast) => /画布上有标注/.test(toast.text)));
+  } finally {
+    delete service.RegisterImportedImageAsset;
+    store.setState({ annotations: [], maskDataURL: null, maskTargetPath: null, strokes: [] });
+  }
+});
