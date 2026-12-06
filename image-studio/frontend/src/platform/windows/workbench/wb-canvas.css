@@ -15,6 +15,22 @@
    fit stays in the zoom menu and copy in the more menu, then the dividers go. */
 @container wb-tb (max-width: 680px) { .wb-toolbar .wb-t, .wb-toolbar .wb-tb-fit { display: none; } }
 @container wb-tb (max-width: 600px) { .wb-toolbar .wb-sep, .wb-toolbar .wb-tb-copy { display: none; } }
+/* 本批有多张结果时右边多一个「单张 / 网格」（约 100px），同样的让位要提前；
+   再窄它只剩图标，最窄时缩放按钮也收起下拉箭头。断点按实测定，两组加起来：
+   全显示 749px，收起「另存为」文字和适应窗口后 673，再去掉分隔线和复制 564，
+   视图只剩图标 544，缩放收箭头 530（Mac 外观各少 10px）。每一级都给两组之间
+   留出 24px 左右；最小窗口 1100 宽、两边栏都开着时中间只有 552px。 */
+.wb-view-ic { display: none; }
+@container wb-tb (max-width: 772px) { .wb-toolbar.has-grid .wb-t, .wb-toolbar.has-grid .wb-tb-fit { display: none; } }
+@container wb-tb (max-width: 696px) { .wb-toolbar.has-grid .wb-sep, .wb-toolbar.has-grid .wb-tb-copy { display: none; } }
+@container wb-tb (max-width: 587px) {
+  .wb-toolbar.has-grid .wb-view-t { display: none; }
+  .wb-toolbar.has-grid .wb-view-ic { display: block; }
+}
+@container wb-tb (max-width: 567px) {
+  .wb-toolbar.has-grid .wb-zoom-btn { min-width: 48px; padding: 0 8px; }
+  .wb-toolbar.has-grid .wb-zoom-btn > .lucide { display: none; }
+}
 .wb-zoom-btn {
   display: inline-flex; align-items: center; justify-content: space-between; gap: 2px;
   height: 32px; min-width: 62px; padding: 0 5px 0 8px; border-radius: var(--r-md);

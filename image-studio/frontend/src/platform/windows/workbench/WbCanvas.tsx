@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import {
   BookmarkPlus, ChevronDown, Columns2, Copy, Crop, Download, Ellipsis, Expand, FlipHorizontal2, FlipVertical2, FolderOpen,
-  Hand, Image as ImageIcon, Info, Link, Maximize, Minimize, Paintbrush, PanelLeft, PanelRight,
-  Redo2, RotateCcwSquare, RotateCwSquare, Scaling, Scan, SquareDashed, Undo2, X,
+  Hand, Image as ImageIcon, Info, LayoutGrid, Link, Maximize, Minimize, Paintbrush, PanelLeft, PanelRight,
+  Redo2, RotateCcwSquare, RotateCwSquare, Scaling, Scan, Square, SquareDashed, Undo2, X,
 } from "lucide-react";
 import { CanvasStage } from "../../../components/canvas/CanvasStage";
 import { copyImageB64ToClipboard, copyImageURLToClipboard } from "../../../components/canvas/canvasImage";
@@ -144,7 +144,8 @@ export function WbCanvasToolbar() {
   }, [hasImage, maskDisabledReason]);
 
   return (
-    <div className="wb-toolbar">
+    // 本批有多张结果时右边多一个「单张 / 网格」，工具栏要更早让位（见 wb-canvas.css）。
+    <div className={showGridToggle ? "wb-toolbar has-grid" : "wb-toolbar"}>
       <div className="wb-tgroup">
         {fullscreen ? null : (
           <>
@@ -283,8 +284,18 @@ export function WbCanvasToolbar() {
               size="sm"
               ariaLabel="结果视图"
               options={[
-                { value: "single", label: "单张" },
-                { value: "grid", label: "网格", tip: `网格|本批 ${batchResults.length} 张` },
+                {
+                  value: "single",
+                  label: <><Square className="wb-sm wb-view-ic" aria-hidden="true" /><span className="wb-view-t">单张</span></>,
+                  ariaLabel: "单张",
+                  tip: "单张|只看当前这一张",
+                },
+                {
+                  value: "grid",
+                  label: <><LayoutGrid className="wb-sm wb-view-ic" aria-hidden="true" /><span className="wb-view-t">网格</span></>,
+                  ariaLabel: "网格",
+                  tip: `网格|本批 ${batchResults.length} 张`,
+                },
               ]}
               onChange={(mode) => (mode === "grid" ? openResultGrid() : closeResultGrid())}
             />
