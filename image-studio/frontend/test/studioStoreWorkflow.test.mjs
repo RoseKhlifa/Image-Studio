@@ -364,3 +364,39 @@ test("an edit result remembers every image it was made from, in request order", 
   await waitFor(() => !store.getState().isRunning && store.getState().history.length === 2);
   assert.equal(store.getState().history[0].sourcePaths, undefined);
 });
+
+test("a record's images go back into the composer in order, skipping the ones that are gone", async () => {
+  const service = window.go.backend.Service;
+  service.RegisterImportedImageAsset = async (path) => {
+    if (path.includes("gone")) throw new Error("文件不存在");
+    if (path.includes("outside")) throw new Error("拒绝访问应用托管目录之外的文件:outside.png");
+    return { savedPath: path, previewUrl: `/media/preview/${path.split("/").pop()}`, previewWidth: 96, previewHeight: 64 };
+  };
+  try {
+    store.setState({ mode: "generate", sources: [{ path: "/tmp/old.png", name: "old.png", size: 0 }], size: "1024x1024" });
+    const ok = await store.getState().useHistoryReferences({
+      id: "h1", mode: "edit", prompt: "p", size: "auto", quality: "auto", createdAt: 1,
+      sourcePaths: ["/data/imports/photo-1a2b3c4d5e6f.png", "/data/gone.png", "/data/images/b.png", "/elsewhere/outside.png"],
+    });
+    assert.equal(ok, true);
+    const state = store.getState();
+    assert.deepEqual(state.sources.map((source) => source.path), ["/data/imports/photo-1a2b3c4d5e6f.png", "/data/images/b.png"]);
+    assert.equal(state.sources[0].name, "photo.png");
+    assert.equal(state.sources[0].previewUrl, "/media/preview/photo-1a2b3c4d5e6f.png");
+    assert.equal(state.mode, "edit");
+    // 输入框里原来有图，尺寸不动。
+    assert.equal(state.size, "1024x1024");
+    assert.ok(state.toasts.some((toast) => toast.kind === "warn" && /已放回 2 张，另外 2 张用不了/.test(toast.text)));
+
+    // 一张都用不了：输入框不动。
+    const none = await store.getState().useHistoryReferences({
+      id: "h2", mode: "edit", prompt: "p", size: "auto", quality: "auto", createdAt: 2, sourcePaths: ["/data/gone.png"],
+    });
+    assert.equal(none, false);
+    assert.equal(store.getState().sources.length, 2);
+    // 文生图记录没有可放回的。
+    assert.equal(await store.getState().useHistoryReferences({ id: "h3", mode: "generate", prompt: "p", size: "auto", quality: "auto", createdAt: 3 }), false);
+  } finally {
+    delete service.RegisterImportedImageAsset;
+  }
+});

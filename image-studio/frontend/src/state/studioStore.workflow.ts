@@ -1,6 +1,7 @@
 import { supportsImageBackground } from "../../../../shared/kernel/requestModel.js";
 import { buildSizeSelection, nearestSupportedAspect, normalizeResolutionSelection } from "../components/panel/sizeCapabilities";
 import { normalizeEditKeep, toggleEditKeep, type EditKeepId } from "../lib/editKeep";
+import { historyReferencePaths, referenceFileName } from "../lib/historyReferences";
 import {
   addReferenceItem,
   defaultReferenceName,
@@ -63,6 +64,9 @@ export type WorkflowActions = {
   confirmReferenceSave: (name: string, category: ReferenceCategory) => Promise<void>;
   addReferenceFromFile: (file: File) => Promise<void>;
   useReference: (item: ReferenceItem) => Promise<void>;
+  // 把一条图生图记录用过的源图和参考图按原来的顺序放回输入框，换掉现在的。
+  // 一张都用不了时返回 false，输入框不动。
+  useHistoryReferences: (item: HistoryItem) => Promise<boolean>;
   updateReference: (id: string, patch: { name?: string; category?: ReferenceCategory }) => void;
   deleteReference: (id: string) => void;
   openReferenceManager: () => void;
@@ -273,6 +277,46 @@ export function createWorkflowActions(store: StateAdapter): WorkflowActions {
       });
       persistReferences(touchReferenceItem(store.getState().references, item.id, Date.now()));
       store.getState().pushToast(`已加入参考图:${item.name}`, "success");
+    },
+
+    async useHistoryReferences(item) {
+      const paths = historyReferencePaths(item);
+      if (paths.length === 0) return false;
+      // 文件被删了，或者是旧记录里应用目录外的路径（读不了），这两种都跳过。
+      const found = await Promise.all(paths.map(async (path) => {
+        const ref = await RegisterImportedImageAsset(path).catch(() => null);
+        return ref ? { path: ref.savedPath || path, ref } : null;
+      }));
+      const usable = found.filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+      if (usable.length === 0) {
+        store.getState().pushToast("这条记录的源图和参考图都用不了了：文件被移走，或者不在应用目录里", "warn", 6000);
+        return false;
+      }
+      // 取缩略图期间用户可能又改了参数，这里重新读一次。
+      const fresh = store.getState();
+      store.setState({
+        sources: usable.map(({ path, ref }) => ({
+          path,
+          name: referenceFileName(path),
+          size: 0,
+          previewUrl: ref.previewUrl,
+          previewWidth: ref.previewWidth,
+          previewHeight: ref.previewHeight,
+        })),
+        mode: "edit",
+        editSourceMode: "manual",
+        size: fresh.sources.length === 0 ? "auto" : fresh.size,
+        errorMessage: null,
+        errorCanRetry: false,
+        errorRawPath: null,
+      });
+      const skipped = paths.length - usable.length;
+      if (skipped > 0) {
+        store.getState().pushToast(`已放回 ${usable.length} 张，另外 ${skipped} 张用不了（文件被移走，或者不在应用目录里）`, "warn", 6000);
+      } else {
+        store.getState().pushToast(`已把 ${usable.length} 张图放回输入框`, "success");
+      }
+      return true;
     },
 
     updateReference(id, patch) {
