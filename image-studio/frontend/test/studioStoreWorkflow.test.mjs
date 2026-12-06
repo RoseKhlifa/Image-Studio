@@ -313,3 +313,28 @@ test("an ordinary run records which channel made the image", async () => {
   // Not a compare run: the grid carries no channel labels.
   assert.equal(store.getState().runSlots[store.getState().activeWorkspaceId].compare, undefined);
 });
+
+test("a scenario lands on the nearest ratio the model has and fills the prompt skeleton", async () => {
+  store.setState({ apiMode: "images", imageModelID: "gpt-image-1", sources: [], currentImage: null });
+  store.getState().applyScenario("storyboard");
+  const state = store.getState();
+  // 分镜是 16:9；gpt-image-1 没有 16:9，最接近的是 3:2，不能退回正方形。
+  assert.equal(state.size, "1536x1024");
+  assert.equal(state.mode, "edit");
+  assert.equal(state.editAutoAspectResolution, "");
+  assert.deepEqual(state.editKeep, ["person", "style"]);
+  assert.match(state.prompt, /【剧情内容，一句话】/);
+  assert.ok(state.toasts.some((toast) => /需要先添加图片/.test(toast.text)));
+});
+
+test("keep-unchanged constraints ride on edit prompts only", async () => {
+  store.setState({ editKeep: ["product"], prompt: "换成木纹背景", mode: "generate" });
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning && store.getState().history.length === 1);
+  assert.equal(requests[0].prompt, "换成木纹背景");
+
+  store.setState({ mode: "edit", sources: [{ path: "/tmp/source.png", name: "source.png", size: 0 }] });
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning && requests.length === 2);
+  assert.equal(requests[1].prompt, "换成木纹背景。保持商品不变：外形、比例、颜色、材质，以及包装上的文字和 Logo 都与原图一致。");
+});
