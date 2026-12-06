@@ -5,12 +5,14 @@ import { useStudioFields } from "../../../state/useStudioFields";
 import { BUILTIN_PROMPT_TEMPLATES, buildPromptHistoryEntries } from "../../../lib/promptTemplates";
 import { appendPromptTemplateText } from "../../../lib/promptTemplateInsert";
 import { Flyout, Seg, useFlyout, type SegOption } from "./wbPrimitives";
+import { WbScenarioList } from "./WbScenarioList";
 
 const WbTemplateManagerDialog = lazy(() => import("./WbTemplateManagerDialog").then((m) => ({ default: m.WbTemplateManagerDialog })));
 
-type TemplateTab = "templates" | "recent";
+type TemplateTab = "scenarios" | "templates" | "recent";
 
 const TABS: SegOption<TemplateTab>[] = [
+  { value: "scenarios", label: "场景" },
   { value: "templates", label: "模板" },
   { value: "recent", label: "用过的" },
 ];
@@ -19,7 +21,7 @@ const TABS: SegOption<TemplateTab>[] = [
 // prompts this workspace has already submitted.
 export function WbComposerTemplates() {
   const flyout = useFlyout();
-  const [tab, setTab] = useState<TemplateTab>("templates");
+  const [tab, setTab] = useState<TemplateTab>("scenarios");
   const [managerOpen, setManagerOpen] = useState(false);
 
   // Read the prompt on click instead of subscribing, so the tools row never
@@ -32,7 +34,7 @@ export function WbComposerTemplates() {
 
   return (
     <>
-      <button type="button" className="wb-btn-ghost" data-tip="模板和用过的提示词" {...flyout.anchorProps}>
+      <button type="button" className="wb-btn-ghost" data-tip="场景、模板和用过的提示词" {...flyout.anchorProps}>
         <BookOpenText className="wb-sm" />
         <span className="wb-t">模板</span>
       </button>
@@ -43,15 +45,17 @@ export function WbComposerTemplates() {
         side="top"
         align="end"
         role="dialog"
-        ariaLabel="模板和用过的提示词"
+        ariaLabel="场景、模板和用过的提示词"
         className="wb-tpl-fly"
       >
         <div className="wb-tpl-head">
           <Seg size="sm" fill ariaLabel="模板来源" value={tab} options={TABS} onChange={setTab} />
         </div>
-        <WbTemplateList tab={tab} onPick={append} />
+        {tab === "scenarios"
+          ? <WbScenarioList onPicked={flyout.close} />
+          : <WbTemplateList tab={tab} onPick={append} />}
         <div className="wb-tpl-foot">
-          <span className="wb-hint">点一下追加到提示词末尾</span>
+          <span className="wb-hint">{tab === "scenarios" ? "选一个自动设好参数和提示词" : "点一下追加到提示词末尾"}</span>
           <button
             type="button"
             className="wb-link"
@@ -74,7 +78,7 @@ export function WbComposerTemplates() {
 }
 
 // Mounted only while the flyout is open, so the lists stay unsubscribed otherwise.
-function WbTemplateList({ tab, onPick }: { tab: TemplateTab; onPick: (text: string) => void }) {
+function WbTemplateList({ tab, onPick }: { tab: Exclude<TemplateTab, "scenarios">; onPick: (text: string) => void }) {
   const { promptTemplates, promptHistory } = useStudioFields(["promptTemplates", "promptHistory"]);
   const items = tab === "templates"
     ? [
