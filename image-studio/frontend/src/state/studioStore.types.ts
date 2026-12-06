@@ -172,7 +172,7 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState 
   historyTimelineOpen: boolean;
   // 上游统计弹窗（工作台）。
   upstreamStatsOpen: boolean;
-  tool: "pan" | "mask" | "annotate";
+  tool: "pan" | "mask" | "annotate" | "outpaint";
   brushSize: number;
   brushMode: "paint" | "erase";
   annotationKind: "rect" | "arrow" | "freehand" | "text";

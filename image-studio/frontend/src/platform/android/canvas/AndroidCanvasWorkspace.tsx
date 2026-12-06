@@ -46,7 +46,8 @@ import { usePlatform } from "../../context";
 import { vibrateForPlatform } from "../bridge";
 import { AndroidCanvasStage, androidCanvasModeLabel } from "./AndroidCanvasStage";
 
-type CanvasTool = "pan" | "mask" | "annotate";
+// 安卓没有扩图入口,这里只是跟着 store 的 tool 放宽类型。
+type CanvasTool = "pan" | "mask" | "annotate" | "outpaint";
 type BrushMode = "paint" | "erase";
 
 export function AndroidCanvasWorkspace() {
