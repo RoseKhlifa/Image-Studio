@@ -1,0 +1,196 @@
+/* 改图辅助：保持不变、常用参考图（素材库）、场景模板。
+   颜色和控件都来自 workbench.css / wb-dialog.css，这里只排版。 */
+
+/* ---------- 保持不变 ---------- */
+/* 浮层只在打开时量一次尺寸，所以勾选时内容高度不能变：下面的约束预览是固定高度。 */
+.wb-keep-fly { width: 320px; padding: 0; overflow: hidden; }
+.wb-keep-list { padding: 4px; display: flex; flex-direction: column; }
+.wb-keep-row {
+  display: flex; align-items: flex-start; gap: 9px; width: 100%; padding: 7px 8px;
+  border-radius: var(--r-md); text-align: left; color: var(--fg);
+}
+.wb-keep-row:hover { background: var(--hover); }
+.wb-keep-box {
+  flex: none; width: 16px; height: 16px; margin-top: 1px; border-radius: var(--r-sm);
+  border: 1px solid color-mix(in srgb, var(--fg) 45%, transparent);
+  display: grid; place-items: center; color: var(--on-accent);
+}
+.wb-keep-row[aria-checked="true"] .wb-keep-box { background: var(--accent); border-color: var(--accent); }
+.wb-keep-row[aria-checked="true"] .wb-keep-box > .lucide { width: 12px; height: 12px; }
+.wb-keep-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.wb-keep-text > b { font-size: 12.5px; font-weight: 500; }
+.wb-keep-text > span { font-size: 11px; line-height: 1.45; color: var(--fg-3); }
+
+.wb-keep-prev {
+  height: 76px; margin: 0 8px 8px; padding: 7px 9px; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
+  font-size: 11px; line-height: 1.5; color: var(--fg-2); overflow-wrap: anywhere;
+}
+.wb-keep-prev > b { display: block; margin-bottom: 3px; font-weight: 500; color: var(--fg-3); }
+.wb-keep-prev.is-empty { display: grid; place-items: center; color: var(--fg-3); }
+.wb-keep-foot {
+  display: flex; align-items: flex-start; gap: 7px; padding: 7px 10px;
+  border-top: 1px solid var(--line); font-size: 11px; line-height: 1.5; color: var(--fg-3);
+}
+.wb-keep-foot > .lucide { flex: none; margin-top: 1px; color: var(--warn); }
+/* 摘要标签：勾了东西才出现，和别的 .wb-sum 一样是个小圆角按钮。 */
+.wb-sum.is-keep {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: var(--accent-soft); color: var(--accent);
+}
+.wb-sum.is-keep > .lucide { flex: none; }
+.wb-sum.is-keep:hover { background: color-mix(in srgb, var(--accent-soft), var(--accent) 12%); color: var(--accent); }
+
+/* ---------- 素材库浮层 ---------- */
+.wb-ref-fly { width: 356px; padding: 0; overflow: hidden; }
+.wb-ref-head { padding: 8px 8px 6px; border-bottom: 1px solid var(--line); }
+/* 缩略图是异步取回来的，列表给固定高度，浮层不会错位。 */
+.wb-ref-grid {
+  height: 228px; padding: 8px; display: grid; gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start;
+}
+.wb-ref-card { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--fg); }
+.wb-ref-card > .wb-ref-thumb {
+  position: relative; width: 100%; aspect-ratio: 1; border-radius: var(--r-md); overflow: hidden;
+  background: var(--track); box-shadow: 0 0 0 1px var(--line-2);
+}
+.wb-ref-card:hover > .wb-ref-thumb { box-shadow: 0 0 0 1px var(--accent-line); }
+.wb-ref-thumb > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wb-ref-thumb.is-missing { display: grid; place-items: center; color: var(--fg-3); }
+.wb-ref-card > .wb-ref-name {
+  font-size: 11px; line-height: 1.3; color: var(--fg-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.wb-ref-card:hover > .wb-ref-name { color: var(--fg); }
+/* 分类角标压在缩略图上，要自己的底色才看得清。 */
+.wb-ref-cat {
+  position: absolute; left: 3px; bottom: 3px; height: 15px; padding: 0 5px; border-radius: 8px;
+  background: rgb(0 0 0 / 0.58); color: #fff; font-size: 10px; line-height: 15px;
+}
+.wb-ref-empty {
+  grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 34px 18px; text-align: center;
+}
+.wb-ref-empty > .lucide { width: 22px; height: 22px; color: var(--fg-3); }
+.wb-ref-empty > b { font-size: 12.5px; font-weight: 500; color: var(--fg-2); }
+.wb-ref-empty > span { font-size: 11px; line-height: 1.6; color: var(--fg-3); }
+.wb-ref-foot {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 6px 8px; border-top: 1px solid var(--line);
+}
+
+/* 源图缩略图上的收藏按钮，和删除按钮一样悬停才出现。 */
+.wb-ref-star {
+  position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%;
+  display: grid; place-items: center; background: rgb(0 0 0 / 0.6); color: #fff; opacity: 0;
+}
+.wb-ref:hover .wb-ref-star, .wb-ref-star:focus-visible { opacity: 1; }
+.wb-ref-star > .lucide { width: 11px; height: 11px; }
+/* 历史缩略图上的收藏按钮。左上角是「图生图」角标、右上角是「同提示词 N 张」，
+   所以放右上角，遇到计数角标时往左让一格。 */
+.wb-tile-star {
+  position: absolute; top: 6px; right: 6px; z-index: 2; width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center; background: rgb(0 0 0 / 0.58); color: #fff; opacity: 0; cursor: pointer;
+}
+.wb-tile:has(.wb-b-count) .wb-tile-star { right: 46px; }
+.wb-tile:hover .wb-tile-star, .wb-tile-star:focus-visible { opacity: 1; }
+.wb-tile-star:hover { background: rgb(0 0 0 / 0.8); }
+.wb-tile-star > .lucide { width: 12px; height: 12px; }
+
+/* ---------- 素材库管理 ---------- */
+.wb-rl { display: flex; flex-direction: column; gap: 12px; }
+.wb-rl-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; }
+.wb-rl-item {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card);
+}
+.wb-rl-thumb {
+  position: relative; width: 44px; height: 44px; flex: none; border-radius: var(--r-md); overflow: hidden;
+  background: var(--track); box-shadow: 0 0 0 1px var(--line-2); display: grid; place-items: center;
+}
+.wb-rl-thumb > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wb-rl-thumb > .lucide { color: var(--fg-3); }
+.wb-rl-fields { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 8px; flex: 1; min-width: 0; }
+/* 固定宽度：只有丢文件的那行有字，各行的输入框才对得齐。 */
+.wb-rl-meta { width: 60px; flex: none; font-size: 11px; line-height: 1.3; color: var(--fg-3); }
+.wb-rl-miss { color: var(--warn); }
+.wb-rl-empty {
+  padding: 26px 16px; text-align: center; font-size: 12px; line-height: 1.7; color: var(--fg-3);
+  border: 1px dashed var(--line-2); border-radius: var(--r-md);
+}
+/* 控件要盖住全局的 input/select 样式，所以挂在 id 下面。 */
+:is(#wb-root, #wb-layer) .wb-rl-name { height: 28px; font-size: 12px; }
+:is(#wb-root, #wb-layer) .wb-rl-cat { height: 28px; font-size: 12px; }
+
+/* ---------- 收藏对话框 ---------- */
+.wb-rs { display: flex; flex-direction: column; gap: 14px; }
+.wb-rs-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ---------- 场景模板 ---------- */
+/* 浮层只在打开时量一次尺寸，这一页给固定高度，切页签时不会错位。 */
+.wb-scn-list { height: 300px; padding: 4px; }
+.wb-scn {
+  display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 7px 10px;
+  border-radius: var(--r-md); text-align: left; color: var(--fg);
+}
+.wb-scn:hover { background: var(--hover); }
+.wb-scn-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wb-scn-top > b { font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-scn-top > .wb-tag { flex: none; margin-left: auto; }
+.wb-scn > span {
+  font-size: 11.5px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
+}
+
+/* 空白画布上的场景卡片：克制一点，永远只占一行。
+   空状态是绝对定位居中的，多出一行卡片会把上面的图标和下面的一言挤出可视区。 */
+.wb-scn-cards { display: flex; flex-wrap: nowrap; justify-content: center; gap: 8px; margin-top: 4px; max-width: 100%; }
+.wb-scn-card {
+  display: flex; flex-direction: column; gap: 3px; flex: 0 1 148px; min-width: 0; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card);
+  box-shadow: var(--shadow-sm); text-align: left; color: var(--fg);
+}
+.wb-scn-card:hover { border-color: var(--accent-line); background: color-mix(in srgb, var(--card), var(--accent-soft) 60%); }
+.wb-scn-card > .lucide { width: 15px; height: 15px; color: var(--accent); }
+.wb-scn-card > b { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-scn-card > span {
+  font-size: 11px; line-height: 1.45; color: var(--fg-3);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.wb-scn-more { display: flex; justify-content: center; margin-top: 2px; }
+
+/* 全部场景对话框 */
+.wb-scn-dlg { display: flex; flex-direction: column; gap: 14px; }
+.wb-scn-grp { display: flex; flex-direction: column; gap: 6px; }
+.wb-scn-grp > .wb-lbl { padding-left: 2px; }
+.wb-scn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wb-scn-grid > .wb-scn { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); }
+
+/* 窄窗口：画布放不下四张卡片就少露一张，宁可少也不要挤成两行。 */
+@media (max-width: 1280px) {
+  .wb-scn-card:nth-child(4) { display: none; }
+}
+@media (max-width: 1040px) {
+  .wb-scn-card:nth-child(3) { display: none; }
+}
+/* 窗口矮的时候空状态本来就紧张（一言是贴着底边绝对定位的），
+   卡片让位给上面的说明，场景入口还在输入框的模板里。 */
+@media (max-height: 760px) {
+  .wb-scn-cards, .wb-scn-more { display: none; }
+}
+@media (max-width: 520px) {
+  .wb-ref-fly, .wb-keep-fly { width: calc(100vw - 24px); }
+  .wb-ref-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wb-scn-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- macOS ---------- */
+/* Mac 版的卡片靠细描边而不是边框，规则要比上面的通用规则更具体。 */
+html[data-platform="macos"] .wb-scn-card,
+html[data-platform="macos"] .wb-rl-item {
+  border: 0; box-shadow: 0 0 0 0.5px var(--line-2), 0 0.5px 1px rgb(0 0 0 / 0.04);
+}
+html.dark[data-platform="macos"] .wb-scn-card,
+html.dark[data-platform="macos"] .wb-rl-item { box-shadow: 0 0 0 0.5px var(--line-2); }
+html[data-platform="macos"] .wb-scn-grid > .wb-scn { border: 0; box-shadow: 0 0 0 0.5px var(--line-2); }
+html[data-platform="macos"] .wb-keep-box { border-radius: 3px; }
+html[data-platform="macos"] .wb-rl-empty { border-style: solid; box-shadow: 0 0 0 0.5px var(--line-2); border-color: transparent; }
