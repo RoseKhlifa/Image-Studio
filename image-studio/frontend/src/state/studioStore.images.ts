@@ -9,7 +9,8 @@ import {
   SaveImagePathAs,
 } from "../platform/runtime/host";
 import { saveImageForPlatform } from "../platform/android/bridge";
-import { historyReferencePaths, regenerateBlockReason } from "../lib/historyReferences";
+import { historyReferencePaths, regenerateBlockReason, regenerateUnusableMessage } from "../lib/historyReferences";
+import { readRuntimePlatformState } from "../platform";
 import { base64ToBlob } from "../lib/images";
 import { normalizeGIFFrameCount, normalizeGIFFrameDurationMs } from "../../../../shared/kernel/requestModel.js";
 import { clearHistoryStorage, removeHistoryItem } from "../lib/storage";
@@ -254,8 +255,12 @@ export function createImageActions(store: StateAdapter) {
         }
         const sources = await resolveHistoryReferenceSources(paths);
         if (sources.length < paths.length) {
+          const runtime = readRuntimePlatformState();
           store.getState().pushToast(
-            `这条记录有 ${paths.length - sources.length} 张源图或参考图用不了（文件被移走，或者不在应用目录里），没有重新生成。可以在详情里把还在的放回输入框再生成。`,
+            regenerateUnusableMessage(paths.length - sources.length, {
+              isAndroid: runtime.isAndroid,
+              canPutBack: runtime.isWindows || runtime.platform === "macos",
+            }),
             "warn",
             8000,
           );

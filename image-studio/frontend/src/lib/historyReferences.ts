@@ -44,6 +44,19 @@ export function referenceFileName(path: string): string {
   return base.replace(/-[0-9a-f]{12}(\.[A-Za-z0-9]+)$/, "$1");
 }
 
+/**
+ * 按记录重新生成时有图用不了的提示。安卓没有应用目录的限制，原因只会是文件没了；
+ * 把还在的图放回输入框的按钮只在桌面工作台（Windows、macOS）的详情里有。
+ */
+export function regenerateUnusableMessage(
+  count: number,
+  host: { isAndroid: boolean; canPutBack: boolean },
+): string {
+  const why = host.isAndroid ? "文件被移走或删掉了" : "文件被移走，或者不在应用目录里";
+  const hint = host.canPutBack ? "可以在详情里把还在的放回输入框再生成。" : "";
+  return `这条记录有 ${count} 张源图或参考图用不了（${why}），没有重新生成。${hint}`;
+}
+
 type CanvasDrafts = {
   maskDataURL: string | null;
   maskTargetPath: string | null;
