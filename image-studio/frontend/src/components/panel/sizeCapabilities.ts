@@ -449,6 +449,18 @@ export function buildReferenceResolutionSizeSelection(
   );
 }
 
+// 预先定好的比例（比如场景模板里的 16:9）在这个模型上没有时，换成它有的最接近的
+// 那个（gpt-image-1 上 16:9 → 3:2），而不是让 buildSizeSelection 退回正方形。
+export function nearestSupportedAspect(
+  aspect: Exclude<BuiltinAspectPreset, "auto">,
+  input: SizeCapabilityInput,
+): Exclude<BuiltinAspectPreset, "auto"> {
+  const allowed = allowedBuiltinAspectPresets(input);
+  if (allowed.includes(aspect)) return aspect;
+  const dims = BUILTIN_ASPECT_DIMENSIONS[aspect];
+  return nearestBuiltinAspect(dims.width, dims.height, allowed).value;
+}
+
 export function normalizeResolutionSelection(resolution: ResolutionPreset, input: SizeCapabilityInput): ResolutionPreset {
   const allowed = availableResolutionPresets(input);
   if (allowed.includes(resolution)) return resolution;

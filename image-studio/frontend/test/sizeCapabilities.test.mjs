@@ -322,3 +322,15 @@ test("reference resolution selection falls back to the nearest ratio the model s
   const dalle2 = { apiMode: "images", requestPolicy: "openai", imageModelID: "dall-e-2" };
   assert.equal(caps.buildReferenceResolutionSizeSelection("1k", { width: 1920, height: 1080 }, dalle2, []), "1024x1024");
 });
+
+test("a preset ratio the model lacks maps to the nearest one it has", () => {
+  const legacy = { apiMode: "images", requestPolicy: "openai", imageModelID: "gpt-image-1" };
+  assert.equal(caps.nearestSupportedAspect("16:9", legacy), "3:2");
+  assert.equal(caps.nearestSupportedAspect("9:16", legacy), "2:3");
+  assert.equal(caps.nearestSupportedAspect("2:3", legacy), "2:3");
+  const dalle3 = { apiMode: "images", requestPolicy: "openai", imageModelID: "dall-e-3" };
+  assert.equal(caps.nearestSupportedAspect("2:3", dalle3), "4:7");
+  assert.equal(caps.nearestSupportedAspect("16:9", dalle3), "7:4");
+  const flexible = { apiMode: "responses", requestPolicy: "openai", imageModelID: "gpt-image-2" };
+  assert.equal(caps.nearestSupportedAspect("16:9", flexible), "16:9");
+});
