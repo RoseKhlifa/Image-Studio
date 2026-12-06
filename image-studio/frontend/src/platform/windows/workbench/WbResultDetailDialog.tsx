@@ -17,14 +17,15 @@ import { useStudioFields } from "../../../state/useStudioFields";
 import type { HistoryItem } from "../../../types/domain";
 import { submitShortcutLabel } from "../../index";
 import { WbDialog } from "./WbDialog";
+import { WbResultReferences } from "./WbResultReferences";
 import { cx } from "./wbPrimitives";
 import "./wb-detail-dialogs.css";
 
 type ParameterRow = { label: string; value: string; mono?: boolean };
 
-// 生成详情：左边预览图（按住可以把原图拖到文件夹），右边参数、提示词和文件
-// 路径。由 WbDialogGates 在 store 的 resultDetail 不为空时挂载，历史菜单里的
-// 「详情」和画布的「详情」都走这里。
+// 生成详情：左边预览图（按住可以把原图拖到文件夹），右边参考图（图生图才有）、
+// 参数、提示词和文件路径。由 WbDialogGates 在 store 的 resultDetail 不为空时挂载，
+// 历史菜单里的「详情」和画布的「详情」都走这里。
 export function WbResultDetailDialog() {
   const { resultDetail, closeResultDetail, setField, pushToast } = useStudioFields([
     "resultDetail", "closeResultDetail", "setField", "pushToast",
@@ -137,6 +138,8 @@ export function WbResultDetailDialog() {
       </div>
 
       <div className="wb-rd-info wb-scroll">
+        <WbResultReferences item={detail} onUsed={closeResultDetail} />
+
         <section className="wb-rd-sec">
           <h3 className="wb-rd-h">参数</h3>
           <div className="wb-rd-kv">

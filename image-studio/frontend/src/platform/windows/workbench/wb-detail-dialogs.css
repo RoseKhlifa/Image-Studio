@@ -35,6 +35,29 @@
 /* 「用作下次提示词」是重点按钮，但要和同一行的 .wb-btn.is-sm 一样高。 */
 .wb-rd-acts > .wb-btn-primary.is-plain { height: 28px; padding: 0 12px; font-size: 12px; }
 
+/* 参考图：一行三格，图按原比例放进格子，左下角和输入框里一样标「源图 / 参考 N」，
+   每格下面是另存为和打开所在文件夹。 */
+.wb-rd-count { font-weight: 500; color: var(--fg-3); }
+.wb-rd-refs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wb-rd-ref { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wb-rd-ref-img {
+  position: relative; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--stage);
+}
+/* 图片铺满整格再按比例缩进去；放在文档流里的话竖图会把格子撑高、被裁掉。 */
+.wb-rd-ref-img > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.wb-rd-ref-fb {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 6px;
+  font-size: 11px; line-height: 1.4; color: var(--fg-3); text-align: center;
+}
+/* 压在图上，自己带深色底才看得清。 */
+.wb-rd-ref-badge {
+  position: absolute; left: 4px; bottom: 4px; display: inline-flex; align-items: center;
+  height: 16px; padding: 0 5px; border-radius: 8px; white-space: nowrap;
+  background: rgb(0 0 0 / 0.58); color: #fff; font-size: 10px; font-weight: 500;
+}
+.wb-rd-ref-acts { display: flex; justify-content: center; gap: 2px; }
+
 /* 参数清单：一行一个键值，键固定宽度，值长了就换行。 */
 .wb-rd-kv {
   display: flex; flex-direction: column; padding: 0 12px; user-select: text;
