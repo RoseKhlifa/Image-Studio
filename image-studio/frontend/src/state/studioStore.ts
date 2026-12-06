@@ -1,5 +1,6 @@
 import { mergeHistoryItems } from "../lib/history";
 import { createFailureAlertGate } from "../lib/failureAlert";
+import { cleanReferencePaths } from "../lib/historyReferences";
 import { create } from "zustand";
 import {
   DEFAULT_AUTO_RETRY_COUNT,
@@ -3249,6 +3250,8 @@ async function launchOneJob(
           const rd = [elapsedSec, ...store.getState().recentDurations].slice(0, 5);
           const willNotify = typeof document !== "undefined" && document.visibilityState !== "visible";
           const parentId = mode === "edit" ? (snapshot.sources[0]?.path || snapshot.currentImage?.savedPath) : undefined;
+          // 这次真正发出去的全部源图和参考图，详情里要能再看到、另存。
+          const sourcePaths = mode === "edit" ? cleanReferencePaths(payload.imagePaths) : [];
           const itemID = cryptoIDFallback();
           const fallbackB64 = typeof r.imageB64 === "string" ? r.imageB64 : "";
           const previewItem: HistoryItem = {
@@ -3288,6 +3291,7 @@ async function launchOneJob(
             upstreamProfileId: servedBy.profileId || undefined,
             upstreamName: servedBy.profileName || undefined,
             upstreamModel: servedModel || undefined,
+            sourcePaths: sourcePaths.length > 0 ? sourcePaths : undefined,
             savedPath: r.savedPath,
             rawPath: r.rawPath,
           };

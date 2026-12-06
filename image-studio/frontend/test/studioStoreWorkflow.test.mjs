@@ -67,7 +67,7 @@ function startJob(options) {
         emitLocalEvent(`error:${options.requestedJobId}`, { message: "HTTP 503" });
       } else {
         emitLocalEvent(`result:${options.requestedJobId}`, {
-          mode: "generate", prompt: options.prompt, outputFormat: "png", imageB64: "AQID",
+          mode: options.mode === "edit" ? "edit" : "generate", prompt: options.prompt, outputFormat: "png", imageB64: "AQID",
           savedPath: `/tmp/fixture-${options.requestedJobId}.png`,
         });
       }
@@ -337,4 +337,30 @@ test("keep-unchanged constraints ride on edit prompts only", async () => {
   await store.getState().submit();
   await waitFor(() => !store.getState().isRunning && requests.length === 2);
   assert.equal(requests[1].prompt, "换成木纹背景。保持商品不变：外形、比例、颜色、材质，以及包装上的文字和 Logo 都与原图一致。");
+});
+
+test("an edit result remembers every image it was made from, in request order", async () => {
+  store.setState({
+    mode: "edit",
+    sources: [
+      { path: "/tmp/source.png", name: "source.png", size: 0 },
+      { path: "/tmp/ref-a.png", name: "ref-a.png", size: 0 },
+      { path: "/tmp/ref-b.png", name: "ref-b.png", size: 0 },
+    ],
+  });
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning && store.getState().history.length === 1);
+  const [item] = store.getState().history;
+  assert.deepEqual(requests[0].imagePaths, ["/tmp/source.png", "/tmp/ref-a.png", "/tmp/ref-b.png"]);
+  assert.deepEqual(item.sourcePaths, ["/tmp/source.png", "/tmp/ref-a.png", "/tmp/ref-b.png"]);
+  assert.equal(item.parentId, "/tmp/source.png");
+  // 落盘再读回来也还在。
+  const [stored] = await storage.loadAllHistory();
+  assert.deepEqual(stored.sourcePaths, item.sourcePaths);
+
+  // 文生图不记。
+  store.setState({ mode: "generate", sources: [] });
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning && store.getState().history.length === 2);
+  assert.equal(store.getState().history[0].sourcePaths, undefined);
 });
