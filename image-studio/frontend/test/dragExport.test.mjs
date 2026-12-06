@@ -227,6 +227,7 @@ test("internal history drag payload round-trips through dataTransfer", async () 
     size: "1024x1024",
     quality: "medium",
     createdAt: 123,
+    sourcePaths: ["/tmp/source.png", "/tmp/ref.png"],
     savedPath: "/tmp/cat.png",
   });
   assert.deepEqual(dragExport.readInternalHistoryItemDragData(dataTransfer), {
@@ -240,6 +241,7 @@ test("internal history drag payload round-trips through dataTransfer", async () 
     size: "1024x1024",
     quality: "medium",
     createdAt: 123,
+    sourcePaths: ["/tmp/source.png", "/tmp/ref.png"],
     savedPath: "/tmp/cat.png",
   });
 });
