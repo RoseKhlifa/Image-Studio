@@ -48,3 +48,18 @@ test("regeneration is held back only by canvas drafts that belong to another ima
   assert.match(refs.regenerateBlockReason({ ...clean, strokes: [{}], sources: [{ path: "/b.png" }] }, "/a.png"), /蒙版/);
   assert.match(refs.regenerateBlockReason({ ...clean, annotations: [{}] }, "/a.png"), /标注/);
 });
+
+test("the hint for unusable images fits the platform", () => {
+  const workbench = refs.regenerateUnusableMessage(2, { isAndroid: false, canPutBack: true });
+  assert.match(workbench, /2 张源图或参考图用不了/);
+  assert.match(workbench, /不在应用目录里/);
+  assert.match(workbench, /在详情里把还在的放回输入框/);
+  // Linux 的旧界面，详情里没有放回按钮。
+  const linux = refs.regenerateUnusableMessage(1, { isAndroid: false, canPutBack: false });
+  assert.match(linux, /不在应用目录里/);
+  assert.doesNotMatch(linux, /放回输入框/);
+  // 安卓没有应用目录的限制，也没有放回按钮。
+  const android = refs.regenerateUnusableMessage(1, { isAndroid: true, canPutBack: false });
+  assert.match(android, /1 张源图或参考图用不了（文件被移走或删掉了）/);
+  assert.doesNotMatch(android, /应用目录|放回输入框/);
+});
