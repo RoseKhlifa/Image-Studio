@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { describeUpstreamError, upstreamErrorHeadline } from "../src/lib/upstreamErrors.ts";
+import { describeUpstreamError, upstreamErrorHeadline, upstreamErrorKindFromMessage } from "../src/lib/upstreamErrors.ts";
+
+// A relay in front of ChatGPT's image tool turns its refusal into an SSE
+// error event, after a few empty keep-alive events. The Go client puts the
+// message and the code in front, and the raw stream follows.
+function policyRefusal(message) {
+  const event = JSON.stringify({ error: { type: "invalid_request_error", message, code: "upstream_policy_refusal_text" } });
+  return `接口返回错误:${message} (code: upstream_policy_refusal_text, type: invalid_request_error)${"\n\ndata: {}".repeat(6)}\n\nevent: upstream_error\ndata: ${event}\n`;
+}
+const POLICY_REFUSAL_EN = "We’re so sorry, but the image we created may violate our content policies. If you think we got it wrong, please retry or edit your prompt. (request id: 2026120512345678901234567)";
+const POLICY_REFUSAL_ZH = "非常抱歉，生成的图片可能违反了我们的内容政策。如果你认为此判断有误，请重试或修改提示语。 (request id: 2026120512345678901234567)";
 
 // Real error texts as they reach the frontend, grouped by what the user should
 // be told. Bodies are copied from provider docs and relay (new-api / one-api)
@@ -70,6 +80,10 @@ const CASES = {
     "🚫 上游内容政策拦截 (content_policy_violation)",
     "上游返回 400:Your request was rejected by the safety system. If you believe this is an error, contact us at help.openai.com and include the request ID req_abc. (code: moderation_blocked)",
     '上游返回 HTTP 400: {"error":{"message":"sensitive words detected","type":"new_api_error","code":"sensitive_words_detected"}}',
+    policyRefusal(POLICY_REFUSAL_EN),
+    policyRefusal(POLICY_REFUSAL_ZH),
+    // The wording alone is enough, without the relay's code.
+    `接口返回错误:${POLICY_REFUSAL_EN} (type: invalid_request_error)`,
   ],
   org_verification: [
     "上游返回 403:Your organization must be verified to use the model `gpt-image-1`. Please go to: https://platform.openai.com/settings/organization/general and click on Verify Organization. If you just verified, it can take up to 15 minutes for access to propagate.",
@@ -209,4 +223,13 @@ test("links and request paths in a message do not count as keywords", () => {
   assert.equal(describeUpstreamError("上游返回 429:Please try again in 20s. See https://platform.openai.com/account/billing").kind, "rate_limited");
   // "/v1/models" in the probe's text is a path, not a model error.
   assert.equal(describeUpstreamError("上游 /v1/models 返回 404: Not Found").kind, "endpoint_unsupported");
+});
+
+test("a saved error is read again from its wording, not from its status", () => {
+  assert.equal(upstreamErrorKindFromMessage(policyRefusal(POLICY_REFUSAL_EN)), "content_blocked");
+  assert.equal(upstreamErrorKindFromMessage("post: Post \"https://api.example.top/v1/responses\": context deadline exceeded"), "network_timeout");
+  assert.equal(describeUpstreamError("上游返回 HTTP 400").kind, "bad_request");
+  assert.equal(upstreamErrorKindFromMessage("上游返回 HTTP 400"), null);
+  assert.equal(upstreamErrorKindFromMessage("context canceled"), null);
+  assert.equal(upstreamErrorKindFromMessage(""), null);
 });

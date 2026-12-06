@@ -12,7 +12,7 @@
 // regex lookbehind.
 
 import { deriveResolutionPreset } from "../components/panel/sizeCapabilities.ts";
-import { describeUpstreamError, upstreamErrorStatus } from "./upstreamErrors.ts";
+import { describeUpstreamError, upstreamErrorKindFromMessage, upstreamErrorStatus } from "./upstreamErrors.ts";
 
 export type UpstreamRunOutcome = "success" | "failure" | "cancelled";
 export type UpstreamPriceTier = "1K" | "2K" | "4K";
@@ -140,10 +140,12 @@ export function normalizeUpstreamRun(raw: unknown): UpstreamRun | null {
   if (firstFrameMs !== undefined) run.firstFrameMs = firstFrameMs;
   if (o.fallback === true) run.fallback = true;
   if (outcome === "failure") {
-    run.errorKind = textField(o.errorKind) || "unknown";
+    const error = textField(o.error);
+    // 认报错的规则会补充：读回来时按现在的规则把原文再认一遍，旧记录也跟着改正。
+    // 只按报错内容认，不按状态码：存下来的原文截断过，单凭状态码认出的未必比当时存的准。
+    run.errorKind = upstreamErrorKindFromMessage(error) ?? (textField(o.errorKind) || "unknown");
     const status = Math.round(Number(o.status));
     if (status >= 100 && status <= 599) run.status = status;
-    const error = textField(o.error);
     if (error) run.error = error;
   }
   return run;

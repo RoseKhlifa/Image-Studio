@@ -89,7 +89,7 @@ const COPY: Record<UpstreamErrorKind, { title: string; hint: string; fix?: Upstr
   },
   content_blocked: {
     title: "内容被审核拦截",
-    hint: "提示词或参考图触发了上游的内容审核。换个说法、去掉敏感元素或换一张参考图再试。",
+    hint: "提示词或参考图触发了上游的内容审核，通常是涉及色情、暴力等内容。换个说法、去掉敏感元素或换一张参考图再试。",
   },
   org_verification: {
     title: "需要组织验证",
@@ -239,13 +239,23 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+const codePatterns = new Map<string, RegExp>();
+
+function codePattern(name: string): RegExp {
+  let pattern = codePatterns.get(name);
+  if (!pattern) {
+    pattern = new RegExp(`(?:^|[^a-z0-9_])${escapeRegExp(name)}(?![a-z0-9_])`);
+    codePatterns.set(name, pattern);
+  }
+  return pattern;
+}
+
 // A code counts when the body carries it, or when the text names it: the Go
 // client writes "(code: insufficient_quota)" after a message. Only names with
 // a separator are looked for in the text; a bare word like "unavailable" is
 // too common to mean anything there.
 function hasCode(p: Parsed, ...names: string[]): boolean {
-  return names.some((name) => p.codes.includes(name)
-    || (/[_:-]/.test(name) && new RegExp(`(?:^|[^a-z0-9_])${escapeRegExp(name)}(?![a-z0-9_])`).test(p.text)));
+  return names.some((name) => p.codes.includes(name) || (/[_:-]/.test(name) && codePattern(name).test(p.text)));
 }
 
 type Rule = [UpstreamErrorKind, (p: Parsed) => boolean];
@@ -280,9 +290,12 @@ const MESSAGE_RULES: Rule[] = [
     hasCode(p, "unsupported_country_region_territory", "failed_precondition")
     || /country, region,? or territory not supported|user location is not supported|not available in your (?:country|region|location)|(?:region|country) (?:is )?not supported|不支持.{0,8}(?:地区|国家)|(?:地区|国家).{0,8}不支持/.test(p.text)],
   ["org_verification", (p) => /must be verified to use|verify (?:your )?organization|organization (?:verification|must be verified|is not verified)/.test(p.text)],
+  // Relays in front of ChatGPT's image tool send its refusal ("may violate our
+  // content policies") as invalid_request_error with their own code; without
+  // this rule it would read as a bad request.
   ["content_blocked", (p) =>
-    hasCode(p, "moderation_blocked", "content_policy_violation", "content_filter", "sensitive_words_detected", "request_rejected", "response_rejected", "prompt_blocked", "responsibleaipolicyviolation", "image_safety")
-    || /safety system|rejected by (?:the |our )?safety|content policy|content management policy|sensitive words detected|(?:block|finish)_?reason"?\s*[:=]\s*"?(?:safety|prohibited_content|image_safety|blocklist)|内容审核|内容政策|内容安全|敏感词|内容违规|违规内容|请求被策略拒绝|回复被策略中止|审核未通过/.test(p.text)],
+    hasCode(p, "moderation_blocked", "content_policy_violation", "content_filter", "sensitive_words_detected", "request_rejected", "response_rejected", "prompt_blocked", "responsibleaipolicyviolation", "image_safety", "upstream_policy_refusal_text")
+    || /safety system|rejected by (?:the |our )?safety|content polic(?:y|ies)|content management policy|sensitive words detected|(?:block|finish)_?reason"?\s*[:=]\s*"?(?:safety|prohibited_content|image_safety|blocklist)|内容审核|内容政策|内容安全|敏感词|内容违规|违规内容|请求被策略拒绝|回复被策略中止|审核未通过/.test(p.text)],
   ["permission_denied", (p) =>
     hasCode(p, "permission_denied", "permission-denied", "permission_error", "access_denied", "forbidden")
     || /用户已被封禁|has been banned|account (?:has been )?(?:suspended|disabled|deactivated)|\bip\b.{0,40}not allowed|不在令牌允许访问的列表|只能在指定网段使用|无权访问.{0,24}分组|分组.{0,24}已被弃用|access denied|not authorized|\bforbidden\b/.test(p.text)],
@@ -341,16 +354,23 @@ function isLocalFailure(p: Parsed): boolean {
   return p.status === undefined && p.codes.length === 0 && !/返回/.test(p.text);
 }
 
+// The first rule that matches, or null. The status rules come last and only
+// when asked for.
+function classify(text: string, byStatus: boolean): { kind: UpstreamErrorKind; parsed: Parsed } | null {
+  const parsed = parse(text);
+  if (LEAVE_AS_IS.test(parsed.text)) return null;
+  const rules = isLocalFailure(parsed) ? [...NETWORK_RULES, ...MESSAGE_RULES] : MESSAGE_RULES;
+  const match = rules.find(([, test]) => test(parsed)) ?? (byStatus ? STATUS_RULES.find(([, test]) => test(parsed)) : undefined);
+  return match ? { kind: match[0], parsed } : null;
+}
+
 // Returns null when nothing matches; callers then show the raw text as is.
 export function describeUpstreamError(raw: string | null | undefined): UpstreamErrorInfo | null {
   const text = String(raw ?? "").trim();
   if (!text) return null;
-  const parsed = parse(text);
-  if (LEAVE_AS_IS.test(parsed.text)) return null;
-  const rules = isLocalFailure(parsed) ? [...NETWORK_RULES, ...MESSAGE_RULES, ...STATUS_RULES] : [...MESSAGE_RULES, ...STATUS_RULES];
-  const match = rules.find(([, test]) => test(parsed));
-  if (!match) return null;
-  const kind = match[0];
+  const found = classify(text, true);
+  if (!found) return null;
+  const { kind, parsed } = found;
   const copy = COPY[kind];
   return {
     kind,
@@ -360,6 +380,14 @@ export function describeUpstreamError(raw: string | null | undefined): UpstreamE
     ...(parsed.status ? { status: parsed.status } : {}),
     raw: text,
   };
+}
+
+// What the current rules read from the wording of a saved error, leaving the
+// status out. Saved texts are cut short, so a kind that rests on the status
+// alone may be worse than the one saved with the full text; null then.
+export function upstreamErrorKindFromMessage(raw: string | null | undefined): UpstreamErrorKind | null {
+  const text = String(raw ?? "").trim();
+  return text ? classify(text, false)?.kind ?? null : null;
 }
 
 // One line for toasts and notifications: the title, plus the status when

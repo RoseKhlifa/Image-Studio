@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   createUpstreamRunTracker,
   failureFields,
+  normalizeUpstreamRun,
   priceTierForSize,
   upstreamHost,
   upstreamKey,
@@ -195,4 +196,20 @@ test("failure fields keep unknown errors and their status, and cut long texts", 
   assert.equal(long.errorKind, "server_error");
   assert.ok(long.error.length <= 301);
   assert.deepEqual(failureFields(""), { errorKind: "unknown" });
+});
+
+test("failures saved by an earlier version are read with the current rules", () => {
+  const saved = (fields) => normalizeUpstreamRun({ id: "j1#1", jobId: "j1", at: 1_733_312_345_678, outcome: "failure", size: "1024x1024", ...fields });
+  // v1.7.0 took this refusal for a bad request.
+  const refusal = failureFields(
+    "接口返回错误:We’re so sorry, but the image we created may violate our content policies. If you think we got it wrong, please retry or edit your prompt. (request id: 2026120512345678901234567) (code: upstream_policy_refusal_text, type: invalid_request_error)"
+      + "\n\ndata: {}".repeat(6),
+  );
+  assert.ok(refusal.error.endsWith("…"), "the saved text is cut short");
+  assert.equal(saved({ ...refusal, errorKind: "bad_request" }).errorKind, "content_blocked");
+  // The status alone does not overrule what was saved from the full text.
+  assert.equal(saved({ errorKind: "content_blocked", status: 400, error: '上游返回 HTTP 400: {"error":{"message":"' }).errorKind, "content_blocked");
+  // Nothing to go on: the saved kind stays.
+  assert.equal(saved({ errorKind: "rate_limited", error: "something odd" }).errorKind, "rate_limited");
+  assert.equal(saved({}).errorKind, "unknown");
 });
