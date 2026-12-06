@@ -42,6 +42,9 @@ import type {
 } from "../types/domain";
 import type { RunningJobMeta } from "./workspaceRuntime";
 import type { RunSlotFailures } from "./runGridSlots";
+import type { CompareState } from "./studioStore.compare";
+import type { OutpaintState } from "./studioStore.outpaint";
+import type { WorkflowState } from "./studioStore.workflow";
 
 // 一次运行的格子布局。画布网格的格子数在运行开始时定下来,中途有任务结束也
 // 不会缩小;失败的任务按格子序号记一行原因,跑完之后网格还能把它留在原位。
@@ -98,7 +101,9 @@ export interface UndoEntry {
   redo: (s: StudioState) => Partial<StudioState>;
 }
 
-export interface StudioState {
+// 对比出图、改图辅助（保持不变、常用参考图、场景）和扩图各自的字段和动作在
+// 自己的模块里定义（studioStore.compare / .workflow / .outpaint）。
+export interface StudioState extends CompareState, WorkflowState, OutpaintState {
   apiKey: string;
   mode: Mode;
   prompt: string;

@@ -6,6 +6,7 @@ import { useStudioFields } from "../../../state/useStudioFields";
 import { submitKeyCapLabel } from "../../index";
 import { useWorkbenchLayout, type InspectorTarget } from "./workbenchLayout";
 import { WbComposerModel } from "./WbComposerModel";
+import { WbWorkflowChips } from "./WbWorkflowChips";
 
 type SummaryField = Exclude<(typeof COMPOSE_MODEL_FIELDS)[number], "prompt">;
 
@@ -57,6 +58,7 @@ export function WbComposerBottom() {
             {chip.label}
           </button>
         ))}
+        <WbWorkflowChips />
       </div>
       <div className="wb-cmp-go">
         <WbComposerChars />

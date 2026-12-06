@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import {
-  ChevronDown, Columns2, Copy, Crop, Download, Ellipsis, Expand, FlipHorizontal2, FlipVertical2, FolderOpen,
+  BookmarkPlus, ChevronDown, Columns2, Copy, Crop, Download, Ellipsis, Expand, FlipHorizontal2, FlipVertical2, FolderOpen,
   Hand, Image as ImageIcon, Info, Link, Maximize, Minimize, Paintbrush, PanelLeft, PanelRight,
   Redo2, RotateCcwSquare, RotateCwSquare, Scan, SquareDashed, Undo2, X,
 } from "lucide-react";
@@ -74,7 +74,7 @@ export function WbCanvasToolbar() {
     batchResults, resultGridOpen, openResultGrid, closeResultGrid,
     compareB, setCompareB, fullscreen, toggleFullscreen,
     setField, activateMaskTool, saveCurrentImageAs,
-    rotateCurrent, flipCurrent, cropToRect, reuseAsSource, openResultDetail,
+    rotateCurrent, flipCurrent, cropToRect, reuseAsSource, openResultDetail, saveImageToReferences,
   } = useStudioFields([
     "currentImage", "tool", "provider", "batchProcess",
     "undoStack", "redoStack", "undo", "redo",
@@ -82,7 +82,7 @@ export function WbCanvasToolbar() {
     "batchResults", "resultGridOpen", "openResultGrid", "closeResultGrid",
     "compareB", "setCompareB", "fullscreen", "toggleFullscreen",
     "setField", "activateMaskTool", "saveCurrentImageAs",
-    "rotateCurrent", "flipCurrent", "cropToRect", "reuseAsSource", "openResultDetail",
+    "rotateCurrent", "flipCurrent", "cropToRect", "reuseAsSource", "openResultDetail", "saveImageToReferences",
   ]);
   const xform = useFlyout();
   const more = useFlyout();
@@ -313,6 +313,15 @@ export function WbCanvasToolbar() {
             }}
           >
             以这张图继续编辑
+          </MenuItem>
+          <MenuItem
+            icon={<BookmarkPlus />}
+            onSelect={() => {
+              more.close();
+              if (currentImage) saveImageToReferences(currentImage);
+            }}
+          >
+            加入常用参考图
           </MenuItem>
           <MenuItem
             icon={<Info />}

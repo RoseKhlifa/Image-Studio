@@ -227,6 +227,10 @@ import { createAppUpdateActions } from "./studioStore.appUpdate";
 import { createConfigBackupActions } from "./studioStore.configBackup";
 import { createWorkspaceActions } from "./studioStore.workspaces";
 import { createImageActions } from "./studioStore.images";
+import { createCompareActions, initialCompareState } from "./studioStore.compare";
+import { createOutpaintActions, initialOutpaintState } from "./studioStore.outpaint";
+import { createWorkflowActions, initialWorkflowState } from "./studioStore.workflow";
+import { applyEditKeep } from "../lib/editKeep";
 import { saveHistoryItemToDirectory, saveHistoryItemToDirectoryAs } from "../lib/saveResultImage";
 import { describeUpstreamError, upstreamErrorHeadline } from "../lib/upstreamErrors";
 import { createUpstreamRunTracker, upstreamHost, type UpstreamRun, type UpstreamTarget } from "../lib/upstreamRuns";
@@ -790,7 +794,24 @@ const configBackupActions = createConfigBackupActions(
   },
 );
 
+const moduleStore = {
+  getState: () => useStudioStore.getState(),
+  setState: (patch: Partial<StudioState> | ((state: StudioState) => Partial<StudioState>)) => {
+    if (typeof patch === "function") {
+      useStudioStore.setState((state) => patch(state));
+      return;
+    }
+    useStudioStore.setState(patch);
+  },
+};
+const compareActions = createCompareActions(moduleStore);
+const workflowActions = createWorkflowActions(moduleStore);
+const outpaintActions = createOutpaintActions(moduleStore);
+
 export const useStudioStore = create<StudioState>((set, get) => ({
+  ...initialCompareState(),
+  ...initialWorkflowState(),
+  ...initialOutpaintState(),
   apiKey: "",
   mode: "generate",
   prompt: "",
@@ -1605,6 +1626,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     if (styleSuffix) {
       augmentedPrompt = `${augmentedPrompt}, ${styleSuffix}`;
     }
+    // 图生图勾了「保持不变」的部分，约束写在提示词末尾。
+    augmentedPrompt = applyEditKeep(augmentedPrompt, s.editKeep, s.mode);
 
     const normalizedBaseSize = normalizeSizeSelection(s.size, {
       apiMode: s.apiMode,
@@ -2948,6 +2971,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   },
 
   importImageFile: async (file) => imageActions.importImageFile(file),
+
+  // 对比出图、改图辅助和扩图的动作，各在自己的模块里。
+  ...compareActions,
+  ...workflowActions,
+  ...outpaintActions,
 }));
 
 // Fire one job (concurrent member of a batch). Registers its own EventsOn
