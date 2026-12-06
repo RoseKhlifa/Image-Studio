@@ -2,7 +2,9 @@ package backend
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -50,6 +52,77 @@ func (s *Service) ImportImageFromB64(imageB64, suggestedName string) (ImportedIm
 		return ImportedImage{}, fmt.Errorf("write import file: %w", err)
 	}
 	return ImportedImage{Path: full}, nil
+}
+
+// adoptPickedImage keeps a source image picked in the file dialog readable
+// later. History records the paths a job used, and the detail view can only
+// preview or save files inside the managed folders, so a file from anywhere
+// else is copied into imports first, as drag-and-drop and paste already do.
+// The copy is named after the original file plus a content hash, so picking
+// the same file again reuses it instead of piling up duplicates. Files that
+// already sit in the managed folders are used where they are.
+func (s *Service) adoptPickedImage(path string) (string, error) {
+	if allowed, err := s.ensureManagedReadablePath(path, managedImageFile); err == nil {
+		return allowed, nil
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() || info.Size() <= 0 {
+		return "", errors.New("不是有效的图片文件")
+	}
+	if info.Size() > maxDialogReadBytes {
+		return "", fmt.Errorf("图片超过 %dMB", maxDialogReadBytes/(1024*1024))
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	base := filepath.Base(path)
+	ext := guessExt(base, data)
+	if ext == ".png" && !hasPNGSignature(data) {
+		// guessExt falls back to .png for bytes it cannot place. Leave such a
+		// file where it is rather than copy it under the wrong extension.
+		return "", errors.New("无法识别的图片格式")
+	}
+	dir, err := importsDir()
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dir, secureDirMode); err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	full := filepath.Join(dir, sanitiseName(base)+"-"+hex.EncodeToString(sum[:6])+ext)
+	if existing, statErr := os.Stat(full); statErr != nil || !existing.Mode().IsRegular() || existing.Size() != int64(len(data)) {
+		// Write next to the target and rename, so a failed write never leaves
+		// a half-written file under the name later picks would reuse.
+		tmp, err := os.CreateTemp(dir, ".pick-*")
+		if err != nil {
+			return "", err
+		}
+		tmpPath := tmp.Name()
+		_, writeErr := tmp.Write(data)
+		if closeErr := tmp.Close(); writeErr == nil {
+			writeErr = closeErr
+		}
+		if writeErr == nil {
+			writeErr = os.Chmod(tmpPath, secureFileMode)
+		}
+		if writeErr == nil {
+			writeErr = os.Rename(tmpPath, full)
+		}
+		if writeErr != nil {
+			_ = os.Remove(tmpPath)
+			return "", fmt.Errorf("write import file: %w", writeErr)
+		}
+	}
+	return s.ensureManagedReadablePath(full, managedImageFile)
+}
+
+func hasPNGSignature(data []byte) bool {
+	return len(data) >= 8 && data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G'
 }
 
 // sanitiseName produces a filename-safe stem from a user-supplied filename.
