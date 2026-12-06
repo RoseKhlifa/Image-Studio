@@ -439,8 +439,10 @@ export function buildReferenceResolutionSizeSelection(
       return buildSizeSelection(buildCustomAspectValue(customReference.id), resolution, input, ratios);
     }
   }
+  // 只在这个模型支持的比例里挑：16:9 的图在只认 1:1、3:2、2:3 的模型上应该出 3:2，
+  // 而不是因为 16:9 不在列表里退回默认的正方形。
   return buildSizeSelection(
-    nearestBuiltinAspect(reference.width, reference.height).value,
+    nearestBuiltinAspect(reference.width, reference.height, allowedBuiltinAspectPresets(input)).value,
     resolution,
     input,
     customRatios,
@@ -538,13 +540,14 @@ function findMatchingCustomAspect(width: number, height: number, customRatios: C
   return best && bestDistance <= CUSTOM_ASPECT_TOLERANCE ? best : null;
 }
 
-function nearestBuiltinAspect(width: number, height: number): {
+function nearestBuiltinAspect(width: number, height: number, allowed?: readonly BuiltinAspectPreset[]): {
   value: Exclude<BuiltinAspectPreset, "auto">;
   distance: number;
 } {
   let bestValue: Exclude<BuiltinAspectPreset, "auto"> = DEFAULT_ASPECT_FROM_AUTO;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (const [value, dims] of Object.entries(BUILTIN_ASPECT_DIMENSIONS) as Array<[Exclude<BuiltinAspectPreset, "auto">, { width: number; height: number }]>) {
+    if (allowed && !allowed.includes(value)) continue;
     const distance = aspectRatioDistance(width, height, dims.width, dims.height);
     if (distance < bestDistance) {
       bestValue = value;

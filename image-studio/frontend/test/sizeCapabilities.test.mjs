@@ -311,3 +311,14 @@ test("reference resolution selection can use source image ratio directly", () =>
     "3312x2496",
   );
 });
+
+test("reference resolution selection falls back to the nearest ratio the model supports", () => {
+  const legacy = { apiMode: "images", requestPolicy: "openai", imageModelID: "gpt-image-1" };
+  assert.equal(caps.buildReferenceResolutionSizeSelection("1k", { width: 1920, height: 1080 }, legacy, []), "1536x1024");
+  assert.equal(caps.buildReferenceResolutionSizeSelection("1k", { width: 1080, height: 1920 }, legacy, []), "1024x1536");
+  assert.equal(caps.buildReferenceResolutionSizeSelection("1k", { width: 1100, height: 1000 }, legacy, []), "1024x1024");
+  const dalle3 = { apiMode: "images", requestPolicy: "openai", imageModelID: "dall-e-3" };
+  assert.equal(caps.buildReferenceResolutionSizeSelection("1k", { width: 1920, height: 1080 }, dalle3, []), "1792x1024");
+  const dalle2 = { apiMode: "images", requestPolicy: "openai", imageModelID: "dall-e-2" };
+  assert.equal(caps.buildReferenceResolutionSizeSelection("1k", { width: 1920, height: 1080 }, dalle2, []), "1024x1024");
+});
