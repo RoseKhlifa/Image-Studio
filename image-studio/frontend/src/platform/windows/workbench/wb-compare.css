@@ -1,0 +1,44 @@
+/* 输入框底部的「对比」按钮和它的面板（多渠道对比）。
+   颜色、复选框、开关都来自 workbench.css / wb-save-dialogs.css，macOS 的外观由
+   mac-workbench.css 统一改，这里只排版。 */
+
+/* 和右边的模型切换是同一种描边小按钮；开着时换成强调色，渠道不够两个时是警示色。 */
+.wb-cmp-vs {
+  display: inline-flex; align-items: center; gap: 5px; height: 28px; flex: none;
+  padding: 0 9px 0 8px; border-radius: var(--r-md); border: 1px solid var(--line);
+  font-size: 11.5px; color: var(--fg-2); white-space: nowrap;
+}
+.wb-cmp-vs:hover, .wb-cmp-vs[aria-expanded="true"] { background: var(--hover); border-color: var(--line-2); color: var(--fg); }
+.wb-cmp-vs.is-on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+.wb-cmp-vs.is-warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 45%, transparent); color: var(--warn); }
+.wb-cmp-vs .wb-num { font-family: var(--font-num); font-weight: 600; }
+@container wb-cmp (max-width: 470px) { .wb-cmp-vs > span:not(.wb-num) { display: none; } }
+
+/* ---------- 面板 ---------- */
+.wb-pop.wb-vs-fly { width: 360px; padding: 0; overflow: hidden; }
+.wb-vs-head { display: flex; align-items: flex-start; gap: 12px; padding: 12px 12px 10px; border-bottom: 1px solid var(--line); }
+.wb-vs-title { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.wb-vs-title b { font-size: 13px; font-weight: 600; color: var(--fg); }
+.wb-vs-title span { font-size: 11.5px; line-height: 1.5; color: var(--fg-3); }
+.wb-vs-head .wb-switch { flex: none; margin-top: 1px; }
+
+/* 渠道多了在面板里滚动，面板本身的高度打开时就定了。 */
+.wb-vs-list { max-height: min(300px, calc(100vh - 260px)); overflow-y: auto; padding: 4px; }
+.wb-vs-row.wb-check {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  width: 100%; padding: 8px 10px; border-radius: var(--r-md); color: var(--fg);
+}
+.wb-vs-row:hover { background: var(--hover); }
+.wb-vs-row.is-off:hover { background: none; }
+/* 透明的真复选框盖在方框上：方框随这一行的内边距右移了 10px，它也跟着挪。 */
+:is(#wb-root, #wb-layer) .wb-vs-row.wb-check > input { left: 10px; }
+.wb-vs-main { min-width: 0; }
+.wb-vs-cur { margin-left: 6px; font-size: 10.5px; font-weight: 500; color: var(--accent); }
+.wb-vs-price { font-size: 11px; color: var(--fg-3); white-space: nowrap; }
+
+.wb-vs-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 8px 8px 12px; border-top: 1px solid var(--line);
+}
+.wb-vs-sum { min-width: 0; font-size: 11.5px; color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-vs-sum.is-warn { color: var(--warn); }
