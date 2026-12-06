@@ -59,6 +59,7 @@ type InternalHistoryDragItem = Pick<
   | "upstreamProfileId"
   | "upstreamName"
   | "upstreamModel"
+  | "sourcePaths"
   | "savedPath"
   | "rawPath"
 >;
@@ -200,6 +201,7 @@ export function writeInternalHistoryItemDragData(
       upstreamProfileId: item.upstreamProfileId,
       upstreamName: item.upstreamName,
       upstreamModel: item.upstreamModel,
+      sourcePaths: item.sourcePaths,
       savedPath: item.savedPath,
       rawPath: item.rawPath,
     } satisfies InternalHistoryDragItem));

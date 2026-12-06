@@ -228,7 +228,10 @@ type ErrorPayload struct {
 // managed previewUrl; ImageB64 remains only as a legacy/browser fallback when
 // preview generation is unavailable. Files over 50MB omit both preview forms.
 type SelectFileResponse struct {
-	Path          string `json:"path"`
+	Path string `json:"path"`
+	// Name is the picked file's own name. Path can point at the managed copy
+	// in imports, whose name carries a content hash.
+	Name          string `json:"name,omitempty"`
 	Size          int64  `json:"size"`
 	ImageB64      string `json:"imageB64,omitempty"`
 	ImageID       string `json:"imageId,omitempty"`

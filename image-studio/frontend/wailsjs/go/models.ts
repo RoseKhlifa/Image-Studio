@@ -296,6 +296,7 @@ export namespace backend {
 	}
 	export class SelectFileResponse {
 	    path: string;
+	    name?: string;
 	    size: number;
 	    imageB64?: string;
 	    imageId?: string;
@@ -310,6 +311,7 @@ export namespace backend {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.path = source["path"];
+	        this.name = source["name"];
 	        this.size = source["size"];
 	        this.imageB64 = source["imageB64"];
 	        this.imageId = source["imageId"];

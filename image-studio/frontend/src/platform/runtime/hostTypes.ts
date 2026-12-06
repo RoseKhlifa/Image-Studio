@@ -144,6 +144,8 @@ export type SelectFilesResponseLike = {
 export type ImageTransformResultLike = { path: string; acceleration?: string };
 export type SelectFileResponseLike = {
   path: string;
+  /** 选中文件自己的名字；桌面端 path 可能指向导入目录里带哈希的副本。 */
+  name?: string;
   size: number;
   imageB64?: string;
   imageId?: string;

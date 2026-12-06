@@ -9,6 +9,8 @@ import {
   SaveImagePathAs,
 } from "../platform/runtime/host";
 import { saveImageForPlatform } from "../platform/android/bridge";
+import { historyReferencePaths, regenerateBlockReason, regenerateUnusableMessage } from "../lib/historyReferences";
+import { readRuntimePlatformState } from "../platform";
 import { base64ToBlob } from "../lib/images";
 import { normalizeGIFFrameCount, normalizeGIFFrameDurationMs } from "../../../../shared/kernel/requestModel.js";
 import { clearHistoryStorage, removeHistoryItem } from "../lib/storage";
@@ -24,6 +26,7 @@ import {
 import { patchWorkspaceRuntime } from "./workspaceRuntime";
 import { genId } from "./studioStore.shared";
 import { buildHistoryCleanupPatch, waitForActiveHistoryLoad } from "./historyCleanup";
+import { resolveHistoryReferenceSources } from "./historyReferenceSources";
 
 type StateAdapter = {
   getState: () => StudioState;
@@ -94,7 +97,7 @@ export function createImageActions(store: StateAdapter) {
       try {
         const res = await OpenImageDialog();
         if (!res || !res.path) return;
-        const baseName = res.path.split(/[\\/]/).pop() ?? res.path;
+        const baseName = res.name || (res.path.split(/[\\/]/).pop() ?? res.path);
         const existing = store.getState().sources;
         if (existing.some((source) => source.path === res.path)) {
           store.setState({ mode: "edit", errorMessage: null, errorCanRetry: false, errorRawPath: null });
@@ -237,6 +240,38 @@ export function createImageActions(store: StateAdapter) {
     },
 
     async regenerateFromHistory(item: HistoryItem) {
+      // 图生图记录按它当时发出去的那组源图重新生成，不用输入框里现在的图。
+      const paths = historyReferencePaths(item);
+      if (paths.length > 0) {
+        const state = store.getState();
+        if (state.isRunning) {
+          state.pushToast("还在生成，等这一轮结束再重新生成", "warn");
+          return;
+        }
+        const blocked = regenerateBlockReason(state, paths[0]);
+        if (blocked) {
+          state.pushToast(blocked, "warn", 6000);
+          return;
+        }
+        const sources = await resolveHistoryReferenceSources(paths);
+        if (sources.length < paths.length) {
+          const runtime = readRuntimePlatformState();
+          store.getState().pushToast(
+            regenerateUnusableMessage(paths.length - sources.length, {
+              isAndroid: runtime.isAndroid,
+              canPutBack: runtime.isWindows || runtime.platform === "macos",
+            }),
+            "warn",
+            8000,
+          );
+          return;
+        }
+        // 手动来源：开着批量目录处理时也只发这几张，不会跑整个目录。
+        store.setState({ sources, editSourceMode: "manual" });
+        if (!(item.sourcePaths?.length)) {
+          store.getState().pushToast("这条是旧记录，只记了第一张源图，这次只用它", "info");
+        }
+      }
       this.applyHistoryParams(item);
       await Promise.resolve();
       await store.getState().submit();

@@ -34,7 +34,7 @@ Image Studio 在本地可能处理以下数据：
   - 缩略图/预览图位于 `thumbs/`、`previews/`
   - 历史记录和设置(不含 API Key)位于 `library/library.db`
   - 兼容状态文件位于 `compat/state.json`
-  - 导入图片与本地编辑派生文件位于 `imports/`
+  - 导入图片(拖入、粘贴，以及从文件对话框选的源图的副本)与本地编辑派生文件位于 `imports/`
   - WebView2 本地数据位于 `webview/`
 - macOS：
   - 默认输出目录通常为 `~/Pictures/Image Studio`

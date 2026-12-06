@@ -15,7 +15,8 @@ await build({
     contents: `export { useStudioStore } from "./src/state/studioStore.ts";
       export { emitLocalEvent } from "./src/platform/runtime/hostEvents.ts";
       export * as storage from "./src/lib/storage.ts";
-      export * as runStore from "./src/lib/upstreamRunStore.ts";`,
+      export * as runStore from "./src/lib/upstreamRunStore.ts";
+      export { resolveSourceDataURLs } from "./src/platform/runtime/remote-kernel/common.ts";`,
     resolveDir: fileURLToPath(new URL("..", import.meta.url)),
   },
   outfile: `${output}/store.mjs`, bundle: true, format: "esm", platform: "node",
@@ -67,7 +68,7 @@ function startJob(options) {
         emitLocalEvent(`error:${options.requestedJobId}`, { message: "HTTP 503" });
       } else {
         emitLocalEvent(`result:${options.requestedJobId}`, {
-          mode: "generate", prompt: options.prompt, outputFormat: "png", imageB64: "AQID",
+          mode: options.mode === "edit" ? "edit" : "generate", prompt: options.prompt, outputFormat: "png", imageB64: "AQID",
           savedPath: `/tmp/fixture-${options.requestedJobId}.png`,
         });
       }
@@ -87,7 +88,7 @@ globalThis.window = { runtime: {}, go: { backend: { Service: {
 } } } };
 
 const bundle = await import(pathToFileURL(`${output}/store.mjs`));
-const { useStudioStore: store, storage, runStore } = bundle;
+const { useStudioStore: store, storage, runStore, resolveSourceDataURLs } = bundle;
 emitLocalEvent = bundle.emitLocalEvent;
 const baseline = store.getState();
 test.beforeEach(async () => {
@@ -337,4 +338,158 @@ test("keep-unchanged constraints ride on edit prompts only", async () => {
   await store.getState().submit();
   await waitFor(() => !store.getState().isRunning && requests.length === 2);
   assert.equal(requests[1].prompt, "换成木纹背景。保持商品不变：外形、比例、颜色、材质，以及包装上的文字和 Logo 都与原图一致。");
+});
+
+test("an edit result remembers every image it was made from, in request order", async () => {
+  store.setState({
+    mode: "edit",
+    sources: [
+      { path: "/tmp/source.png", name: "source.png", size: 0 },
+      { path: "/tmp/ref-a.png", name: "ref-a.png", size: 0 },
+      { path: "/tmp/ref-b.png", name: "ref-b.png", size: 0 },
+    ],
+  });
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning && store.getState().history.length === 1);
+  const [item] = store.getState().history;
+  assert.deepEqual(requests[0].imagePaths, ["/tmp/source.png", "/tmp/ref-a.png", "/tmp/ref-b.png"]);
+  assert.deepEqual(item.sourcePaths, ["/tmp/source.png", "/tmp/ref-a.png", "/tmp/ref-b.png"]);
+  assert.equal(item.parentId, "/tmp/source.png");
+  // 落盘再读回来也还在。
+  const [stored] = await storage.loadAllHistory();
+  assert.deepEqual(stored.sourcePaths, item.sourcePaths);
+
+  // 文生图不记。
+  store.setState({ mode: "generate", sources: [] });
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning && store.getState().history.length === 2);
+  assert.equal(store.getState().history[0].sourcePaths, undefined);
+});
+
+test("a record's images go back into the composer in order, skipping the ones that are gone", async () => {
+  const service = window.go.backend.Service;
+  service.RegisterImportedImageAsset = async (path) => {
+    if (path.includes("gone")) throw new Error("文件不存在");
+    if (path.includes("outside")) throw new Error("拒绝访问应用托管目录之外的文件:outside.png");
+    return { savedPath: path, previewUrl: `/media/preview/${path.split("/").pop()}`, previewWidth: 96, previewHeight: 64 };
+  };
+  try {
+    store.setState({ mode: "generate", sources: [{ path: "/tmp/old.png", name: "old.png", size: 0 }], size: "1024x1024" });
+    const ok = await store.getState().useHistoryReferences({
+      id: "h1", mode: "edit", prompt: "p", size: "auto", quality: "auto", createdAt: 1,
+      sourcePaths: ["/data/imports/photo-1a2b3c4d5e6f.png", "/data/gone.png", "/data/images/b.png", "/elsewhere/outside.png"],
+    });
+    assert.equal(ok, true);
+    const state = store.getState();
+    assert.deepEqual(state.sources.map((source) => source.path), ["/data/imports/photo-1a2b3c4d5e6f.png", "/data/images/b.png"]);
+    assert.equal(state.sources[0].name, "photo.png");
+    assert.equal(state.sources[0].previewUrl, "/media/preview/photo-1a2b3c4d5e6f.png");
+    assert.equal(state.mode, "edit");
+    // 输入框里原来有图，尺寸不动。
+    assert.equal(state.size, "1024x1024");
+    assert.ok(state.toasts.some((toast) => toast.kind === "warn" && /已放回 2 张，另外 2 张用不了/.test(toast.text)));
+
+    // 一张都用不了：输入框不动。
+    const none = await store.getState().useHistoryReferences({
+      id: "h2", mode: "edit", prompt: "p", size: "auto", quality: "auto", createdAt: 2, sourcePaths: ["/data/gone.png"],
+    });
+    assert.equal(none, false);
+    assert.equal(store.getState().sources.length, 2);
+    // 文生图记录没有可放回的。
+    assert.equal(await store.getState().useHistoryReferences({ id: "h3", mode: "generate", prompt: "p", size: "auto", quality: "auto", createdAt: 3 }), false);
+  } finally {
+    delete service.RegisterImportedImageAsset;
+  }
+});
+
+test("regenerating an edit record sends that record's own images, not the composer's", async () => {
+  const service = window.go.backend.Service;
+  service.RegisterImportedImageAsset = async (path) => {
+    if (path.includes("gone")) throw new Error("文件不存在");
+    return { savedPath: path, previewUrl: `/media/preview/${path.split("/").pop()}` };
+  };
+  try {
+    store.setState({ mode: "generate", sources: [{ path: "/tmp/other.png", name: "other.png", size: 0 }], prompt: "别的提示词" });
+    const record = {
+      id: "r1", mode: "edit", prompt: "换成夜景", size: "1024x1024", quality: "medium", createdAt: 1,
+      sourcePaths: ["/data/a.png", "/data/b.png"], parentId: "/data/a.png",
+    };
+    await store.getState().regenerateFromHistory(record);
+    await waitFor(() => !store.getState().isRunning && requests.length === 1);
+    assert.deepEqual(requests[0].imagePaths, ["/data/a.png", "/data/b.png"]);
+    assert.match(requests[0].prompt, /换成夜景/);
+    assert.deepEqual(store.getState().sources.map((source) => source.path), ["/data/a.png", "/data/b.png"]);
+
+    // 有一张不在了：不发请求，输入框不动。
+    await store.getState().regenerateFromHistory({ ...record, id: "r2", sourcePaths: ["/data/a.png", "/data/gone.png"] });
+    assert.equal(requests.length, 1);
+    assert.deepEqual(store.getState().sources.map((source) => source.path), ["/data/a.png", "/data/b.png"]);
+    assert.ok(store.getState().toasts.some((toast) => /1 张源图或参考图用不了/.test(toast.text)));
+
+    // 旧记录只记了第一张：只用它，并且说一声。
+    await store.getState().regenerateFromHistory({ id: "r3", mode: "edit", prompt: "旧的", size: "1024x1024", quality: "medium", createdAt: 3, parentId: "/data/old.png" });
+    await waitFor(() => !store.getState().isRunning && requests.length === 2);
+    assert.deepEqual(requests[1].imagePaths, ["/data/old.png"]);
+    assert.ok(store.getState().toasts.some((toast) => /旧记录/.test(toast.text)));
+  } finally {
+    delete service.RegisterImportedImageAsset;
+  }
+});
+
+test("without a preview service a record's images are read in, so kernels that only take image data still send them", async () => {
+  // 安卓和浏览器预览没有 RegisterImportedImageAsset，远程内核也不按路径读文件。
+  const service = window.go.backend.Service;
+  const png = "iVBORw0KGgoAAAANSUhEUg==";
+  service.ReadImageAsBase64 = async (path) => {
+    if (path.includes("gone")) throw new Error("文件不存在");
+    return png;
+  };
+  try {
+    store.setState({ mode: "generate", sources: [] });
+    const record = {
+      id: "r1", mode: "edit", prompt: "换成夜景", size: "1024x1024", quality: "medium", createdAt: 1,
+      sourcePaths: ["/data/imports/a.png", "/data/imports/b.png"],
+    };
+    await store.getState().regenerateFromHistory(record);
+    await waitFor(() => !store.getState().isRunning && requests.length === 1);
+    assert.deepEqual(requests[0].imagePaths, ["/data/imports/a.png", "/data/imports/b.png"]);
+    const { sources } = store.getState();
+    assert.deepEqual(sources.map((source) => source.imageB64), [png, png]);
+    assert.ok(sources.every((source) => source.imageBlob?.size > 0 && source.size === source.imageBlob.size));
+    // 远程内核拿这组源图拼请求：两张都带上。
+    assert.deepEqual(
+      await resolveSourceDataURLs(sources, { imagePaths: [] }),
+      [`data:image/png;base64,${png}`, `data:image/png;base64,${png}`],
+    );
+
+    // 有一张读不到：不发请求，输入框不动。
+    await store.getState().regenerateFromHistory({ ...record, id: "r2", sourcePaths: ["/data/imports/a.png", "/data/imports/gone.png"] });
+    assert.equal(requests.length, 1);
+    assert.equal(store.getState().sources, sources);
+    assert.ok(store.getState().toasts.some((toast) => /1 张源图或参考图用不了/.test(toast.text)));
+  } finally {
+    delete service.ReadImageAsBase64;
+  }
+});
+
+test("a mask for another image or leftover annotations keep a record from regenerating", async () => {
+  const service = window.go.backend.Service;
+  service.RegisterImportedImageAsset = async (path) => ({ savedPath: path });
+  try {
+    const record = { id: "r1", mode: "edit", prompt: "换成夜景", size: "1024x1024", quality: "medium", createdAt: 1, sourcePaths: ["/data/a.png"] };
+    const before = [{ path: "/tmp/other.png", name: "other.png", size: 0 }];
+    store.setState({ sources: before, maskDataURL: "data:image/png;base64,AAAA", maskTargetPath: "/tmp/other.png" });
+    await store.getState().regenerateFromHistory(record);
+    assert.equal(requests.length, 0);
+    assert.equal(store.getState().sources, before);
+    assert.ok(store.getState().toasts.some((toast) => /蒙版是给另一张图画的/.test(toast.text)));
+
+    store.setState({ maskDataURL: null, maskTargetPath: null, strokes: [], annotations: [{ id: "a1", x: 0, y: 0, width: 10, height: 10 }] });
+    await store.getState().regenerateFromHistory(record);
+    assert.equal(requests.length, 0);
+    assert.ok(store.getState().toasts.some((toast) => /画布上有标注/.test(toast.text)));
+  } finally {
+    delete service.RegisterImportedImageAsset;
+    store.setState({ annotations: [], maskDataURL: null, maskTargetPath: null, strokes: [] });
+  }
 });
