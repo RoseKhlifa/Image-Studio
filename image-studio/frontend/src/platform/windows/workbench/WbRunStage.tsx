@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import { ArrowLeft, TriangleAlert } from "lucide-react";
 import type { BatchResultGridProps } from "../../../components/canvas/BatchResultGrid";
 import { useImageDragOut } from "../../../components/canvas/useImageDragOut";
 import { parseSizeValue } from "../../../components/panel/sizeCapabilities";
+import { compareGridColumns, type CompareSlotLabel, type RunSlotCompare } from "../../../lib/compareRun";
 import { historyPreviewSrc, isGIFImage, useBlobURL } from "../../../lib/images";
 import { describeUpstreamError } from "../../../lib/upstreamErrors";
+import { formatMoney, loadUpstreamPricing, priceOf, type UpstreamPricing } from "../../../lib/upstreamPricing";
+import { priceTierForSize } from "../../../lib/upstreamRuns";
 import { runGridColumns, type BatchGridSlot } from "../../../state/runGridSlots";
 import { useStudioFields } from "../../../state/useStudioFields";
 import type { HistoryItem, SizeValue, SourceImage } from "../../../types/domain";
@@ -27,15 +30,18 @@ export function WbRunStage({
   showClose = true,
   livePreview = false,
 }: BatchResultGridProps) {
-  const { runningJobs, jobsTotal, size, sources } = useStudioFields([
-    "runningJobs", "jobsTotal", "size", "sources",
+  const { runningJobs, jobsTotal, size, sources, runSlots, activeWorkspaceId } = useStudioFields([
+    "runningJobs", "jobsTotal", "size", "sources", "runSlots", "activeWorkspaceId",
   ]);
+  // 对比出图：每格标渠道，一列一个渠道。跑完以后成品按格子序号排，不按出图先后。
+  const compare = runSlots[activeWorkspaceId]?.compare;
+  const pricing = useMemo(() => (compare ? loadUpstreamPricing() : null), [compare]);
   const gridSlots: BatchGridSlot[] = slots
-    ?? items.map((item) => ({ type: "result", item }) satisfies BatchGridSlot);
+    ?? (compare ? orderBySlot(items) : items).map((item) => ({ type: "result", item }) satisfies BatchGridSlot);
   const failedCount = gridSlots.reduce((sum, slot) => sum + (slot.type === "failed" ? 1 : 0), 0);
   const okCount = items.length;
   const totalCount = Math.max(jobsTotal, gridSlots.length, okCount + failedCount + runningJobs.length);
-  const columns = runGridColumns(gridSlots.length);
+  const columns = compare ? compareGridColumns(compare.profiles, gridSlots.length) : runGridColumns(gridSlots.length);
   const scroll = gridSlots.length > 9;
   const solo = gridSlots.length === 1;
   const targetRatio = requestedFrameRatio(size, sources);
@@ -51,6 +57,11 @@ export function WbRunStage({
             </span>
             <WbRunClock />
           </>
+        ) : compare ? (
+          <span className="wb-run-title">
+            对比结果 · <span className="wb-num">{compare.profiles}</span> 个渠道
+            {failedCount > 0 ? <span className="wb-run-fail-tag">失败 {failedCount}</span> : null}
+          </span>
         ) : (
           <span className="wb-run-title">
             本批结果 · <span className="wb-num">{okCount}</span> 张
@@ -78,11 +89,52 @@ export function WbRunStage({
             live={livePreview}
             targetRatio={targetRatio}
             current={slot.type === "result" && slot.item.id === currentId}
+            upstream={compare ? compareTileInfo(compare, slot, index, pricing) : null}
             onSelect={onSelect}
           />
         ))}
       </div>
     </div>
+  );
+}
+
+// 对比格子上的渠道角标：成品按它自己记下的渠道，等待中 / 失败的按格子序号查。
+type CompareTileInfo = CompareSlotLabel & { price?: string };
+
+function compareTileInfo(
+  compare: RunSlotCompare,
+  slot: BatchGridSlot,
+  index: number,
+  pricing: UpstreamPricing | null,
+): CompareTileInfo | null {
+  const slotIndex = slot.type === "pending"
+    ? index
+    : slot.type === "failed"
+      ? slot.index
+      : slot.item.previewSlotIndex;
+  const fromSlot = typeof slotIndex === "number" ? compare.labels[slotIndex] : undefined;
+  const item = slot.type === "result" ? slot.item : null;
+  const label: CompareSlotLabel | undefined = item?.upstreamName
+    ? { profileId: item.upstreamProfileId ?? "", name: item.upstreamName, model: item.upstreamModel ?? "" }
+    : fromSlot;
+  if (!label) return null;
+  // 单价只标在出完的图上，按这张图的尺寸档位算；没设单价就不标。
+  const price = item && pricing && label.profileId
+    ? priceOf(pricing, `profile:${label.profileId}`, priceTierForSize(item.size))
+    : undefined;
+  return { ...label, price: price !== undefined && pricing ? formatMoney(price, pricing.currency) : undefined };
+}
+
+function orderBySlot(items: readonly HistoryItem[]): HistoryItem[] {
+  return [...items].sort((a, b) => (a.previewSlotIndex ?? Number.MAX_SAFE_INTEGER) - (b.previewSlotIndex ?? Number.MAX_SAFE_INTEGER));
+}
+
+function WbRunUpstream({ info }: { info: CompareTileInfo }) {
+  return (
+    <span className="wb-run-up">
+      <b>{info.name}</b>
+      {info.model ? <span className="wb-num">{info.model}</span> : null}
+    </span>
   );
 }
 
@@ -93,6 +145,7 @@ function WbRunTile({
   live,
   targetRatio,
   current,
+  upstream,
   onSelect,
 }: {
   slot: BatchGridSlot;
@@ -101,6 +154,8 @@ function WbRunTile({
   live: boolean;
   targetRatio: number;
   current: boolean;
+  // 对比出图时这一格是哪个渠道；普通出图为 null，角上照旧标序号。
+  upstream: CompareTileInfo | null;
   onSelect: (item: HistoryItem) => void | Promise<void>;
 }) {
   const item = slot.type === "pending" || slot.type === "failed" ? null : slot.item;
@@ -112,14 +167,18 @@ function WbRunTile({
     : targetRatio;
   // 相邻格子的动画相位错开,不然九个格子会一起呼吸。
   const style = { "--wb-ar": String(ratio), "--wb-i": index % 6 } as React.CSSProperties;
+  const corner = upstream
+    ? <WbRunUpstream info={upstream} />
+    : solo ? null : <span className="wb-run-idx wb-num">{index + 1}</span>;
+  const who = upstream ? `「${upstream.name}」` : `第 ${index + 1} 张`;
 
   if (slot.type === "pending") {
     return (
       <span className="wb-run-cell" style={style}>
-        <span className="wb-run-tile is-wait" aria-label={`第 ${index + 1} 张等待出图`}>
+        <span className="wb-run-tile is-wait" aria-label={`${who}等待出图`}>
           <span className="wb-run-ring" aria-hidden="true" />
           <WbRunCanvasPlaceholder />
-          {solo ? null : <span className="wb-run-idx wb-num">{index + 1}</span>}
+          {corner}
           <span className="wb-run-state">{solo ? "正在生成第一张" : "等待"}</span>
         </span>
       </span>
@@ -134,12 +193,12 @@ function WbRunTile({
       <span className="wb-run-cell" style={style}>
         <span
           className="wb-run-tile is-failed"
-          aria-label={`第 ${index + 1} 张生成失败${info ? `：${info.title}` : ""}`}
+          aria-label={`${who}生成失败${info ? `：${info.title}` : ""}`}
           data-tip={slot.message}
           data-tip-long=""
           data-tip-sub={info ? "上游原始报错" : "生成失败"}
         >
-          {solo ? null : <span className="wb-run-idx wb-num">{index + 1}</span>}
+          {corner}
           <span className="wb-run-fail">
             <TriangleAlert />
             <b>{info ? info.title : "生成失败"}</b>
@@ -151,6 +210,7 @@ function WbRunTile({
   }
 
   const preview = slot.type === "preview";
+  const meta = [slot.item.elapsedSec ? `${slot.item.elapsedSec}s` : "", upstream?.price ?? ""].filter(Boolean).join(" · ");
   return (
     <span className="wb-run-cell" style={style}>
       <span className={cx("wb-run-tile", preview ? "is-live" : "is-done", current && "is-cur")}>
@@ -171,11 +231,11 @@ function WbRunTile({
             <WbRunImage item={slot.item} index={index} />
           </button>
         )}
-        {solo ? null : <span className="wb-run-idx wb-num">{index + 1}</span>}
+        {corner}
         {preview ? (
           <span className="wb-run-meta">预览中</span>
-        ) : slot.item.elapsedSec ? (
-          <span className="wb-run-meta wb-num">{slot.item.elapsedSec}s</span>
+        ) : meta ? (
+          <span className="wb-run-meta wb-num">{meta}</span>
         ) : null}
       </span>
     </span>
