@@ -15,7 +15,8 @@ await build({
     contents: `export { useStudioStore } from "./src/state/studioStore.ts";
       export { emitLocalEvent } from "./src/platform/runtime/hostEvents.ts";
       export * as storage from "./src/lib/storage.ts";
-      export * as runStore from "./src/lib/upstreamRunStore.ts";`,
+      export * as runStore from "./src/lib/upstreamRunStore.ts";
+      export { resolveSourceDataURLs } from "./src/platform/runtime/remote-kernel/common.ts";`,
     resolveDir: fileURLToPath(new URL("..", import.meta.url)),
   },
   outfile: `${output}/store.mjs`, bundle: true, format: "esm", platform: "node",
@@ -87,7 +88,7 @@ globalThis.window = { runtime: {}, go: { backend: { Service: {
 } } } };
 
 const bundle = await import(pathToFileURL(`${output}/store.mjs`));
-const { useStudioStore: store, storage, runStore } = bundle;
+const { useStudioStore: store, storage, runStore, resolveSourceDataURLs } = bundle;
 emitLocalEvent = bundle.emitLocalEvent;
 const baseline = store.getState();
 test.beforeEach(async () => {
@@ -432,6 +433,42 @@ test("regenerating an edit record sends that record's own images, not the compos
     assert.ok(store.getState().toasts.some((toast) => /旧记录/.test(toast.text)));
   } finally {
     delete service.RegisterImportedImageAsset;
+  }
+});
+
+test("without a preview service a record's images are read in, so kernels that only take image data still send them", async () => {
+  // 安卓和浏览器预览没有 RegisterImportedImageAsset，远程内核也不按路径读文件。
+  const service = window.go.backend.Service;
+  const png = "iVBORw0KGgoAAAANSUhEUg==";
+  service.ReadImageAsBase64 = async (path) => {
+    if (path.includes("gone")) throw new Error("文件不存在");
+    return png;
+  };
+  try {
+    store.setState({ mode: "generate", sources: [] });
+    const record = {
+      id: "r1", mode: "edit", prompt: "换成夜景", size: "1024x1024", quality: "medium", createdAt: 1,
+      sourcePaths: ["/data/imports/a.png", "/data/imports/b.png"],
+    };
+    await store.getState().regenerateFromHistory(record);
+    await waitFor(() => !store.getState().isRunning && requests.length === 1);
+    assert.deepEqual(requests[0].imagePaths, ["/data/imports/a.png", "/data/imports/b.png"]);
+    const { sources } = store.getState();
+    assert.deepEqual(sources.map((source) => source.imageB64), [png, png]);
+    assert.ok(sources.every((source) => source.imageBlob?.size > 0 && source.size === source.imageBlob.size));
+    // 远程内核拿这组源图拼请求：两张都带上。
+    assert.deepEqual(
+      await resolveSourceDataURLs(sources, { imagePaths: [] }),
+      [`data:image/png;base64,${png}`, `data:image/png;base64,${png}`],
+    );
+
+    // 有一张读不到：不发请求，输入框不动。
+    await store.getState().regenerateFromHistory({ ...record, id: "r2", sourcePaths: ["/data/imports/a.png", "/data/imports/gone.png"] });
+    assert.equal(requests.length, 1);
+    assert.equal(store.getState().sources, sources);
+    assert.ok(store.getState().toasts.some((toast) => /1 张源图或参考图用不了/.test(toast.text)));
+  } finally {
+    delete service.ReadImageAsBase64;
   }
 });
 
