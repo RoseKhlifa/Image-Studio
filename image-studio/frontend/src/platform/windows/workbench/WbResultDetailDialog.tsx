@@ -251,6 +251,9 @@ function parameterRows(detail: HistoryItem): ParameterRow[] {
   if (detail.moderation) rows.push({ label: "审核", value: detail.moderation, mono: true });
   if (detail.seed) rows.push({ label: "种子", value: String(detail.seed), mono: true });
   if (detail.styleTag) rows.push({ label: "提示风格", value: `#${detail.styleTag}` });
+  if (detail.upstreamName) {
+    rows.push({ label: "渠道", value: [detail.upstreamName, detail.upstreamModel].filter(Boolean).join(" · ") });
+  }
   if (typeof detail.elapsedSec === "number") {
     rows.push({ label: "耗时", value: `${detail.elapsedSec.toFixed(1)}s`, mono: true });
   }

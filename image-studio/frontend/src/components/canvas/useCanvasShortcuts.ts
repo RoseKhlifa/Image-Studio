@@ -2,7 +2,8 @@ import { useEffect } from "react";
 import type { HistoryItem } from "../../types/domain";
 import { isModalDialogOpen } from "../common/modalState";
 
-type Tool = "pan" | "mask" | "annotate";
+// 旧界面和安卓没有扩图入口,这里只是跟着 store 的 tool 放宽类型。
+type Tool = "pan" | "mask" | "annotate" | "outpaint";
 
 type UseCanvasShortcutsArgs = {
   brushSize: number;

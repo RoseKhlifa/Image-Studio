@@ -1,6 +1,6 @@
 import { memo } from "react";
 import type React from "react";
-import { Image as ImageIcon, Layers } from "lucide-react";
+import { BookmarkPlus, Image as ImageIcon, Layers } from "lucide-react";
 import {
   buildHistoryItemDragExport,
   shouldUseNativeFileDrag,
@@ -11,8 +11,10 @@ import { useNativeFileDrag } from "../../../components/common/useNativeFileDrag"
 import { qualityLabel, sizeLabel } from "../../../components/history/historyLabels";
 import type { HistoryPromptEntry, HistoryPromptGroup } from "../../../components/history/historyPromptGroups";
 import { usePlatform } from "../../../platform/context";
+import { useStudioStore } from "../../../state/studioStore";
 import type { HistoryItem } from "../../../types/domain";
 import { cx } from "./wbPrimitives";
+import "./wb-workflow.css";
 
 // Footer line of the hover card: mode, size, quality, when, group size.
 function tileMeta(item: HistoryItem, groupSize: number): string {
@@ -54,6 +56,8 @@ export const WbHistoryTile = memo(function WbHistoryTile({
   onToggleCompare: (item: HistoryItem | null) => void;
 }) {
   const { targetPlatform } = usePlatform();
+  // 动作的引用是稳定的，订阅它不会让这些缩略图多渲染。
+  const saveImageToReferences = useStudioStore((state) => state.saveImageToReferences);
   // A group tile stands for its newest item: that is what gets selected,
   // dragged and previewed; the badge opens the whole group.
   const item = entry.kind === "group" ? entry.group.representative : entry.item;
@@ -103,6 +107,12 @@ export const WbHistoryTile = memo(function WbHistoryTile({
     if (entry.kind === "group") onOpenGroup(entry.group);
   }
 
+  function saveToReferences(event: React.MouseEvent | React.KeyboardEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    saveImageToReferences(item);
+  }
+
   return (
     <button
       type="button"
@@ -131,6 +141,22 @@ export const WbHistoryTile = memo(function WbHistoryTile({
         ) : (
           <span className="wb-tile-ph" aria-hidden="true" />
         )}
+      </span>
+      {/* 这张卡本身是 button，里面的入口沿用下面计数角标那样的 span。 */}
+      <span
+        className="wb-tile-star"
+        role="button"
+        tabIndex={0}
+        aria-label="加入常用参考图"
+        data-tip="加入常用参考图"
+        onClick={saveToReferences}
+        onDoubleClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          saveToReferences(event);
+        }}
+      >
+        <BookmarkPlus />
       </span>
       {item.mode === "edit" ? (
         <span className="wb-badge wb-b-mode">

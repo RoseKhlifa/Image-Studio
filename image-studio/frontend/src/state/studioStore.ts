@@ -227,6 +227,19 @@ import { createAppUpdateActions } from "./studioStore.appUpdate";
 import { createConfigBackupActions } from "./studioStore.configBackup";
 import { createWorkspaceActions } from "./studioStore.workspaces";
 import { createImageActions } from "./studioStore.images";
+import { createCompareActions, initialCompareState } from "./studioStore.compare";
+import { createOutpaintActions, initialOutpaintState } from "./studioStore.outpaint";
+import { createWorkflowActions, initialWorkflowState } from "./studioStore.workflow";
+import { applyEditKeep } from "../lib/editKeep";
+import {
+  buildRunSlotCompare,
+  compareBlockReason,
+  comparePerProfile,
+  compareSlotIndex,
+  resolveCompareProfiles,
+  type RunSlotCompare,
+} from "../lib/compareRun";
+import { requestModelSlot } from "../lib/modelChoices";
 import { saveHistoryItemToDirectory, saveHistoryItemToDirectoryAs } from "../lib/saveResultImage";
 import { describeUpstreamError, upstreamErrorHeadline } from "../lib/upstreamErrors";
 import { createUpstreamRunTracker, upstreamHost, type UpstreamRun, type UpstreamTarget } from "../lib/upstreamRuns";
@@ -250,6 +263,8 @@ type JobSnapshot = {
   apiMode: APIModeValue;
   // 请求发往哪个上游，上游统计按它归类；主上游失败后可能改发备用上游。
   upstream: { primary: UpstreamTarget; fallback: UpstreamTarget | null };
+  // 历史里记的渠道模型，和输入框模型切换里显示的一致（统计里记的是生图模型字段）。
+  upstreamModels: { primary: string; fallback: string };
   batchIndex: number;
   previewSlotIndex?: number;
   size: SizeValue;
@@ -299,17 +314,33 @@ function stopLoopRun(workspaceId: string): void {
   loopRunControllers.delete(workspaceId);
 }
 
+// 对比出图要发的渠道和各自的 Key。当前渠道的 Key 已经在内存里，其余的从凭据管理器读。
+async function loadCompareTargets(s: StudioState): Promise<Array<{ profile: UpstreamProfile; apiKey: string }>> {
+  const profiles = resolveCompareProfiles(s.profiles, s.compareProfileIds);
+  return Promise.all(profiles.map(async (profile) => ({
+    profile,
+    apiKey: profile.id === s.activeProfileId
+      ? s.apiKey.trim()
+      : String(await GetStoredAPIKey(keyringUserFor(profile.id)).catch(() => "")).trim(),
+  })));
+}
+
 // ---- 运行格子 ----
 // 画布网格的格子数在运行开始时定下来(= 并发路数),运行期间不随任务结束而
 // 变化;失败按格子序号记一行原因,这样跑完之后九宫格还是九宫格。顺手丢掉已经
 // 关掉的标签页那几份。
-function beginRunSlots(state: StudioState, workspaceId: string, count: number): Record<string, RunSlotState> {
+function beginRunSlots(
+  state: StudioState,
+  workspaceId: string,
+  count: number,
+  compare?: RunSlotCompare,
+): Record<string, RunSlotState> {
   const next: Record<string, RunSlotState> = {};
   for (const workspace of state.workspaces) {
     const existing = state.runSlots[workspace.id];
     if (existing && workspace.id !== workspaceId) next[workspace.id] = existing;
   }
-  next[workspaceId] = { count: Math.max(1, Math.floor(count) || 1), failures: {} };
+  next[workspaceId] = { count: Math.max(1, Math.floor(count) || 1), failures: {}, ...(compare ? { compare } : {}) };
   return next;
 }
 
@@ -330,7 +361,7 @@ function patchRunSlotFailures(
   }
   return {
     ...runSlots,
-    [workspaceId]: { count: Math.max(previous?.count ?? 0, slotIndex + 1), failures },
+    [workspaceId]: { ...previous, count: Math.max(previous?.count ?? 0, slotIndex + 1), failures },
   };
 }
 
@@ -790,7 +821,24 @@ const configBackupActions = createConfigBackupActions(
   },
 );
 
+const moduleStore = {
+  getState: () => useStudioStore.getState(),
+  setState: (patch: Partial<StudioState> | ((state: StudioState) => Partial<StudioState>)) => {
+    if (typeof patch === "function") {
+      useStudioStore.setState((state) => patch(state));
+      return;
+    }
+    useStudioStore.setState(patch);
+  },
+};
+const compareActions = createCompareActions(moduleStore);
+const workflowActions = createWorkflowActions(moduleStore);
+const outpaintActions = createOutpaintActions(moduleStore);
+
 export const useStudioStore = create<StudioState>((set, get) => ({
+  ...initialCompareState(),
+  ...initialWorkflowState(),
+  ...initialOutpaintState(),
   apiKey: "",
   mode: "generate",
   prompt: "",
@@ -1372,16 +1420,31 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const batchProcessActive = batchProcess.enabled || !!batchProcess.inputDir.trim() || batchProcess.discoveredSources.length > 0;
     const batchProcessEnabled = s.mode === "edit" && s.editSourceMode === "batch" && batchProcessActive;
     const loopEnabled = !batchProcessEnabled && loopGeneration.enabled;
-    const requestedJobCount = loopEnabled
-      ? normalizeLoopGenerationCount(loopGeneration.totalCount)
-      : batchProcessEnabled
-        ? batchProcess.discoveredSources.length
-        : batchCount;
-    const requestedConcurrency = loopEnabled
-      ? Math.min(requestedJobCount, normalizeLoopGenerationConcurrency(loopGeneration.concurrency))
-      : batchProcessEnabled
-        ? Math.min(requestedJobCount, normalizeBatchProcessConcurrency(batchProcess.concurrency))
-        : batchCount;
+    const hasMaskDraft = !!s.maskDataURL || s.strokes.some((stroke) => !stroke.erase);
+    // 对比出图：同一个提示词发给勾选的几个渠道，每个渠道出 comparePer 张，不走备用上游。
+    const compareTargets = s.compareEnabled ? await loadCompareTargets(s) : null;
+    if (compareTargets) {
+      const reason = compareBlockReason({ targets: compareTargets, loopEnabled, batchProcessEnabled, hasMask: hasMaskDraft });
+      if (reason) {
+        set({ errorMessage: reason, errorCanRetry: false, errorRawPath: null });
+        return;
+      }
+    }
+    const comparePer = comparePerProfile(batchCount);
+    const requestedJobCount = compareTargets
+      ? compareTargets.length * comparePer
+      : loopEnabled
+        ? normalizeLoopGenerationCount(loopGeneration.totalCount)
+        : batchProcessEnabled
+          ? batchProcess.discoveredSources.length
+          : batchCount;
+    const requestedConcurrency = compareTargets
+      ? requestedJobCount
+      : loopEnabled
+        ? Math.min(requestedJobCount, normalizeLoopGenerationConcurrency(loopGeneration.concurrency))
+        : batchProcessEnabled
+          ? Math.min(requestedJobCount, normalizeBatchProcessConcurrency(batchProcess.concurrency))
+          : batchCount;
     const runtimePlatform = readRuntimePlatformState();
     if (loopEnabled && loopGeneration.autoSave && !loopGeneration.autoSaveDir.trim()) {
       set({ errorMessage: "请先为循环出图配置自动另存为路径", errorCanRetry: false, errorRawPath: null });
@@ -1404,15 +1467,25 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const activeProfile = s.profiles.find((p) => p.id === s.activeProfileId);
     const provider = activeProfile?.provider ?? s.provider;
     const responsesTransport = activeProfile?.responsesTransport ?? s.responsesTransport;
-    if (activeProfile?.allowInsecureConnection && s.kernelRuntimeMode === "remote" && !runtimePlatform.isAndroid) {
+    // 对比出图时这几项按参与对比的渠道查，和当前渠道无关。
+    const requestProfiles = compareTargets
+      ? compareTargets.map((target) => target.profile)
+      : activeProfile ? [activeProfile] : [];
+    const insecureProfile = requestProfiles.find((profile) => profile.allowInsecureConnection);
+    if (insecureProfile && s.kernelRuntimeMode === "remote" && !runtimePlatform.isAndroid) {
       set({
-        errorMessage: "允许不安全连接需要桌面本地内核；浏览器/远程内核不能绕过 HTTPS 证书校验。",
+        errorMessage: compareTargets
+          ? `生图渠道「${insecureProfile.name}」开了允许不安全连接，这需要桌面本地内核；浏览器/远程内核不能绕过 HTTPS 证书校验。`
+          : "允许不安全连接需要桌面本地内核；浏览器/远程内核不能绕过 HTTPS 证书校验。",
         errorCanRetry: false,
         errorRawPath: null,
       });
       return;
     }
-    if (s.apiMode === "responses" && responsesTransport === "websocket" && s.kernelRuntimeMode === "remote" && !runtimePlatform.isAndroid) {
+    const usesWebSocket = compareTargets
+      ? compareTargets.some((target) => target.profile.apiMode === "responses" && target.profile.responsesTransport === "websocket")
+      : s.apiMode === "responses" && responsesTransport === "websocket";
+    if (usesWebSocket && s.kernelRuntimeMode === "remote" && !runtimePlatform.isAndroid) {
       set({
         errorMessage: "当前远程内核模式暂不支持 Responses WebSocket mode，请切回本地内核或关闭该开关。",
         errorCanRetry: false,
@@ -1421,13 +1494,28 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       return;
     }
     const concurrencyLimit = normalizeConcurrencyLimit(activeProfile?.concurrencyLimit ?? 0);
-    const fallbackProfile = activeProfile?.fallbackProfileId
+    const fallbackProfile = !compareTargets && activeProfile?.fallbackProfileId
       ? s.profiles.find((profile) => profile.id === activeProfile.fallbackProfileId) ?? null
       : null;
     const fallbackProfileKey = fallbackProfile
       ? await GetStoredAPIKey(keyringUserFor(fallbackProfile.id)).catch(() => "")
       : "";
-    if (concurrencyLimit > 0) {
+    if (compareTargets) {
+      // 每个渠道各算各的并发：这次要给它发 comparePer 个。
+      for (const { profile } of compareTargets) {
+        const limit = normalizeConcurrencyLimit(profile.concurrencyLimit ?? 0);
+        if (limit <= 0) continue;
+        const available = limit - workspaceRunningCount(s, profile.apiMode);
+        if (available < comparePer) {
+          set({
+            errorMessage: `生图渠道「${profile.name}」并发限制 ${limit},当前还可提交 ${Math.max(0, available)} 个,这次对比要给它发 ${comparePer} 个。`,
+            errorCanRetry: false,
+            errorRawPath: null,
+          });
+          return;
+        }
+      }
+    } else if (concurrencyLimit > 0) {
       const activeCount = workspaceRunningCount(s, s.apiMode);
       const available = concurrencyLimit - activeCount;
       const requiredConcurrency = requestedConcurrency;
@@ -1516,8 +1604,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       jobsCompleted: 0,
       runningJobs: [],
     };
-    const hasMaskDraft = !!s.maskDataURL || s.strokes.some((stroke) => !stroke.erase);
-    if (hasMaskDraft && (s.provider === "google" || s.provider === "grok")) {
+    // 对比出图的渠道在前面按各自的协议查过了。
+    if (!compareTargets && hasMaskDraft && (s.provider === "google" || s.provider === "grok")) {
       set({
         errorMessage: `${s.provider === "google" ? "Google Interactions" : "Grok Imagine"} 不支持 OpenAI 蒙版参数，请清空蒙版或切换上游`,
         errorCanRetry: false,
@@ -1578,12 +1666,23 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       }
     }
     const maskB64 = maskDataURL ? stripDataURLPrefix(maskDataURL) : "";
+    // 对比格子上标的渠道：名字，和输入框模型切换里显示的那个模型。
+    const compareLabels = compareTargets?.map(({ profile }) => ({
+      profileId: profile.id,
+      name: profile.name.trim() || upstreamHost(profile.baseURL),
+      model: requestModelSlot(profile).effective,
+    })) ?? [];
     set({
       ...runPatch,
       batchCount,
       batchResults: [],
       // 网格的格子数 = 并发路数:普通批量一路一张,循环出图 / 批处理会复用格子。
-      runSlots: beginRunSlots(get(), workspaceId, requestedConcurrency),
+      runSlots: beginRunSlots(
+        get(),
+        workspaceId,
+        requestedConcurrency,
+        compareTargets ? buildRunSlotCompare(compareLabels, comparePer) : undefined,
+      ),
       resultGridOpen: requestedJobCount > 1,
       compareB: null,
       currentImage: clearCurrentForNewRun ? null : s.currentImage,
@@ -1605,40 +1704,33 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     if (styleSuffix) {
       augmentedPrompt = `${augmentedPrompt}, ${styleSuffix}`;
     }
+    // 图生图勾了「保持不变」的部分，约束写在提示词末尾。
+    augmentedPrompt = applyEditKeep(augmentedPrompt, s.editKeep, s.mode);
 
-    const normalizedBaseSize = normalizeSizeSelection(s.size, {
-      apiMode: s.apiMode,
-      requestPolicy: s.requestPolicy,
-      imageModelID: s.imageModelID,
-    }, s.customAspectRatios);
-    const normalizedEditAutoAspectResolution = normalizeResolutionSelection(
-      s.editAutoAspectResolution || "1k",
-      {
-        apiMode: s.apiMode,
-        requestPolicy: s.requestPolicy,
-        imageModelID: s.imageModelID,
-      },
-    );
-    const effectiveEditAutoAspectResolution = normalizedEditAutoAspectResolution === "auto"
-      ? "1k"
-      : normalizedEditAutoAspectResolution;
     const editReferenceDimensions = effectiveSources[0]?.previewWidth && effectiveSources[0]?.previewHeight
       ? { width: effectiveSources[0].previewWidth, height: effectiveSources[0].previewHeight }
       : s.currentImage?.previewWidth && s.currentImage?.previewHeight
         ? { width: s.currentImage.previewWidth, height: s.currentImage.previewHeight }
         : null;
-    const resolvedSize = s.mode === "edit" && !batchProcessEnabled && s.editAutoAspectResolution !== ""
-      ? buildReferenceResolutionSizeSelection(
-          effectiveEditAutoAspectResolution,
+    // 按某个渠道的能力换算这次的尺寸。图生图跟随参考图比例时，按第一张参考图的比例算。
+    // 对比出图每个渠道各算一次，所以写成函数。
+    const resolveSizeFor = (capability: { apiMode: APIMode; requestPolicy: RequestPolicy; imageModelID?: string }): SizeValue => {
+      if (s.mode === "edit" && !batchProcessEnabled && s.editAutoAspectResolution !== "") {
+        const resolution = normalizeResolutionSelection(s.editAutoAspectResolution || "1k", capability);
+        return buildReferenceResolutionSizeSelection(
+          resolution === "auto" ? "1k" : resolution,
           editReferenceDimensions,
-          {
-            apiMode: s.apiMode,
-            requestPolicy: s.requestPolicy,
-            imageModelID: s.imageModelID,
-          },
+          capability,
           s.customAspectRatios,
-        )
-      : normalizedBaseSize;
+        );
+      }
+      return normalizeSizeSelection(s.size, capability, s.customAspectRatios);
+    };
+    const resolvedSize = resolveSizeFor({
+      apiMode: s.apiMode,
+      requestPolicy: s.requestPolicy,
+      imageModelID: s.imageModelID,
+    });
     const resolvedQuality = normalizeQualitySelection(s.quality, s.imageModelID);
     const streamPreviewDisableReason = getStreamPreviewDisableReason({
       enabled: s.protectStreamPreview,
@@ -1756,6 +1848,10 @@ export const useStudioStore = create<StudioState>((set, get) => ({
             }
           : null,
       },
+      upstreamModels: {
+        primary: activeProfile ? requestModelSlot(activeProfile).effective : s.imageModelID,
+        fallback: basePayload.fallbackProfile && fallbackProfile ? requestModelSlot(fallbackProfile).effective : "",
+      },
       size: resolvedSize,
       quality: resolvedQuality,
       outputFormat: s.outputFormat,
@@ -1807,6 +1903,58 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       };
       loopRunControllers.set(workspaceId, controller);
       launchQueuedLoopJobs(controller);
+      return;
+    }
+
+    if (compareTargets) {
+      // 每个渠道用自己的地址、Key、模型和协议，尺寸和质量按它自己的能力换算；
+      // 同一轮的几个渠道用同一个种子，比的才是渠道本身。
+      compareTargets.forEach(({ profile, apiKey }, profileIndex) => {
+        const capability = { apiMode: profile.apiMode, requestPolicy: profile.requestPolicy, imageModelID: profile.imageModelID };
+        const size = resolveSizeFor(capability);
+        const quality = normalizeQualitySelection(s.quality, profile.imageModelID);
+        const baseURL = cleanBaseURL(profile.baseURL);
+        const profileProvider = profile.provider ?? "openai";
+        const payload: RuntimeGenerateOptions = {
+          ...remotePayload,
+          apiKey,
+          baseURL,
+          textModelID: profile.textModelID,
+          imageModelID: profile.imageModelID,
+          reasoningEffort: profile.reasoningEffort,
+          provider: profileProvider,
+          responsesTransport: profile.responsesTransport ?? "sse",
+          requestPolicy: profile.requestPolicy,
+          imagesNewAPICompat: profile.imagesNewAPICompat === true,
+          allowInsecureConnection: profile.allowInsecureConnection === true,
+          apiMode: profile.apiMode,
+          concurrencyLimit: normalizeConcurrencyLimit(profile.concurrencyLimit ?? 0),
+          size,
+          quality,
+          fallbackProfile: undefined,
+        };
+        const primary: UpstreamTarget = {
+          profileId: profile.id,
+          profileName: compareLabels[profileIndex].name,
+          host: upstreamHost(baseURL),
+          provider: profileProvider,
+          apiMode: profile.apiMode,
+          model: profile.imageModelID,
+        };
+        for (let round = 0; round < comparePer; round++) {
+          const slot = compareSlotIndex(profileIndex, round, compareTargets.length);
+          void launchOneJob(s.mode, { ...payload, seed: s.seed ? s.seed + round : 0 }, {
+            ...snapshotBase,
+            apiMode: profile.apiMode,
+            upstream: { primary, fallback: null },
+            upstreamModels: { primary: compareLabels[profileIndex].model, fallback: "" },
+            size,
+            quality,
+            batchIndex: slot,
+            previewSlotIndex: slot,
+          });
+        }
+      });
       return;
     }
 
@@ -2948,6 +3096,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   },
 
   importImageFile: async (file) => imageActions.importImageFile(file),
+
+  // 对比出图、改图辅助和扩图的动作，各在自己的模块里。
+  ...compareActions,
+  ...workflowActions,
+  ...outpaintActions,
 }));
 
 // Fire one job (concurrent member of a batch). Registers its own EventsOn
@@ -3084,7 +3237,12 @@ async function launchOneJob(
     const startedAt = Date.now();
     offResult = EventsOn(`result:${jobId}`, (r: any) => {
       cleanup();
-      saveUpstreamRuns(runTracker.succeed());
+      const runs = runTracker.succeed();
+      saveUpstreamRuns(runs);
+      // 实际出图的渠道：主上游失败后改发备用上游时，是备用的那个。
+      const fallbackTarget = runs[runs.length - 1]?.fallback === true ? snapshot.upstream.fallback : null;
+      const servedBy = fallbackTarget ?? snapshot.upstream.primary;
+      const servedModel = (fallbackTarget ? snapshot.upstreamModels.fallback : snapshot.upstreamModels.primary) || servedBy.model;
       void (async () => {
         try {
           const elapsedSec = (Date.now() - startedAt) / 1000;
@@ -3127,6 +3285,9 @@ async function launchOneJob(
             batchIndex: snapshot.batchIndex,
             previewSlotIndex: snapshot.previewSlotIndex,
             elapsedSec: Number(elapsedSec.toFixed(1)),
+            upstreamProfileId: servedBy.profileId || undefined,
+            upstreamName: servedBy.profileName || undefined,
+            upstreamModel: servedModel || undefined,
             savedPath: r.savedPath,
             rawPath: r.rawPath,
           };

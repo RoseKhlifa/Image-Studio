@@ -77,10 +77,13 @@ function startJob(options) {
   return { jobId: options.requestedJobId };
 }
 let probeError = "";
+// The credential store: profile:<id> → key.
+const storedKeys = new Map();
 globalThis.window = { runtime: {}, go: { backend: { Service: {
   Generate: startJob, Edit: startJob,
   Cancel(jobId) { emitLocalEvent(`error:${jobId}`, { message: "context canceled" }); },
   async ProbeUpstream() { throw new Error(probeError); },
+  async GetStoredAPIKey(user) { return storedKeys.get(user) ?? ""; },
 } } } };
 
 const bundle = await import(pathToFileURL(`${output}/store.mjs`));
@@ -91,6 +94,7 @@ test.beforeEach(async () => {
   for (const timer of timers) clearTimeout(timer);
   timers.clear(); requests.length = 0; sounds.length = 0; notifications.length = 0;
   mode = "success"; active = 0; peak = 0;
+  storedKeys.clear();
   await storage.clearHistoryStorage();
   await runStore.clearUpstreamRuns();
   store.setState({
@@ -237,4 +241,100 @@ test("a connection error nobody recognizes is shown as it came", async () => {
   await store.getState().testAPIKey();
   const failures = store.getState().toasts.filter((toast) => toast.kind === "error");
   assert.deepEqual(failures.map((toast) => [toast.text, toast.action]), [["连接失败:something odd happened", undefined]]);
+});
+
+const compareProfiles = [
+  {
+    id: "a", name: "渠道A", provider: "openai", apiMode: "images", requestPolicy: "openai",
+    baseURL: "https://a.invalid", textModelID: "", imageModelID: "gpt-image-1", reasoningEffort: "xhigh",
+    concurrencyLimit: 0, createdAt: 1, fallbackProfileId: "b",
+  },
+  {
+    id: "b", name: "渠道B", provider: "openai", apiMode: "images", requestPolicy: "openai",
+    baseURL: "https://b.invalid", textModelID: "", imageModelID: "gpt-image-2", reasoningEffort: "xhigh",
+    concurrencyLimit: 0, createdAt: 2,
+  },
+];
+
+test("a compare run sends the prompt to every picked channel with its own upstream and no fallback", async () => {
+  storedKeys.set("profile:b", "key-b");
+  store.setState({
+    profiles: compareProfiles, activeProfileId: "a", apiKey: "key-a", baseURL: "https://a.invalid",
+    imageModelID: "gpt-image-1", compareEnabled: true, compareProfileIds: ["b", "a"], batchCount: 2, seed: 100,
+  });
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning && store.getState().history.length === 4);
+  assert.deepEqual(
+    requests.map((request) => `${request.baseURL} ${request.apiKey} ${request.imageModelID} ${request.fallbackProfile ? "fallback" : "-"}`).sort(),
+    [
+      "https://a.invalid key-a gpt-image-1 -",
+      "https://a.invalid key-a gpt-image-1 -",
+      "https://b.invalid key-b gpt-image-2 -",
+      "https://b.invalid key-b gpt-image-2 -",
+    ],
+  );
+  // One row per round, one column per channel, in the channel list's order.
+  const slots = store.getState().runSlots[store.getState().activeWorkspaceId];
+  assert.equal(slots.count, 4);
+  assert.equal(slots.compare.profiles, 2);
+  assert.deepEqual([0, 1, 2, 3].map((slot) => slots.compare.labels[slot].profileId), ["a", "b", "a", "b"]);
+  assert.deepEqual(slots.compare.labels[1], { profileId: "b", name: "渠道B", model: "gpt-image-2" });
+  // Every image knows its channel and lands in that channel's column.
+  const history = store.getState().history;
+  for (const item of history) {
+    assert.equal(slots.compare.labels[item.previewSlotIndex].profileId, item.upstreamProfileId);
+  }
+  assert.deepEqual(history.map((item) => `${item.upstreamName} ${item.upstreamModel}`).sort(), [
+    "渠道A gpt-image-1", "渠道A gpt-image-1", "渠道B gpt-image-2", "渠道B gpt-image-2",
+  ]);
+  // The same seed per round on both channels, so the channels are what differs.
+  assert.deepEqual(requests.map((request) => `${request.baseURL} ${request.seed}`).sort(), [
+    "https://a.invalid 100", "https://a.invalid 101", "https://b.invalid 100", "https://b.invalid 101",
+  ]);
+});
+
+test("a compare run stops before sending when a picked channel has no key", async () => {
+  store.setState({
+    profiles: compareProfiles, activeProfileId: "a", apiKey: "key-a", baseURL: "https://a.invalid",
+    compareEnabled: true, compareProfileIds: ["a", "b"],
+  });
+  await store.getState().submit();
+  assert.equal(requests.length, 0);
+  assert.equal(store.getState().isRunning, false);
+  assert.match(store.getState().errorMessage, /「渠道B」还没有填 API Key/);
+});
+
+test("an ordinary run records which channel made the image", async () => {
+  store.setState({ profiles: compareProfiles, activeProfileId: "a", apiKey: "key-a", baseURL: "https://a.invalid" });
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning && store.getState().history.length === 1);
+  const [item] = store.getState().history;
+  assert.deepEqual([item.upstreamProfileId, item.upstreamName, item.upstreamModel], ["a", "渠道A", "gpt-image-1"]);
+  // Not a compare run: the grid carries no channel labels.
+  assert.equal(store.getState().runSlots[store.getState().activeWorkspaceId].compare, undefined);
+});
+
+test("a scenario lands on the nearest ratio the model has and fills the prompt skeleton", async () => {
+  store.setState({ apiMode: "images", imageModelID: "gpt-image-1", sources: [], currentImage: null });
+  store.getState().applyScenario("storyboard");
+  const state = store.getState();
+  // 分镜是 16:9；gpt-image-1 没有 16:9，最接近的是 3:2，不能退回正方形。
+  assert.equal(state.size, "1536x1024");
+  assert.equal(state.mode, "edit");
+  assert.equal(state.editAutoAspectResolution, "");
+  assert.deepEqual(state.editKeep, ["person", "style"]);
+  assert.match(state.prompt, /【剧情内容，一句话】/);
+  assert.ok(state.toasts.some((toast) => /需要先添加图片/.test(toast.text)));
+});
+
+test("keep-unchanged constraints ride on edit prompts only", async () => {
+  store.setState({ editKeep: ["product"], prompt: "换成木纹背景", mode: "generate" });
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning && store.getState().history.length === 1);
+  assert.equal(requests[0].prompt, "换成木纹背景");
+
+  store.setState({ mode: "edit", sources: [{ path: "/tmp/source.png", name: "source.png", size: 0 }] });
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning && requests.length === 2);
+  assert.equal(requests[1].prompt, "换成木纹背景。保持商品不变：外形、比例、颜色、材质，以及包装上的文字和 Logo 都与原图一致。");
 });

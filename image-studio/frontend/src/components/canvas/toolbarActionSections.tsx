@@ -28,12 +28,12 @@ export function BaseToolSection({
   onRedo,
 }: {
   hasImage: boolean;
-  tool: "pan" | "mask" | "annotate";
+  tool: "pan" | "mask" | "annotate" | "outpaint";
   maskDisabled?: boolean;
   maskDisabledTitle?: string;
   undoDisabled: boolean;
   redoDisabled: boolean;
-  onSetTool: (tool: "pan" | "mask" | "annotate") => void;
+  onSetTool: (tool: "pan" | "mask" | "annotate" | "outpaint") => void;
   onUndo: () => void;
   onRedo: () => void;
 }) {

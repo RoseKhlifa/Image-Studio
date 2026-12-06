@@ -5,6 +5,9 @@ import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
 import { Seg, type SegOption } from "./wbPrimitives";
 import { WbComposerTemplates } from "./WbComposerTemplates";
+import { WbEditKeepButton } from "./WbEditKeepPanel";
+import { WbReferencesButton } from "./WbReferences";
+import { WbWorkflowDialogs } from "./WbScenarioList";
 
 const MODES: SegOption<Mode>[] = [
   { value: "generate", label: <><Sparkles className="wb-sm" />文生图</> },
@@ -52,6 +55,9 @@ export function WbComposerTools() {
       <Seg size="sm" ariaLabel="模式" value={mode} options={MODES} onChange={(next) => setField("mode", next)} />
       <div className="wb-cmp-tools">
         <WbComposerTemplates />
+        <WbReferencesButton />
+        {/* 保持不变只在图生图时有意义。 */}
+        {mode === "edit" ? <WbEditKeepButton /> : null}
         <button
           type="button"
           className="wb-btn-ghost"
@@ -73,6 +79,8 @@ export function WbComposerTools() {
           <span className="wb-t">{isInferringPrompt ? "反推中" : "反推"}</span>
         </button>
       </div>
+      {/* 素材库的收藏和管理弹窗，别处只改 store 状态。 */}
+      <WbWorkflowDialogs />
     </div>
   );
 }

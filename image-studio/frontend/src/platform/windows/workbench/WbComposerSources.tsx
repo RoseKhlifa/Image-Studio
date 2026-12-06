@@ -1,15 +1,16 @@
-import { Plus, X } from "lucide-react";
+import { BookmarkPlus, Plus, X } from "lucide-react";
 import type { SourceImage } from "../../../types/domain";
 import { useBlobURL } from "../../../lib/images";
 import { useStudioFields } from "../../../state/useStudioFields";
 import { pasteShortcutLabel } from "../../index";
 import { useWorkbenchLayout } from "./workbenchLayout";
+import "./wb-workflow.css";
 
 // Source thumbnails for 图生图: the first image is the source, the rest ride
 // along as references. Hidden in 文生图.
 export function WbComposerSources() {
-  const { mode, sources, batchProcess, removeSource, selectSourceImage, viewSourceOnCanvas, compareSourceOnCanvas } = useStudioFields([
-    "mode", "sources", "batchProcess", "removeSource", "selectSourceImage", "viewSourceOnCanvas", "compareSourceOnCanvas",
+  const { mode, sources, batchProcess, removeSource, selectSourceImage, viewSourceOnCanvas, compareSourceOnCanvas, openReferenceSave } = useStudioFields([
+    "mode", "sources", "batchProcess", "removeSource", "selectSourceImage", "viewSourceOnCanvas", "compareSourceOnCanvas", "openReferenceSave",
   ]);
   const layout = useWorkbenchLayout();
 
@@ -37,6 +38,11 @@ export function WbComposerSources() {
           onRemove={() => removeSource(index)}
           onView={() => void viewSourceOnCanvas(index)}
           onCompare={() => void compareSourceOnCanvas(index)}
+          onSave={() => openReferenceSave({
+            path: source.path,
+            imageB64: source.imageB64,
+            fileName: source.name,
+          })}
         />
       ))}
       <button type="button" className="wb-ref-add" aria-label="添加图片" data-tip="添加图片" onClick={() => void selectSourceImage()}>
@@ -55,12 +61,14 @@ function WbSourceTile({
   onRemove,
   onView,
   onCompare,
+  onSave,
 }: {
   source: SourceImage;
   index: number;
   onRemove: () => void;
   onView: () => void;
   onCompare: () => void;
+  onSave: () => void;
 }) {
   const objectURL = useBlobURL(source.imageBlob ?? null, source.imageB64 ?? null);
   const previewURL = source.previewUrl || objectURL;
@@ -90,6 +98,18 @@ function WbSourceTile({
         ? <img src={previewURL} alt="" loading="lazy" decoding="async" />
         : <span className="wb-ref-fb">{fallback}</span>}
       <span className="wb-tag wb-ref-badge">{label}</span>
+      <button
+        type="button"
+        className="wb-ref-star"
+        aria-label={`把${label}加入常用参考图`}
+        data-tip="加入常用参考图"
+        onClick={(event) => {
+          event.stopPropagation();
+          onSave();
+        }}
+      >
+        <BookmarkPlus />
+      </button>
       <button
         type="button"
         className="wb-ref-x"

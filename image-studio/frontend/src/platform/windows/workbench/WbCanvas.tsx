@@ -1,12 +1,13 @@
 import { useEffect } from "react";
 import {
-  ChevronDown, Columns2, Copy, Crop, Download, Ellipsis, Expand, FlipHorizontal2, FlipVertical2, FolderOpen,
+  BookmarkPlus, ChevronDown, Columns2, Copy, Crop, Download, Ellipsis, Expand, FlipHorizontal2, FlipVertical2, FolderOpen,
   Hand, Image as ImageIcon, Info, Link, Maximize, Minimize, Paintbrush, PanelLeft, PanelRight,
-  Redo2, RotateCcwSquare, RotateCwSquare, Scan, SquareDashed, Undo2, X,
+  Redo2, RotateCcwSquare, RotateCwSquare, Scaling, Scan, SquareDashed, Undo2, X,
 } from "lucide-react";
 import { CanvasStage } from "../../../components/canvas/CanvasStage";
 import { copyImageB64ToClipboard, copyImageURLToClipboard } from "../../../components/canvas/canvasImage";
 import { useImageDragOut } from "../../../components/canvas/useImageDragOut";
+import { isModalDialogOpen } from "../../../components/common/modalState";
 import { historyFullSrc } from "../../../lib/images";
 import { canRevealFile, RevealFile } from "../../../platform/runtime/host";
 import { useStudioStore } from "../../../state/studioStore";
@@ -74,7 +75,8 @@ export function WbCanvasToolbar() {
     batchResults, resultGridOpen, openResultGrid, closeResultGrid,
     compareB, setCompareB, fullscreen, toggleFullscreen,
     setField, activateMaskTool, saveCurrentImageAs,
-    rotateCurrent, flipCurrent, cropToRect, reuseAsSource, openResultDetail,
+    rotateCurrent, flipCurrent, cropToRect, reuseAsSource, openResultDetail, saveImageToReferences,
+    activateOutpaintTool, cancelOutpaint,
   } = useStudioFields([
     "currentImage", "tool", "provider", "batchProcess",
     "undoStack", "redoStack", "undo", "redo",
@@ -82,7 +84,8 @@ export function WbCanvasToolbar() {
     "batchResults", "resultGridOpen", "openResultGrid", "closeResultGrid",
     "compareB", "setCompareB", "fullscreen", "toggleFullscreen",
     "setField", "activateMaskTool", "saveCurrentImageAs",
-    "rotateCurrent", "flipCurrent", "cropToRect", "reuseAsSource", "openResultDetail",
+    "rotateCurrent", "flipCurrent", "cropToRect", "reuseAsSource", "openResultDetail", "saveImageToReferences",
+    "activateOutpaintTool", "cancelOutpaint",
   ]);
   const xform = useFlyout();
   const more = useFlyout();
@@ -102,15 +105,43 @@ export function WbCanvasToolbar() {
   const showGridToggle = batchResults.length > 1;
 
   // The mask tool can become unavailable while it is selected (upstream switch,
-  // batch processing turned on): fall back to panning.
+  // batch processing turned on): fall back to panning. 扩图走同一条蒙版链路,
+  // 同样退回拖动。
   useEffect(() => {
-    if (tool === "mask" && maskDisabledReason) setField("tool", "pan");
-  }, [maskDisabledReason, setField, tool]);
+    if (!maskDisabledReason) return;
+    if (tool === "mask") setField("tool", "pan");
+    else if (tool === "outpaint") cancelOutpaint();
+  }, [cancelOutpaint, maskDisabledReason, setField, tool]);
 
-  function setTool(next: "pan" | "mask" | "annotate") {
+  function setTool(next: "pan" | "mask" | "annotate" | "outpaint") {
     if (next === "mask") void activateMaskTool();
-    else setField("tool", next);
+    else if (next === "outpaint") void activateOutpaintTool();
+    else {
+      if (tool === "outpaint") cancelOutpaint();
+      setField("tool", next);
+    }
   }
+
+  // 工具快捷键 1-4。画布里的 useCanvasShortcuts 只认前三个(旧界面和安卓没有
+  // 扩图入口),第 4 个在工作台这边接。
+  useEffect(() => {
+    if (!hasImage) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key !== "4") return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (isModalDialogOpen()) return;
+      event.preventDefault();
+      if (maskDisabledReason) {
+        useStudioStore.getState().pushToast(maskDisabledReason, "warn");
+        return;
+      }
+      void useStudioStore.getState().activateOutpaintTool();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [hasImage, maskDisabledReason]);
 
   return (
     <div className="wb-toolbar">
@@ -144,6 +175,13 @@ export function WbCanvasToolbar() {
               disabled: !hasImage || !!maskDisabledReason,
             },
             { value: "annotate", label: <SquareDashed />, ariaLabel: "画框标注", tip: "画框标注|3", disabled: !hasImage },
+            {
+              value: "outpaint",
+              label: <Scaling />,
+              ariaLabel: "扩图",
+              tip: maskDisabledReason ?? "扩图|4 · 把画面往外扩,新增的边交给模型补",
+              disabled: !hasImage || !!maskDisabledReason,
+            },
           ]}
           onChange={setTool}
         />
@@ -313,6 +351,15 @@ export function WbCanvasToolbar() {
             }}
           >
             以这张图继续编辑
+          </MenuItem>
+          <MenuItem
+            icon={<BookmarkPlus />}
+            onSelect={() => {
+              more.close();
+              if (currentImage) saveImageToReferences(currentImage);
+            }}
+          >
+            加入常用参考图
           </MenuItem>
           <MenuItem
             icon={<Info />}

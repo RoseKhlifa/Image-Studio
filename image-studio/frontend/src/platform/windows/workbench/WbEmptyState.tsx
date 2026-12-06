@@ -3,6 +3,7 @@ import type React from "react";
 import { FolderOpen, ImagePlus } from "lucide-react";
 import { useStudioStore } from "../../../state/studioStore";
 import { pasteShortcutLabel, submitShortcutLabel } from "../../index";
+import { WbScenarioCards } from "./WbScenarioList";
 
 // Prompt starters, same wording as the approved demo.
 const SUGGESTIONS: ReadonlyArray<{ label: string; text: string }> = [
@@ -77,6 +78,8 @@ export function WbEmptyState() {
           onChange={onFilePick}
         />
       </div>
+      {/* 常做的几件事：选一个就把参数和提示词骨架都设好。 */}
+      <WbScenarioCards />
       <div className="wb-sugg">
         <span className="wb-hint">试试</span>
         {SUGGESTIONS.map((suggestion) => (

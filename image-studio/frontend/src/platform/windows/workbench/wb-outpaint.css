@@ -1,0 +1,67 @@
+/* 扩图选项条。控件沿用工作台现有的 wb-seg / wb-btn，深色和 macOS 都跟着
+   这些 CSS 变量走，这里只补尺寸读数和提示角标。 */
+.wb-optbar.is-outpaint { gap: 6px; padding-right: 0; }
+/* 九个比例要排在一行里，按钮收紧一点。 */
+.wb-optbar.is-outpaint .wb-seg > button { padding: 0 8px; }
+.wb-optbar.is-outpaint .wb-op-anchors > button { gap: 4px; }
+
+/* 条子窄到要横向滚动时，确定 / 取消贴在右边不跟着滚走。条子右边的留白由这里
+   带着：sticky 只贴到滚动区的内容边，留白要是在条子上，滚过去的内容会从按钮
+   右边那条缝里露出来。 */
+.wb-op-actions {
+  position: sticky; right: 0; z-index: 1; flex: none;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 0 12px 0 10px; margin-left: -2px;
+  background: linear-gradient(to right, transparent, var(--pane) 10px);
+}
+
+.wb-op-read {
+  display: inline-flex; align-items: baseline; gap: 6px; flex: none;
+  padding: 0 2px; color: var(--fg); font-size: 12px;
+}
+.wb-op-read .wb-num { font-size: 12.5px; font-weight: 600; }
+.wb-op-out { display: inline-flex; align-items: baseline; gap: 6px; }
+.wb-op-sub { color: var(--fg-3); font-size: 11px; }
+.wb-op-arrow { color: var(--fg-3); font-size: 11px; }
+
+.wb-op-note {
+  display: inline-flex; align-items: center; gap: 4px; flex: none; height: 22px; padding: 0 8px;
+  border-radius: 999px; background: var(--warn-soft); border: 1px solid var(--warn-line);
+  color: var(--warn); font-size: 11px; white-space: nowrap;
+}
+
+/* 用户可能开着「减少动态效果」,转圈只是锦上添花,停住也看得出按钮是禁用的。 */
+.wb-op-spin { animation: wb-op-spin 0.9s linear infinite; }
+@keyframes wb-op-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .wb-op-spin { animation: none; } }
+
+/* 中间一栏变窄时依次让位:提示 → 两个 Seg 的标签 → 按钮文字和比例读数 →
+   出图尺寸和角标文字(都还在悬停提示里),再窄才横向滚动(确定 / 取消是
+   sticky 的,滚动时还在右边)。断点按实测的整条宽度定:全显示约 1400px,
+   去掉标签约 1290px,再去掉按钮文字约 1050px,最紧约 815px。两边栏都开着的
+   1440 宽窗口,中间大约 856px。 */
+@container wb-opt (max-width: 1520px) { .wb-optbar.is-outpaint > .wb-hint { display: none; } }
+@container wb-opt (max-width: 1420px) {
+  .wb-optbar.is-outpaint > .wb-opt-lbl { display: none; }
+  .wb-optbar.is-outpaint > .wb-sep { margin: 0 2px; }
+}
+@container wb-opt (max-width: 1320px) {
+  .wb-optbar.is-outpaint .wb-btn-ghost .wb-t,
+  .wb-optbar.is-outpaint .wb-op-anchors .wb-t,
+  .wb-optbar.is-outpaint .wb-btn.is-sm .wb-t,
+  .wb-optbar.is-outpaint .wb-op-sub { display: none; }
+}
+@container wb-opt (max-width: 1080px) {
+  .wb-optbar.is-outpaint .wb-op-out,
+  .wb-optbar.is-outpaint .wb-op-note > .wb-t { display: none; }
+  .wb-optbar.is-outpaint .wb-op-note { padding: 0 5px; }
+  .wb-optbar.is-outpaint .wb-seg > button { padding: 0 6px; }
+}
+@container wb-opt (max-width: 840px) {
+  .wb-optbar.is-outpaint > .wb-sep { display: none; }
+  .wb-optbar.is-outpaint .wb-seg > button { padding: 0 5px; }
+}
+
+/* macOS:分段控件在那边是圆角药丸,角标跟着收一点,数字用系统等宽字体。 */
+html[data-platform="macos"] .wb-optbar.is-outpaint .wb-op-note { height: 20px; border-radius: 6px; }
+html[data-platform="macos"] .wb-optbar.is-outpaint .wb-op-read .wb-num { font-weight: 590; }

@@ -439,12 +439,26 @@ export function buildReferenceResolutionSizeSelection(
       return buildSizeSelection(buildCustomAspectValue(customReference.id), resolution, input, ratios);
     }
   }
+  // 只在这个模型支持的比例里挑：16:9 的图在只认 1:1、3:2、2:3 的模型上应该出 3:2，
+  // 而不是因为 16:9 不在列表里退回默认的正方形。
   return buildSizeSelection(
-    nearestBuiltinAspect(reference.width, reference.height).value,
+    nearestBuiltinAspect(reference.width, reference.height, allowedBuiltinAspectPresets(input)).value,
     resolution,
     input,
     customRatios,
   );
+}
+
+// 预先定好的比例（比如场景模板里的 16:9）在这个模型上没有时，换成它有的最接近的
+// 那个（gpt-image-1 上 16:9 → 3:2），而不是让 buildSizeSelection 退回正方形。
+export function nearestSupportedAspect(
+  aspect: Exclude<BuiltinAspectPreset, "auto">,
+  input: SizeCapabilityInput,
+): Exclude<BuiltinAspectPreset, "auto"> {
+  const allowed = allowedBuiltinAspectPresets(input);
+  if (allowed.includes(aspect)) return aspect;
+  const dims = BUILTIN_ASPECT_DIMENSIONS[aspect];
+  return nearestBuiltinAspect(dims.width, dims.height, allowed).value;
 }
 
 export function normalizeResolutionSelection(resolution: ResolutionPreset, input: SizeCapabilityInput): ResolutionPreset {
@@ -538,13 +552,14 @@ function findMatchingCustomAspect(width: number, height: number, customRatios: C
   return best && bestDistance <= CUSTOM_ASPECT_TOLERANCE ? best : null;
 }
 
-function nearestBuiltinAspect(width: number, height: number): {
+function nearestBuiltinAspect(width: number, height: number, allowed?: readonly BuiltinAspectPreset[]): {
   value: Exclude<BuiltinAspectPreset, "auto">;
   distance: number;
 } {
   let bestValue: Exclude<BuiltinAspectPreset, "auto"> = DEFAULT_ASPECT_FROM_AUTO;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (const [value, dims] of Object.entries(BUILTIN_ASPECT_DIMENSIONS) as Array<[Exclude<BuiltinAspectPreset, "auto">, { width: number; height: number }]>) {
+    if (allowed && !allowed.includes(value)) continue;
     const distance = aspectRatioDistance(width, height, dims.width, dims.height);
     if (distance < bestDistance) {
       bestValue = value;

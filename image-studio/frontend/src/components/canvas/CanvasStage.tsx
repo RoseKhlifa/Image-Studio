@@ -20,9 +20,21 @@ import { streamPreviewItemsFromPreviews } from "../../state/studioStore.streamPr
 import { historyFullSrc, isGIFImage, orderedNavigationItemsForCurrent, sortHistoryItemsByCreatedAtAsc } from "../../lib/images";
 import { DragExportHandle } from "./DragExportHandle";
 import { MaskOverlayLayer } from "./MaskOverlayLayer";
+import { OutpaintFrameLayer } from "./OutpaintFrameLayer";
+import {
+  OUTPAINT_HANDLE_CURSORS,
+  outpaintFrameRect,
+  outpaintHandleAtPoint,
+  resizeOutpaintInsets,
+  type OutpaintHandle,
+  type OutpaintInsets,
+} from "../../lib/outpaint";
 import { AnimatedCanvasImage } from "./AnimatedCanvasImage";
 import { macWheelZoomFactor, wheelZoomFactor, zoomCanvasViewAt } from "./canvasZoom";
 import { useMacPinchZoom } from "./useMacPinchZoom";
+
+// 画框把手的抓取半径(屏幕像素),命中测试时按当前缩放换算。
+const OUTPAINT_GRAB_PX = 10;
 
 // 画布的三个可替换件:空状态、运行 / 结果网格、流式预览角标。不传就用各平台
 // 现有的那一套(macOS / Linux / 安卓),Windows 工作台传自己的版本。
@@ -61,6 +73,7 @@ function CanvasStageContent({
     stepBatchResult,
     runSlots,
     activeWorkspaceId, mode, prompt, size, quality, outputFormat,
+    outpaintDraft,
   } = useStudioFields([
     "currentImage", "tool", "brushSize", "brushMode",
     "annotationKind", "annotationColor", "selectedAnnotationId", "annotations",
@@ -74,6 +87,7 @@ function CanvasStageContent({
     "history", "batchResults", "resultGridOpen", "selectBatchResult",
     "closeResultGrid", "canvasViewResetTick", "stepBatchResult", "runSlots",
     "activeWorkspaceId", "mode", "prompt", "size", "quality", "outputFormat",
+    "outpaintDraft",
   ]);
   const { isMac } = usePlatform();
   const streamPreviewItems = streamPreviewItemsFromPreviews(streamPreviews, {
@@ -171,15 +185,26 @@ function CanvasStageContent({
   // Plain function — not useMemo — so it is always computed with the very
   // latest hostSize / image references on every render. Avoids the closure
   // race we saw with useMemo deps.
+  // 扩图时按画框来算,框比原图大,整个框都要看得见。
   function computeFit(img: HTMLImageElement | null, hw: number, hh: number) {
     if (!img || hw === 0 || hh === 0) return { scale: 1, x: 0, y: 0, w: 0, h: 0 };
     const pad = 40;
-    const sw = (hw - pad * 2) / img.width;
-    const sh = (hh - pad * 2) / img.height;
+    const bounds = tool === "outpaint" && outpaintDraft
+      ? outpaintFrameRect(outpaintDraft.image, outpaintDraft.insets)
+      : { x: 0, y: 0, width: img.width, height: img.height };
+    const sw = (hw - pad * 2) / bounds.width;
+    const sh = (hh - pad * 2) / bounds.height;
     const scale = Math.min(sw, sh, 1);
-    const w = img.width * scale;
-    const h = img.height * scale;
-    return { scale, x: (hw - w) / 2, y: (hh - h) / 2, w, h };
+    const w = bounds.width * scale;
+    const h = bounds.height * scale;
+    // x / y 是原图左上角的位置:画框往外时要把这段偏移减回去。
+    return {
+      scale,
+      x: (hw - w) / 2 - bounds.x * scale,
+      y: (hh - h) / 2 - bounds.y * scale,
+      w,
+      h,
+    };
   }
   const fit = computeFit(image, hostSize.w, hostSize.h);
 
@@ -231,6 +256,69 @@ function CanvasStageContent({
   const [, setDrawingTick] = useState(0);
   const [maskCursor, setMaskCursor] = useState<{ x: number; y: number } | null>(null);
 
+  // 扩图:拖画框的边或角。按下时记下起点、那一刻的四边距和视图,之后按位移重算。
+  // 拖动期间视图定住不跟着画框重新适应:不然框一变大视图就缩、居中,鼠标底下的
+  // 坐标跟着跑,框会比鼠标跑得快。移动和松手挂在 window 上,指针拖出画布也接着算,
+  // 松手再对齐出图比例、适应整个画框。鼠标悬到把手上时换成对应的缩放光标。
+  type OutpaintDrag = {
+    handle: OutpaintHandle;
+    insets: OutpaintInsets;
+    image: { width: number; height: number };
+    x: number;
+    y: number;
+    view: { scale: number; x: number; y: number };
+  };
+  const outpaintDragRef = useRef<OutpaintDrag | null>(null);
+  const outpaintDragCleanupRef = useRef<(() => void) | null>(null);
+  const [outpaintHandle, setOutpaintHandle] = useState<OutpaintHandle | null>(null);
+
+  function outpaintHandleAt(point: { x: number; y: number }): OutpaintHandle | null {
+    if (!outpaintDraft) return null;
+    const frame = outpaintFrameRect(outpaintDraft.image, outpaintDraft.insets);
+    return outpaintHandleAtPoint(point, frame, OUTPAINT_GRAB_PX / view.scale);
+  }
+
+  function startOutpaintDrag(state: OutpaintDrag) {
+    const container = stageRef.current?.container();
+    if (!container) return;
+    outpaintDragCleanupRef.current?.();
+    outpaintDragRef.current = state;
+    setOutpaintHandle(state.handle);
+    setView(state.view);
+    const move = (event: MouseEvent) => {
+      const current = outpaintDragRef.current;
+      if (!current) return;
+      const rect = container.getBoundingClientRect();
+      const x = (event.clientX - rect.left - current.view.x) / current.view.scale;
+      const y = (event.clientY - rect.top - current.view.y) / current.view.scale;
+      useStudioStore.getState().setOutpaintInsets(resizeOutpaintInsets(
+        current.image,
+        current.insets,
+        current.handle,
+        { dx: x - current.x, dy: y - current.y },
+      ));
+    };
+    const detach = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", finish);
+      outpaintDragCleanupRef.current = null;
+      outpaintDragRef.current = null;
+    };
+    function finish() {
+      const dragging = !!outpaintDragRef.current;
+      detach();
+      if (!dragging) return;
+      setOutpaintHandle(null);
+      useStudioStore.getState().commitOutpaintInsets();
+      setUserView(null);
+    }
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", finish);
+    outpaintDragCleanupRef.current = detach;
+  }
+
+  useEffect(() => () => outpaintDragCleanupRef.current?.(), []);
+
   // Annotation drag state.
   const [drag, setDrag] = useState<null | { kind: "rect" | "arrow" | "freehand" | "text"; sx: number; sy: number; x: number; y: number }>(null);
   const [canvasMenu, setCanvasMenu] = useState<null | { x: number; y: number }>(null);
@@ -240,15 +328,22 @@ function CanvasStageContent({
     previousImageIDRef.current = currentImage?.id;
     setUserView(null);
     if (imageChanged) {
-      useStudioStore.setState({
-        maskDataURL: null,
-        maskTargetPath: null,
-        strokes: [],
-        annotations: [],
-        selectedAnnotationId: null,
-        undoStack: [],
-        redoStack: [],
-      });
+      const store = useStudioStore.getState();
+      // 扩图的画框是按上一张图的尺寸量的,换了图就丢掉。
+      if (store.tool === "outpaint") store.cancelOutpaint();
+      // 蒙版已经指向新这张图时(扩图确定后就是这样)不要清:它就是为这张图做的。
+      const maskKeepsTarget = !!currentImage?.savedPath && store.maskTargetPath === currentImage.savedPath;
+      if (!maskKeepsTarget) {
+        useStudioStore.setState({
+          maskDataURL: null,
+          maskTargetPath: null,
+          strokes: [],
+          annotations: [],
+          selectedAnnotationId: null,
+          undoStack: [],
+          redoStack: [],
+        });
+      }
     }
     drawingRef.current = { active: false, current: null };
     setMaskCursor(null);
@@ -280,6 +375,11 @@ function CanvasStageContent({
     drawingRef.current = { active: false, current: null };
     setMaskCursor(null);
   }, [fullscreen]);
+
+  // 进出扩图都回到自动适应:画框比原图大,之前手动缩放过的话框会跑到视野外。
+  useEffect(() => {
+    setUserView(null);
+  }, [tool === "outpaint"]);
 
   // setView is the only writer of userView. Treat any explicit pan/zoom as a
   // user override; auto-recenter happens by resetting to null elsewhere.
@@ -328,7 +428,21 @@ function CanvasStageContent({
   function onMouseDown(e: Konva.KonvaEventObject<MouseEvent>) {
     if (!image) return;
     const local = stagePointerToImageCoord();
-    if (!local || !isInsideImage(local)) return;
+    if (!local) return;
+    if (effectiveTool === "outpaint") {
+      const handle = outpaintHandleAt(local);
+      if (!handle || !outpaintDraft) return;
+      startOutpaintDrag({
+        handle,
+        insets: outpaintDraft.insets,
+        image: outpaintDraft.image,
+        x: local.x,
+        y: local.y,
+        view: { scale: view.scale, x: view.x, y: view.y },
+      });
+      return;
+    }
+    if (!isInsideImage(local)) return;
     if (effectiveTool === "mask") {
       drawingRef.current = { active: true, current: { points: [local.x, local.y], size: brushSize, erase: brushMode === "erase" } };
     } else if (effectiveTool === "annotate") {
@@ -381,6 +495,13 @@ function CanvasStageContent({
     if (!image) return;
     const local = stagePointerToImageCoord();
     if (!local) return;
+    if (effectiveTool === "outpaint") {
+      // 拖动中由 window 上的监听接管,这里只管悬停时的光标。
+      if (!outpaintDraft || outpaintDragRef.current) return;
+      const hovered = outpaintHandleAt(local);
+      if (hovered !== outpaintHandle) setOutpaintHandle(hovered);
+      return;
+    }
     const insideImage = isInsideImage(local);
     setMaskCursor(effectiveTool === "mask" && insideImage ? local : null);
     if (!insideImage) {
@@ -399,6 +520,8 @@ function CanvasStageContent({
   }
 
   function onMouseUp() {
+    // 扩图拖框由 window 上的监听收尾,松手时指针可能已经在画布外。
+    if (outpaintDragRef.current) return;
     if (effectiveTool === "mask" && drawingRef.current.active) {
       finishMaskStroke();
     } else if (effectiveTool === "annotate" && annotationKind === "freehand" && freehandRef.current) {
@@ -452,6 +575,7 @@ function CanvasStageContent({
 
   function onMouseLeave() {
     setMaskCursor(null);
+    if (!outpaintDragRef.current) setOutpaintHandle(null);
     onMouseUp();
   }
 
@@ -562,9 +686,11 @@ function CanvasStageContent({
           ? "default"
           : effectiveTool === "pan"
             ? (spacePan ? "grabbing" : "grab")
-            : effectiveTool === "mask" && maskCursor
-              ? "none"
-              : "crosshair" }}
+            : effectiveTool === "outpaint"
+              ? (outpaintHandle ? OUTPAINT_HANDLE_CURSORS[outpaintHandle] : "default")
+              : effectiveTool === "mask" && maskCursor
+                ? "none"
+                : "crosshair" }}
       >
         {!currentImage && !showingResultGrid && (emptyState ?? <EmptyState />)}
         {streamPreview && currentImage && !showingLiveBatchGrid ? (
@@ -650,6 +776,16 @@ function CanvasStageContent({
               brushSize={brushSize}
               brushMode={brushMode}
               viewScale={view.scale}
+            />
+          ) : null}
+
+          {image && effectiveTool === "outpaint" && outpaintDraft ? (
+            <OutpaintFrameLayer
+              image={outpaintDraft.image}
+              insets={outpaintDraft.insets}
+              viewScale={view.scale}
+              viewport={{ x: view.x, y: view.y, width: hostSize.w, height: hostSize.h }}
+              activeHandle={outpaintHandle}
             />
           ) : null}
 

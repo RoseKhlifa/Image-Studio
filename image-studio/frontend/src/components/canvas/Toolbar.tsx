@@ -53,7 +53,8 @@ export function Toolbar() {
   useEffect(() => {
     if (tool === "mask" && maskDisabledTitle) setField("tool", "pan");
   }, [maskDisabledTitle, setField, tool]);
-  const setCanvasTool = (nextTool: "pan" | "mask" | "annotate") => {
+  // 旧界面没有扩图入口,这里只是跟着 store 的 tool 放宽类型。
+  const setCanvasTool = (nextTool: "pan" | "mask" | "annotate" | "outpaint") => {
     if (nextTool === "mask") void activateMaskTool();
     else setField("tool", nextTool);
   };
