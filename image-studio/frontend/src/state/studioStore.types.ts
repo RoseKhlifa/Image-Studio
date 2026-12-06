@@ -42,6 +42,7 @@ import type {
 } from "../types/domain";
 import type { RunningJobMeta } from "./workspaceRuntime";
 import type { RunSlotFailures } from "./runGridSlots";
+import type { RunSlotCompare } from "../lib/compareRun";
 import type { CompareState } from "./studioStore.compare";
 import type { OutpaintState } from "./studioStore.outpaint";
 import type { WorkflowState } from "./studioStore.workflow";
@@ -52,6 +53,8 @@ import type { WorkflowState } from "./studioStore.workflow";
 export interface RunSlotState {
   count: number;
   failures: RunSlotFailures;
+  // 对比出图时每个格子是哪个渠道；普通出图没有这一项。
+  compare?: RunSlotCompare;
 }
 
 export interface ModeConfig {
