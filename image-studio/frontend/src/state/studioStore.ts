@@ -117,6 +117,10 @@ import {
   writeSavePromptSuppressed,
 } from "../lib/savePromptPreference";
 import {
+  readEmbedImageParams,
+  writeEmbedImageParams,
+} from "../lib/embedImageParams";
+import {
   normalizeCompletionSoundConfig,
   playCompletionSound,
   persistCompletionSoundConfig,
@@ -971,6 +975,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   savePromptRequest: null,
   savePromptQueue: [],
   savePromptSuppressed: readSavePromptSuppressed(),
+  embedImageParams: readEmbedImageParams(),
   keepLogs: readKeepLogs(),
   cleanupPreviewCacheOnExit: readCleanupPreviewCacheOnExit(),
   completionSound: readCompletionSoundConfig(),
@@ -1130,6 +1135,10 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setSavePromptSuppressed: (value) => {
     writeSavePromptSuppressed(value);
     set(value ? { savePromptSuppressed: true, savePromptRequest: null, savePromptQueue: [] } : { savePromptSuppressed: false });
+  },
+  setEmbedImageParams: (value) => {
+    writeEmbedImageParams(value);
+    set({ embedImageParams: value });
   },
   setKeepLogs: async (value) => {
     writeKeepLogs(value);
@@ -1907,6 +1916,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
           }
         : undefined,
       autoRetryEnabled: batchProcessEnabled ? batchProcess.retryOnFailure : input.autoRetryEnabled,
+      // 把这次的参数写进 PNG（桌面端出图时）；开关在设置的「输出」页，默认关闭。它是
+      // 应用设置不是这一次的输入，按现在的值算，不跟着队列快照走。
+      embedParameters: get().embedImageParams,
       // Partial frames are not locally composited with the mask and would show
       // temporary drift in protected areas. Keep masked edits on final-only.
       disablePreview: !!maskB64 || input.partialImages === 0 || (loopEnabled && !loopGeneration.livePreview) || forceDisableStreamPreview,
@@ -2149,6 +2161,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   compareSourceOnCanvas: async (index) => imageActions.compareSourceOnCanvas(index),
   reuseAsSource: async (item) => imageActions.reuseAsSource(item),
   deleteHistoryItem: async (id) => imageActions.deleteHistoryItem(id),
+  deleteHistoryItems: async (ids, options) => imageActions.deleteHistoryItems(ids, options),
+  toggleHistoryStar: async (id) => imageActions.toggleHistoryStar(id),
   clearHistory: async () => imageActions.clearHistory(),
   saveCurrentImageAs: async () => imageActions.saveCurrentImageAs(),
 
@@ -2270,6 +2284,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         savePromptRequest: null,
         savePromptQueue: [],
         savePromptSuppressed: readSavePromptSuppressed(),
+        embedImageParams: readEmbedImageParams(),
         keepLogs: readKeepLogs(),
         cleanupPreviewCacheOnExit: readCleanupPreviewCacheOnExit(),
         completionSound: readCompletionSoundConfig(),
@@ -2623,6 +2638,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       savePromptRequest: null,
       savePromptQueue: [],
       savePromptSuppressed: readSavePromptSuppressed(),
+      embedImageParams: readEmbedImageParams(),
       keepLogs,
       cleanupPreviewCacheOnExit,
       completionSound,

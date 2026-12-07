@@ -1,9 +1,12 @@
 import {
+  canMoveImagesToTrash,
   ChooseBatchInputDir,
   ListBatchInputImages,
+  MoveImagesToTrash,
   OpenImagesDialog,
   OpenImageDialog,
   ImportImageFromB64,
+  ReadImageAsBase64,
   RegisterImportedImageAsset,
   SaveImageAs,
   SaveImagePathAs,
@@ -13,7 +16,9 @@ import { historyReferencePaths, regenerateBlockReason, regenerateUnusableMessage
 import { readRuntimePlatformState } from "../platform";
 import { base64ToBlob } from "../lib/images";
 import { normalizeGIFFrameCount, normalizeGIFFrameDurationMs } from "../../../../shared/kernel/requestModel.js";
-import { clearHistoryStorage, removeHistoryItem } from "../lib/storage";
+import { clearHistoryStorage, persistHistoryItem, removeHistoryItem, removeHistoryItems } from "../lib/storage";
+import { readEmbeddedImageParams, readEmbeddedImageParamsFromBase64, type EmbeddedImageParams } from "../lib/pngParams";
+import { embeddedParamsPatch, hasRestorableParams, modelMismatchNote } from "../lib/embeddedParamsRestore";
 import type { BatchProcessSourceImage, HistoryItem, SourceImage } from "../types/domain";
 import type { StudioState } from "./studioStore.types";
 import {
@@ -32,6 +37,48 @@ type StateAdapter = {
   getState: () => StudioState;
   setState: (patch: Partial<StudioState> | ((state: StudioState) => Partial<StudioState>)) => void;
 };
+
+function fileNameOf(path: string): string {
+  return path.split(/[\\/]/).pop() || path;
+}
+
+// 导入的图里带着生成参数时，弹一个带「还原参数」按钮的 toast。
+// 图照常进输入框，参数要不要用由用户点。
+function offerEmbeddedParams(store: StateAdapter, params: EmbeddedImageParams | null): void {
+  const patch = embeddedParamsPatch(params);
+  if (!hasRestorableParams(patch)) return;
+  const note = modelMismatchNote(params, store.getState().imageModelID);
+  store.getState().pushToast(
+    note ? `这张图带着生成参数（${note}）` : "这张图带着生成参数",
+    "info",
+    12000,
+    {
+      label: "还原参数",
+      onClick: () => {
+        // 只改参数：不动模式，也不动刚放进输入框的图。
+        store.setState(patch as Partial<StudioState>);
+        if (patch.outputFormat === "gif") {
+          store.setState({
+            frameCount: normalizeGIFFrameCount(store.getState().frameCount),
+            frameDurationMs: normalizeGIFFrameDurationMs(store.getState().frameDurationMs),
+          });
+        }
+        store.getState().pushToast("已还原这张图的生成参数", "success");
+      },
+    },
+  );
+}
+
+// 读一张本地图里带的生成参数。读不出来就返回 null，绝不影响导入本身。
+async function readParamsFromPath(path: string): Promise<EmbeddedImageParams | null> {
+  if (!path || !/\.png$/i.test(path)) return null;
+  try {
+    const b64 = await ReadImageAsBase64(path);
+    return b64 ? readEmbeddedImageParamsFromBase64(b64) : null;
+  } catch {
+    return null;
+  }
+}
 
 function buildSourceCanvasItem(
   source: SourceImage,
@@ -121,6 +168,8 @@ export function createImageActions(store: StateAdapter) {
           errorCanRetry: false,
           errorRawPath: null,
         });
+        // 选图后文件已经在应用目录里，读回来看看带没带参数。
+        offerEmbeddedParams(store, await readParamsFromPath(res.path));
       } catch (error: any) {
         store.setState({ errorMessage: `选择图片失败:${error?.message ?? error}`, errorCanRetry: false, errorRawPath: null });
       }
@@ -296,6 +345,92 @@ export function createImageActions(store: StateAdapter) {
       }));
     },
 
+    // 批量删除。删记录的部分和单条删除一样（只删记录，不动文件），多的只有可选的
+    // 「把原图移到回收站」：移不动的逐个报告，不影响删记录。
+    async deleteHistoryItems(ids: string[], options?: { moveFilesToTrash?: boolean }) {
+      const wanted = Array.from(new Set(ids.filter((id) => typeof id === "string" && !!id.trim())));
+      if (wanted.length === 0) return { removed: 0, trashed: 0, trashFailures: [] };
+      const idSet = new Set(wanted);
+      const before = store.getState();
+      // 先把路径收起来：记录删掉以后就找不到它们了。
+      const paths = options?.moveFilesToTrash
+        ? before.history
+          .filter((entry) => idSet.has(entry.id))
+          .map((entry) => entry.savedPath)
+          .filter((path): path is string => !!path && !path.startsWith("memory://"))
+        : [];
+
+      await removeHistoryItems(wanted);
+
+      const currentBefore = before.currentImage;
+      const wasCurrent = !!currentBefore && idSet.has(currentBefore.id);
+      const nextBatch = store.getState().batchResults.filter((entry) => !idSet.has(entry.id));
+      const patch: Partial<StudioState> = { batchResults: nextBatch };
+      if (wasCurrent) patch.currentImage = null;
+      if (nextBatch.length <= 1) patch.resultGridOpen = false;
+      // 对比图也在被删的这批里时一起退出对比。
+      const compare = store.getState().compareB;
+      if (compare && idSet.has(compare.id)) patch.compareB = null;
+      store.setState((state) => ({
+        history: state.history.filter((entry) => !idSet.has(entry.id)),
+        ...(patch as any),
+        workspaces: patchWorkspaceRuntime(state.workspaces, state.activeWorkspaceId, {
+          currentImageId: wasCurrent ? null : currentBefore?.id ?? null,
+          batchResultIds: nextBatch.map((entry) => entry.id),
+          resultGridOpen: nextBatch.length > 1 && (patch.resultGridOpen ?? state.resultGridOpen),
+        }),
+      }));
+
+      let trashed = 0;
+      const trashFailures: string[] = [];
+      if (paths.length > 0 && canMoveImagesToTrash()) {
+        try {
+          const results = await MoveImagesToTrash(paths);
+          for (const result of results) {
+            if (result?.ok) trashed += 1;
+            else trashFailures.push(`${fileNameOf(result?.path ?? "")}:${result?.error || "移到回收站失败"}`);
+          }
+        } catch (error: any) {
+          // 整个调用都失败了（宿主不支持之类）：记录已经删了，这里只报回收站没成。
+          trashFailures.push(error?.message ?? String(error));
+        }
+      }
+      return { removed: wanted.length, trashed, trashFailures };
+    },
+
+    // 加星 / 取消星标。写回存储用的是「整条存回去」那条路（数据库 INSERT OR REPLACE，
+    // IndexedDB put），所以不用额外的「更新一条」接口。
+    async toggleHistoryStar(id: string) {
+      const target = store.getState().history.find((entry) => entry.id === id);
+      if (!target) return false;
+      const starred = !target.starred;
+      const updated: HistoryItem = { ...target, starred };
+      const apply = (entry: HistoryItem) => (entry.id === id ? { ...entry, starred } : entry);
+      store.setState((state) => ({
+        history: state.history.map(apply),
+        batchResults: state.batchResults.map(apply),
+        currentImage: state.currentImage?.id === id ? { ...state.currentImage, starred } : state.currentImage,
+        compareB: state.compareB?.id === id ? { ...state.compareB, starred } : state.compareB,
+        resultDetail: state.resultDetail?.id === id ? { ...state.resultDetail, starred } : state.resultDetail,
+      }));
+      try {
+        await persistHistoryItem(updated);
+      } catch (error: any) {
+        // 存不住就退回原状，不要让界面显示一个没存上的星标。
+        const revert = (entry: HistoryItem) => (entry.id === id ? { ...entry, starred: target.starred } : entry);
+        store.setState((state) => ({
+          history: state.history.map(revert),
+          batchResults: state.batchResults.map(revert),
+          currentImage: state.currentImage?.id === id ? { ...state.currentImage, starred: target.starred } : state.currentImage,
+          compareB: state.compareB?.id === id ? { ...state.compareB, starred: target.starred } : state.compareB,
+          resultDetail: state.resultDetail?.id === id ? { ...state.resultDetail, starred: target.starred } : state.resultDetail,
+        }));
+        store.getState().pushToast(`${starred ? "加星标" : "取消星标"}失败:${error?.message ?? error}`, "error");
+        return target.starred === true;
+      }
+      return starred;
+    },
+
     async clearHistory() {
       await waitForActiveHistoryLoad(store.getState);
       const before = store.getState();
@@ -392,6 +527,14 @@ export function createImageActions(store: StateAdapter) {
           errorCanRetry: false,
           errorRawPath: null,
         });
+        // 图已经进输入框了，再看它有没有带参数。拖入和粘贴都走这里。
+        if (file.type === "image/png") {
+          const bytes = await file.arrayBuffer().then(
+            (buffer) => new Uint8Array(buffer),
+            () => null,
+          );
+          if (bytes) offerEmbeddedParams(store, readEmbeddedImageParams(bytes));
+        }
       } catch (e: any) {
         store.setState({ errorMessage: `导入失败:${e?.message ?? e}`, errorCanRetry: false, errorRawPath: null });
       }

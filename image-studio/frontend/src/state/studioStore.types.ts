@@ -272,6 +272,14 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState,
   applyHistoryParams: (item: HistoryItem) => void;
   regenerateFromHistory: (item: HistoryItem) => Promise<void>;
   deleteHistoryItem: (id: string) => Promise<void>;
+  // 批量删除历史。moveFilesToTrash 为 true 时把这些记录的原图移到系统回收站
+  // （只处理应用托管目录里的文件，绝不永久删除）；返回删掉了几条、回收站失败了几个。
+  deleteHistoryItems: (
+    ids: string[],
+    options?: { moveFilesToTrash?: boolean },
+  ) => Promise<{ removed: number; trashed: number; trashFailures: string[] }>;
+  // 加星 / 取消星标，存储里也更新。
+  toggleHistoryStar: (id: string) => Promise<boolean>;
   clearHistory: () => Promise<number>;
   saveCurrentImageAs: () => Promise<void>;
   bootstrap: () => Promise<void>;
@@ -303,6 +311,8 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState,
   savePromptRequest: SavePromptRequest | null;
   savePromptQueue: SavePromptRequest[];
   savePromptSuppressed: boolean;
+  // 保存图片时把生成参数写进 PNG。默认关闭，只影响桌面端出图。
+  embedImageParams: boolean;
   keepLogs: boolean;
   cleanupPreviewCacheOnExit: boolean;
   completionSound: CompletionSoundConfig;
@@ -324,6 +334,7 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState,
   enqueueSavePrompt: (request: SavePromptRequest) => void;
   closeSavePrompt: () => void;
   setSavePromptSuppressed: (value: boolean) => void;
+  setEmbedImageParams: (value: boolean) => void;
   setKeepLogs: (value: boolean) => Promise<void>;
   setCleanupPreviewCacheOnExit: (value: boolean) => Promise<void>;
   ignoreAppUpdate: (releaseTag: string) => void;
