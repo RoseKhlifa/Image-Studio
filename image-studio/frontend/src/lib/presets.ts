@@ -119,3 +119,41 @@ export function nextDefaultPresetName(presets: Preset[] = []): string {
   while (usedNumbers.has(index)) index += 1;
   return `配置${index}`;
 }
+
+// ---- 绑定渠道 ----
+// 预设可以绑一个出图渠道（草图档走便宜的渠道、终稿档走好的那个）。绑定只是个 id：
+// 渠道可能在存完预设之后被删掉，所以用之前都要先看它还在不在。
+
+/** 存进预设的绑定渠道 id：空字符串、空白都算不绑定。 */
+export function cleanPresetProfileId(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+/** 预设绑定的那条渠道，没绑定或者渠道已经删掉了就是 null。 */
+export function presetBoundProfile<T extends { id: string }>(
+  preset: Pick<Preset, "profileId">,
+  profiles: readonly T[],
+): T | null {
+  const id = cleanPresetProfileId(preset.profileId);
+  if (!id) return null;
+  return profiles.find((profile) => profile.id === id) ?? null;
+}
+
+/** 预设绑了渠道，但那条渠道已经不在了。应用时只能应用参数。 */
+export function presetProfileMissing(
+  preset: Pick<Preset, "profileId">,
+  profiles: ReadonlyArray<{ id: string }>,
+): boolean {
+  return !!cleanPresetProfileId(preset.profileId) && !presetBoundProfile(preset, profiles);
+}
+
+/** 预设标签上显示的渠道名；没绑定返回空字符串，渠道被删了返回「渠道已删除」。 */
+export function presetProfileLabel(
+  preset: Pick<Preset, "profileId">,
+  profiles: ReadonlyArray<{ id: string; name: string }>,
+): string {
+  if (!cleanPresetProfileId(preset.profileId)) return "";
+  const bound = presetBoundProfile(preset, profiles);
+  if (!bound) return "渠道已删除";
+  return bound.name.trim() || "未命名渠道";
+}

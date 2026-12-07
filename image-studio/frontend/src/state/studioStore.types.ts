@@ -2,6 +2,7 @@ import type { HistoryPageCursor } from "../lib/storage";
 import type { GenerateOptionsLike } from "../platform/runtime/hostTypes";
 import type { SavePromptRequest } from "../lib/savePromptState";
 import type { ConfigBackupState } from "../lib/configBackup";
+import type { PromptTranslation, TranslateTargetLanguage } from "../lib/promptTranslate";
 import type {
   Annotation,
   AppUpdateInfo,
@@ -43,6 +44,9 @@ import type {
 import type { RunningJobMeta } from "./workspaceRuntime";
 import type { RunSlotFailures } from "./runGridSlots";
 import type { RunSlotCompare } from "../lib/compareRun";
+import type { RunSlotVariants } from "../lib/promptVariants";
+import type { SubmitInput } from "./submitInput";
+import type { RunQueueState } from "./studioStore.runQueue";
 import type { CompareState } from "./studioStore.compare";
 import type { OutpaintState } from "./studioStore.outpaint";
 import type { WorkflowState } from "./studioStore.workflow";
@@ -55,6 +59,18 @@ export interface RunSlotState {
   failures: RunSlotFailures;
   // 对比出图时每个格子是哪个渠道；普通出图没有这一项。
   compare?: RunSlotCompare;
+  // 提示词变量出图时每个格子是哪种组合；没用变量时没有这一项。
+  variants?: RunSlotVariants;
+}
+
+// submit 的可选参数。队列轮到某一项时用它的快照出图，并且不再问确认
+// （入队时已经问过了）。
+export interface SubmitRunOptions {
+  input?: SubmitInput;
+  skipConfirm?: boolean;
+  // 这一轮真正起跑的那一刻调一次（起跑前被拦下或被别的一轮抢先就不调）。
+  // 队列靠它才把这一项从队列里拿掉，不会丢。
+  onStarted?: () => void;
 }
 
 export interface ModeConfig {
@@ -76,6 +92,9 @@ export interface PromptOptimizeRequest {
   allowInsecureConnection?: boolean;
   imagePaths: string[];
   imagePath: string;
+  // 留空按默认的「优化」走；"translate" 是一键直译。
+  task?: "optimize" | "translate";
+  targetLanguage?: TranslateTargetLanguage;
   sourceImages?: Array<{
     path?: string;
     name?: string;
@@ -104,9 +123,10 @@ export interface UndoEntry {
   redo: (s: StudioState) => Partial<StudioState>;
 }
 
-// 对比出图、改图辅助（保持不变、常用参考图、场景）和扩图各自的字段和动作在
-// 自己的模块里定义（studioStore.compare / .workflow / .outpaint）。
-export interface StudioState extends CompareState, WorkflowState, OutpaintState {
+// 对比出图、改图辅助（保持不变、常用参考图、场景）、扩图和生成队列各自的
+// 字段和动作在自己的模块里定义（studioStore.compare / .workflow / .outpaint /
+// .runQueue）。
+export interface StudioState extends CompareState, WorkflowState, OutpaintState, RunQueueState {
   apiKey: string;
   mode: Mode;
   prompt: string;
@@ -144,6 +164,8 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState 
   activeProfileId: string;
   aiProfileId: string;
   sources: SourceImage[];
+  // 正在拼参考板，按钮这期间不能再点。
+  referenceBoardBusy: boolean;
   editSourceMode: EditSourceMode;
   editAutoAspectResolution: AutoAspectResolutionPreset;
   batchProcess: BatchProcessConfig;
@@ -240,12 +262,24 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState 
   removeSource: (index: number) => void;
   clearSources: () => void;
   reorderSources: (from: number, to: number) => void;
-  submit: () => Promise<void>;
+  // 参考图分工，传 null 是「不指定」。
+  setSourceRole: (index: number, role: import("../lib/sourceRoles").SourceRoleId | null) => void;
+  // 把输入框里的图拼成一张参考板；确认框由界面先弹。
+  buildReferenceBoard: () => Promise<boolean>;
+  submit: (options?: SubmitRunOptions) => Promise<void>;
   cancel: () => Promise<void>;
   reuseAsSource: (item: HistoryItem) => Promise<void>;
   applyHistoryParams: (item: HistoryItem) => void;
   regenerateFromHistory: (item: HistoryItem) => Promise<void>;
   deleteHistoryItem: (id: string) => Promise<void>;
+  // 批量删除历史。moveFilesToTrash 为 true 时把这些记录的原图移到系统回收站
+  // （只处理应用托管目录里的文件，绝不永久删除）；返回删掉了几条、回收站失败了几个。
+  deleteHistoryItems: (
+    ids: string[],
+    options?: { moveFilesToTrash?: boolean },
+  ) => Promise<{ removed: number; trashed: number; trashFailures: string[] }>;
+  // 加星 / 取消星标，存储里也更新。
+  toggleHistoryStar: (id: string) => Promise<boolean>;
   clearHistory: () => Promise<number>;
   saveCurrentImageAs: () => Promise<void>;
   bootstrap: () => Promise<void>;
@@ -277,6 +311,8 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState 
   savePromptRequest: SavePromptRequest | null;
   savePromptQueue: SavePromptRequest[];
   savePromptSuppressed: boolean;
+  // 保存图片时把生成参数写进 PNG。默认关闭，只影响桌面端出图。
+  embedImageParams: boolean;
   keepLogs: boolean;
   cleanupPreviewCacheOnExit: boolean;
   completionSound: CompletionSoundConfig;
@@ -298,6 +334,7 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState 
   enqueueSavePrompt: (request: SavePromptRequest) => void;
   closeSavePrompt: () => void;
   setSavePromptSuppressed: (value: boolean) => void;
+  setEmbedImageParams: (value: boolean) => void;
   setKeepLogs: (value: boolean) => Promise<void>;
   setCleanupPreviewCacheOnExit: (value: boolean) => Promise<void>;
   ignoreAppUpdate: (releaseTag: string) => void;
@@ -329,8 +366,9 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState 
   openUpstreamStats: () => void;
   closeUpstreamStats: () => void;
   pruneHistoryOlderThanDays: (days: number) => Promise<number>;
-  savePreset: (name: string) => string | null;
-  overwritePreset: (id: string) => boolean;
+  // profileId：预设绑定的出图渠道，"" = 不绑定。
+  savePreset: (name: string, profileId?: string) => string | null;
+  overwritePreset: (id: string, profileId?: string) => boolean;
   updatePreset: (id: string, patch: Partial<Omit<Preset, "id">>) => boolean;
   applyPreset: (id: string) => void;
   deletePreset: (id: string) => void;
@@ -368,6 +406,11 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState 
   isInferringPrompt: boolean;
   optimizePrompt: () => Promise<void>;
   inferPromptFromCanvas: () => Promise<void>;
+  // 一键直译：只翻译不扩写。译完记着原文，输入框还是译文时能切回去。
+  isTranslatingPrompt: boolean;
+  promptTranslation: PromptTranslation | null;
+  translatePrompt: () => Promise<void>;
+  restorePromptTranslation: () => void;
   upstreamModalOpen: boolean;
   upstreamReturnTarget: "app" | "settings";
   openUpstreamConfig: (returnTarget?: "app" | "settings") => void;

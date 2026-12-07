@@ -1,0 +1,18 @@
+/* 图生图输入这一块新加的样式：参考图的分工角标、拼参考板的按钮、标注说明图的提示。
+   缩略图只有 56px 宽：收藏在左上、删除在右上，左下的「参考 N」角标本身就是分工
+   按钮，选了分工换成强调色的「N·画风」。 */
+
+.wb-ref-badge.wb-ref-role { display: inline-flex; align-items: center; gap: 1px; cursor: pointer; }
+.wb-ref-role.is-set { background: var(--accent); color: #fff; }
+/* 小箭头悬停才露出来，提示这个角标点得动。 */
+.wb-ref-role > .lucide { width: 9px; height: 9px; flex: none; display: none; }
+.wb-ref:hover .wb-ref-role > .lucide,
+.wb-ref-role:focus-visible > .lucide,
+.wb-ref-role[aria-expanded="true"] > .lucide { display: block; }
+
+/* 标注说明图的提示，单独一行，不跟着缩略图那排横向滚动。 */
+.wb-ref-note {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 12px 0; font-size: 11.5px; line-height: 1.45; color: var(--fg-3);
+}
+.wb-ref-note > .lucide { width: 12px; height: 12px; flex: none; color: var(--accent); }

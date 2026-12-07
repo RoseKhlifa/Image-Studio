@@ -6,6 +6,7 @@ import { useImageDragOut } from "../../../components/canvas/useImageDragOut";
 import { parseSizeValue } from "../../../components/panel/sizeCapabilities";
 import { compareGridColumns, type CompareSlotLabel, type RunSlotCompare } from "../../../lib/compareRun";
 import { historyPreviewSrc, isGIFImage, useBlobURL } from "../../../lib/images";
+import type { RunSlotVariants } from "../../../lib/promptVariants";
 import { describeUpstreamError } from "../../../lib/upstreamErrors";
 import { formatMoney, loadUpstreamPricing, priceOf, type UpstreamPricing } from "../../../lib/upstreamPricing";
 import { priceTierForSize } from "../../../lib/upstreamRuns";
@@ -35,6 +36,8 @@ export function WbRunStage({
   ]);
   // 对比出图：每格标渠道，一列一个渠道。跑完以后成品按格子序号排，不按出图先后。
   const compare = runSlots[activeWorkspaceId]?.compare;
+  // 提示词变量出图：每格标自己那种组合（「红 · 窗台」）。
+  const variants = runSlots[activeWorkspaceId]?.variants;
   const pricing = useMemo(() => (compare ? loadUpstreamPricing() : null), [compare]);
   const gridSlots: BatchGridSlot[] = slots
     ?? (compare ? orderBySlot(items) : items).map((item) => ({ type: "result", item }) satisfies BatchGridSlot);
@@ -90,6 +93,7 @@ export function WbRunStage({
             targetRatio={targetRatio}
             current={slot.type === "result" && slot.item.id === currentId}
             upstream={compare ? compareTileInfo(compare, slot, index, pricing) : null}
+            variant={variants ? variantTileLabel(variants, slot, index) : null}
             onSelect={onSelect}
           />
         ))}
@@ -129,6 +133,17 @@ function orderBySlot(items: readonly HistoryItem[]): HistoryItem[] {
   return [...items].sort((a, b) => (a.previewSlotIndex ?? Number.MAX_SAFE_INTEGER) - (b.previewSlotIndex ?? Number.MAX_SAFE_INTEGER));
 }
 
+// 变量格子上标的组合：按这一格的序号查（成品、等待中、失败都一样）。
+function variantTileLabel(variants: RunSlotVariants, slot: BatchGridSlot, index: number): string | null {
+  const slotIndex = slot.type === "pending"
+    ? index
+    : slot.type === "failed"
+      ? slot.index
+      : slot.item.previewSlotIndex;
+  if (typeof slotIndex !== "number") return null;
+  return variants.labels[slotIndex] || null;
+}
+
 function WbRunUpstream({ info }: { info: CompareTileInfo }) {
   return (
     <span className="wb-run-up">
@@ -146,6 +161,7 @@ function WbRunTile({
   targetRatio,
   current,
   upstream,
+  variant,
   onSelect,
 }: {
   slot: BatchGridSlot;
@@ -156,6 +172,8 @@ function WbRunTile({
   current: boolean;
   // 对比出图时这一格是哪个渠道；普通出图为 null，角上照旧标序号。
   upstream: CompareTileInfo | null;
+  // 提示词变量出图时这一格是哪种组合；没用变量时为 null。
+  variant: string | null;
   onSelect: (item: HistoryItem) => void | Promise<void>;
 }) {
   const item = slot.type === "pending" || slot.type === "failed" ? null : slot.item;
@@ -169,8 +187,10 @@ function WbRunTile({
   const style = { "--wb-ar": String(ratio), "--wb-i": index % 6 } as React.CSSProperties;
   const corner = upstream
     ? <WbRunUpstream info={upstream} />
-    : solo ? null : <span className="wb-run-idx wb-num">{index + 1}</span>;
-  const who = upstream ? `「${upstream.name}」` : `第 ${index + 1} 张`;
+    : variant
+      ? <span className="wb-run-up"><b>{variant}</b></span>
+      : solo ? null : <span className="wb-run-idx wb-num">{index + 1}</span>;
+  const who = upstream ? `「${upstream.name}」` : variant ? `「${variant}」` : `第 ${index + 1} 张`;
 
   if (slot.type === "pending") {
     return (

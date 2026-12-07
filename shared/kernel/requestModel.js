@@ -508,13 +508,47 @@ export function buildResponsesPayload(payload, sourceDataURLs, options = {}) {
   return request;
 }
 
+const PROMPT_OPTIMIZE_INSTRUCTION = "Rewrite the user's image prompt into a clearer, more detailed prompt for image generation. Keep the meaning, preserve the requested subject, and only return the improved prompt text. Do not add explanations, labels, markdown, or quotes.";
+const PROMPT_DESCRIBE_INSTRUCTION = "Analyze the attached image and reconstruct a detailed image-generation prompt that could reproduce it. Describe the subject, composition, perspective, lighting, colors, materials, environment, and visual style. Return the prompt in Simplified Chinese. Only return the prompt text; do not add explanations, labels, markdown, or quotes.";
+// 直译的硬规则，和 backend/prompt_optimize.go 的 promptTranslateRules 保持一字不差。
+const PROMPT_TRANSLATE_RULES = " Translate literally and faithfully: do not expand, rewrite, embellish, summarize, explain, or add anything that is not in the original. Keep proper nouns, product and model names, numbers, units, parameters, file paths, and placeholder syntax such as {A|B} exactly as written. Preserve the original line breaks, blank lines, and list markers. Return only the translation, with no quotes, labels, markdown, or commentary.";
+
+// 只认 "translate"，其他值（含空）都按默认的优化处理。
+function isTranslateTask(task) {
+  return String(task || "").trim().toLowerCase() === "translate";
+}
+
+// 认不出来的目标语言返回空串，由指令让模型自己按内容定方向。
+function translateTargetName(value) {
+  switch (String(value || "").trim().toLowerCase()) {
+    case "en":
+    case "en-us":
+    case "english":
+      return "English";
+    case "zh":
+    case "zh-cn":
+    case "zh-hans":
+    case "chinese":
+    case "simplified chinese":
+      return "Simplified Chinese";
+    default:
+      return "";
+  }
+}
+
 export function buildPromptOptimizePayload(input, sourceDataURLs) {
   const operation = String(input.mode || "").trim();
-  const isDescribe = operation === "describe";
-  let instruction = "Rewrite the user's image prompt into a clearer, more detailed prompt for image generation. Keep the meaning, preserve the requested subject, and only return the improved prompt text. Do not add explanations, labels, markdown, or quotes.";
+  const translating = isTranslateTask(input.task);
+  const isDescribe = operation === "describe" && !translating;
+  let instruction = PROMPT_OPTIMIZE_INSTRUCTION;
   let inputText = `Original prompt:\n${normalizePromptText(input.prompt)}`;
-  if (isDescribe) {
-    instruction = "Analyze the attached image and reconstruct a detailed image-generation prompt that could reproduce it. Describe the subject, composition, perspective, lighting, colors, materials, environment, and visual style. Return the prompt in Simplified Chinese. Only return the prompt text; do not add explanations, labels, markdown, or quotes.";
+  if (translating) {
+    const target = translateTargetName(input.targetLanguage);
+    const into = target ? `into ${target}` : "into English if it is mostly Chinese, otherwise into Simplified Chinese";
+    instruction = `Translate the user's text ${into}.${PROMPT_TRANSLATE_RULES}`;
+    inputText = `Text to translate:\n${normalizePromptText(input.prompt)}`;
+  } else if (isDescribe) {
+    instruction = PROMPT_DESCRIBE_INSTRUCTION;
     inputText = "为所附图片反推一段可用于重新生成相似画面的完整提示词。";
   } else if (operation === "edit") {
     instruction += " Treat any attached images as reference context and preserve edit intent.";

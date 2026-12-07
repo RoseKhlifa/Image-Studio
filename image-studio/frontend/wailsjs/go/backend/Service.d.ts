@@ -28,6 +28,8 @@ export function ImportHistoryFromFile():Promise<string>;
 
 export function ImportImageFromB64(arg1:string,arg2:string):Promise<backend.ImportedImage>;
 
+export function MoveImagesToTrash(arg1:string[]):Promise<backend.TrashResult[]>;
+
 export function OpenExternalURL(arg1:string):Promise<void>;
 
 export function OpenFile(arg1:string):Promise<void>;

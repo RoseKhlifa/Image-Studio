@@ -334,6 +334,10 @@ html[data-platform="macos"] .wb-mi .wb-mi-check {
   stroke-width: 2.4;
 }
 html[data-platform="macos"] .wb-mi .wb-kbd { font-family: var(--font-ui); font-size: 12.5px; color: var(--fg-3); letter-spacing: 0.06em; }
+/* Two-line items (retry with another channel): the fixed 24px row can't hold them,
+   and the grey second line has to turn white with the rest on the accent highlight. */
+html[data-platform="macos"] .wb-mi.wb-rty-i { height: auto; min-height: 38px; padding-top: 4px; padding-bottom: 4px; }
+html[data-platform="macos"] .wb-mi.wb-rty-i:is(:hover:not(:disabled), :focus-visible) .wb-rty-s { color: inherit; opacity: 0.85; }
 html[data-platform="macos"] .wb-msep { height: 1px; margin: 5px 10px; background: var(--line); }
 html[data-platform="macos"] .wb-mhead { padding: 6px 10px 3px; font-size: 11.5px; font-weight: 600; color: var(--fg-3); }
 html[data-platform="macos"] .wb-up-opt { border-radius: 6px; }

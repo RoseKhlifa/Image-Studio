@@ -52,6 +52,8 @@ export type GenerateOptionsLike = {
   autoRetryEnabled?: boolean;
   autoRetryCount?: number;
   disablePreview?: boolean;
+  // 打开后把这次的生成参数写进 PNG（仅桌面端出图时）。默认关闭。
+  embedParameters?: boolean;
   requestedJobId?: string;
   sourceImages?: Array<{
     path?: string;
@@ -73,6 +75,9 @@ export type PromptOptimizeOptionsLike = {
   allowInsecureConnection?: boolean;
   imagePaths: string[];
   imagePath: string;
+  // 留空按默认的「优化」走；"translate" 是一键直译，targetLanguage 用 "en" / "zh"。
+  task?: string;
+  targetLanguage?: string;
   sourceImages?: Array<{
     path?: string;
     name?: string;
@@ -272,6 +277,13 @@ export type LibraryHistoryCursorLike = {
 export type LibraryHistoryPageLike = {
   items: unknown[];
   nextCursor: LibraryHistoryCursorLike | null;
+};
+
+// 把图片移进系统回收站的结果，一个路径一行。
+export type TrashResultLike = {
+  path: string;
+  ok: boolean;
+  error?: string;
 };
 
 export type StorageVolumeLike = {

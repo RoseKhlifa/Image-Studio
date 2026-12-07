@@ -1,6 +1,6 @@
 import { memo } from "react";
 import type React from "react";
-import { BookmarkPlus, Image as ImageIcon, Layers } from "lucide-react";
+import { BookmarkPlus, Check, Image as ImageIcon, Layers, Star } from "lucide-react";
 import {
   buildHistoryItemDragExport,
   shouldUseNativeFileDrag,
@@ -15,6 +15,7 @@ import { useStudioStore } from "../../../state/studioStore";
 import type { HistoryItem } from "../../../types/domain";
 import { cx } from "./wbPrimitives";
 import "./wb-workflow.css";
+import "./wb-history-star.css";
 
 // Footer line of the hover card: mode, size, quality, when, group size.
 function tileMeta(item: HistoryItem, groupSize: number): string {
@@ -45,6 +46,10 @@ export const WbHistoryTile = memo(function WbHistoryTile({
   onReuse,
   onSelect,
   onToggleCompare,
+  onToggleStar,
+  selecting,
+  picked,
+  onTogglePicked,
 }: {
   entry: HistoryPromptEntry;
   isCompare: boolean;
@@ -54,6 +59,12 @@ export const WbHistoryTile = memo(function WbHistoryTile({
   onReuse: (item: HistoryItem) => void;
   onSelect: (item: HistoryItem) => void;
   onToggleCompare: (item: HistoryItem | null) => void;
+  onToggleStar: (item: HistoryItem) => void;
+  // 选择模式：缩略图上出现勾选框，点整张卡就是勾选 / 取消。叠成一摞的卡
+  // （同提示词 N 张）代表组里每一张，传的是整组的 id。
+  selecting?: boolean;
+  picked?: boolean;
+  onTogglePicked?: (ids: readonly string[]) => void;
 }) {
   const { targetPlatform } = usePlatform();
   // 动作的引用是稳定的，订阅它不会让这些缩略图多渲染。
@@ -77,6 +88,12 @@ export const WbHistoryTile = memo(function WbHistoryTile({
 
   function handleSelect(event: React.MouseEvent) {
     if (event.button === 2 || event.ctrlKey) return;
+    // 选择模式下点整张卡就是勾选 / 取消，不换画布上的图。一摞就整组一起勾，
+    // 删的时候整摞都删，不会只删掉最上面那张。
+    if (selecting) {
+      onTogglePicked?.(entry.kind === "group" ? entry.group.items.map((member) => member.id) : [item.id]);
+      return;
+    }
     if (event.shiftKey) {
       onToggleCompare(isCompare ? null : item);
       return;
@@ -113,12 +130,19 @@ export const WbHistoryTile = memo(function WbHistoryTile({
     saveImageToReferences(item);
   }
 
+  function toggleStar(event: React.MouseEvent | React.KeyboardEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    onToggleStar(item);
+  }
+
   return (
     <button
       type="button"
-      className={cx("wb-tile", isCompare && "is-compare")}
+      className={cx("wb-tile", isCompare && "is-compare", selecting && picked && "is-picked")}
       aria-current={isCurrent ? "true" : undefined}
       aria-label={label}
+      aria-pressed={selecting ? !!picked : undefined}
       // The tile only has room for two lines of the prompt; hovering it (or
       // focusing it from the keyboard) opens the whole prompt beside the pane.
       data-tip={label}
@@ -127,13 +151,13 @@ export const WbHistoryTile = memo(function WbHistoryTile({
       data-tip-place="left"
       onClick={handleSelect}
       onMouseDown={handleMouseDown}
-      onDoubleClick={() => onReuse(item)}
+      onDoubleClick={() => { if (!selecting) onReuse(item); }}
       onContextMenu={openMenuFromEvent}
     >
       <span
         className="wb-tile-img"
-        draggable={!!dragSpec && !nativeDrag.native}
-        onMouseDown={nativeDrag.onMouseDown}
+        draggable={!selecting && !!dragSpec && !nativeDrag.native}
+        onMouseDown={selecting ? undefined : nativeDrag.onMouseDown}
         onDragStart={handleImageDragStart}
       >
         {imageLoadState === "ready" ? (
@@ -142,22 +166,46 @@ export const WbHistoryTile = memo(function WbHistoryTile({
           <span className="wb-tile-ph" aria-hidden="true" />
         )}
       </span>
-      {/* 这张卡本身是 button，里面的入口沿用下面计数角标那样的 span。 */}
-      <span
-        className="wb-tile-star"
-        role="button"
-        tabIndex={0}
-        aria-label="加入常用参考图"
-        data-tip="加入常用参考图"
-        onClick={saveToReferences}
-        onDoubleClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" && event.key !== " ") return;
-          saveToReferences(event);
-        }}
-      >
-        <BookmarkPlus />
-      </span>
+      {selecting ? (
+        <span className={cx("wb-tile-pick", picked && "is-on")} aria-hidden="true">
+          <Check />
+        </span>
+      ) : (
+        <>
+          {/* 这张卡本身是 button，里面的入口沿用下面计数角标那样的 span。 */}
+          <span
+            className="wb-tile-star"
+            role="button"
+            tabIndex={0}
+            aria-label="加入常用参考图"
+            data-tip="加入常用参考图"
+            onClick={saveToReferences}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" && event.key !== " ") return;
+              saveToReferences(event);
+            }}
+          >
+            <BookmarkPlus />
+          </span>
+          <span
+            className={cx("wb-tile-fav", item.starred && "is-on")}
+            role="button"
+            tabIndex={0}
+            aria-label={item.starred ? "取消星标" : "加星标"}
+            aria-pressed={item.starred ? "true" : "false"}
+            data-tip={item.starred ? "取消星标" : "加星标"}
+            onClick={toggleStar}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" && event.key !== " ") return;
+              toggleStar(event);
+            }}
+          >
+            <Star />
+          </span>
+        </>
+      )}
       {item.mode === "edit" ? (
         <span className="wb-badge wb-b-mode">
           <ImageIcon />

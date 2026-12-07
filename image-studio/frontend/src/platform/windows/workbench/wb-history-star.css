@@ -1,0 +1,231 @@
+/* 历史里的星标、选择模式和生成详情里的修改链。 */
+
+/* --- 缩略图上的星标 ------------------------------------------------------ */
+
+/* 右上角已经有「加入常用参考图」（.wb-tile-star）和「同提示词 N 张」，星标放右下。
+   悬停时底部会盖一层提示词遮罩：星标压在遮罩上面（z-index），遮罩的字给它让出右边。 */
+.wb-tile-fav {
+  position: absolute;
+  bottom: 5px;
+  right: 5px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-md);
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+  color: var(--warn);
+  opacity: 0;
+  transition: opacity 120ms ease;
+  cursor: pointer;
+}
+
+.wb-tile-fav > svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+
+/* 加过星的一直显示；没加星的要悬停或聚焦才出现。 */
+.wb-tile-fav.is-on,
+.wb-tile:hover .wb-tile-fav,
+.wb-tile:focus-visible .wb-tile-fav,
+.wb-tile-fav:focus-visible {
+  opacity: 1;
+}
+
+.wb-tile-fav:not(.is-on) {
+  color: var(--fg-3);
+}
+
+.wb-tile-fav:not(.is-on) > svg {
+  fill: none;
+}
+
+.wb-tile-fav:hover {
+  opacity: 1;
+  color: var(--warn);
+}
+
+.wb-tile:has(.wb-tile-fav) .wb-tile-ov {
+  padding-right: 32px;
+}
+
+/* --- 星标按钮（生成详情） ------------------------------------------------ */
+
+/* 加过星时按钮点亮，星星填实。 */
+.wb-btn.is-on {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.wb-fill {
+  fill: currentColor;
+}
+
+/* --- 搜索框旁的「只看星标」 ---------------------------------------------- */
+
+/* 和搜索框一样高；筛选行留给类型和时间。 */
+.wb-hist-find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wb-hist-find .wb-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.wb-hist-find .wb-icon-btn {
+  width: 30px;
+  height: 30px;
+}
+
+/* --- 选择模式 ------------------------------------------------------------ */
+
+.wb-tile-pick {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--r-sm);
+  border: 1.5px solid var(--line-2);
+  background: var(--card);
+  color: transparent;
+}
+
+.wb-tile-pick > svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* 勾选框占了左上角，「图生图」角标往右让一格。 */
+.wb-tile:has(.wb-tile-pick) .wb-b-mode {
+  left: 30px;
+}
+
+.wb-tile-pick.is-on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* 选中的缩略图描一圈，一眼看出选了哪些。 */
+.wb-tile.is-picked .wb-tile-img {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* 选择模式下的工具条和底部操作栏。 */
+.wb-hist-pickbar,
+.wb-hist-pickacts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.wb-hist-pickbar {
+  border-bottom: 1px solid var(--line);
+  color: var(--fg-2);
+}
+
+.wb-hist-pickacts {
+  border-top: 1px solid var(--line);
+  background: var(--pane);
+}
+
+.wb-hist-note {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+/* --- 生成详情里的修改链 -------------------------------------------------- */
+
+.wb-rd-chain {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.wb-rd-chain-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.wb-rd-chain-arrow {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  color: var(--fg-3);
+}
+
+.wb-rd-chain-arrow > svg {
+  width: 13px;
+  height: 13px;
+}
+
+.wb-rd-chain-item {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--stage);
+  color: var(--fg-3);
+  cursor: pointer;
+}
+
+.wb-rd-chain-item > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.wb-rd-chain-item.is-current {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* 链断在这里：更早的记录没有加载出来。 */
+.wb-rd-chain-more {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+
+/* --- 确认框里的附加选项（「同时把原图移到回收站」） ---------------------- */
+
+.wb-confirm-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.wb-confirm-opt > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

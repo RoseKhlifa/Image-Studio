@@ -11,14 +11,18 @@ import type { HistoryItem } from "../types/domain.ts";
 import * as web from "./historyIndexedDB.ts";
 import type { HistoryPageCursor, HistoryPageResult } from "./historyIndexedDB.ts";
 import {
+  canQueryHistoryBySavedPath,
+  canQueryStarredHistory,
   canUseHostLibrary,
   LibraryHistoryAll,
+  LibraryHistoryBySavedPath,
   LibraryHistoryClear,
   LibraryHistoryDelete,
   LibraryHistoryDeleteBefore,
   LibraryHistoryMissing,
   LibraryHistoryPage,
   LibraryHistoryPut,
+  LibraryHistoryStarred,
   LibraryMarkWebImported,
   LibraryStatus,
   LoadCompatibilityState,
@@ -324,13 +328,75 @@ export function removeHistoryOlderThan(cutoff: number): Promise<string[]> {
 }
 
 export function removeHistoryItem(id: string): Promise<void> {
+  return removeHistoryItems([id]);
+}
+
+// 批量删除：数据库一次调用删掉整批；WebView 的存储逐条删。
+// 和单条删除一样只删记录，不动图片文件。
+export function removeHistoryItems(ids: string[]): Promise<void> {
+  const cleaned = Array.from(new Set(ids.filter((id) => typeof id === "string" && !!id.trim())));
+  if (cleaned.length === 0) return Promise.resolve();
   return trackWrite((async () => {
     if (await usesHistoryLibrary()) {
-      await LibraryHistoryDelete([id]);
+      await LibraryHistoryDelete(cleaned);
       return;
     }
-    await web.removeHistoryItem(id);
+    for (const id of cleaned) await web.removeHistoryItem(id);
   })());
+}
+
+// 只看星标：能在存储层筛就在存储层筛，这样界面上还没翻到的旧记录也找得到。
+// 宿主是数据库但没有这个方法（旧版 Android 壳）时返回 null，调用方退回只筛已加载的。
+export async function loadStarredHistory(limit = 0): Promise<HistoryItem[] | null> {
+  if (await usesHistoryLibrary()) {
+    if (!canQueryStarredHistory()) return null;
+    try {
+      return fromStoredHistoryDocs(await LibraryHistoryStarred(limit));
+    } catch (error) {
+      warn("could not read starred history from the library", error);
+      return null;
+    }
+  }
+  try {
+    return await web.loadStarredHistory(limit > 0 ? limit : undefined);
+  } catch (error) {
+    warn("could not read starred history", error);
+    return null;
+  }
+}
+
+// 按出图文件找一条记录（修改链用）。查不了或查不到都返回 null。
+export async function loadHistoryBySavedPath(savedPath: string): Promise<HistoryItem | null> {
+  const needle = savedPath?.trim();
+  if (!needle) return null;
+  if (await usesHistoryLibrary()) {
+    if (!canQueryHistoryBySavedPath()) return null;
+    try {
+      const doc = await LibraryHistoryBySavedPath(needle);
+      if (!doc) return null;
+      return fromStoredHistoryDocs([doc])[0] ?? null;
+    } catch (error) {
+      warn("could not look up history by saved path", error);
+      return null;
+    }
+  }
+  try {
+    return await web.loadHistoryBySavedPath(needle);
+  } catch (error) {
+    warn("could not look up history by saved path", error);
+    return null;
+  }
+}
+
+// 存储层能不能自己筛星标 / 按出图文件查；界面据此决定要不要提示「更早的记录没有加载」。
+export async function historyStorageCanFilterStarred(): Promise<boolean> {
+  if (await usesHistoryLibrary()) return canQueryStarredHistory();
+  return true;
+}
+
+export async function historyStorageCanQuerySavedPath(): Promise<boolean> {
+  if (await usesHistoryLibrary()) return canQueryHistoryBySavedPath();
+  return true;
 }
 
 export function clearHistoryStorage(): Promise<string[]> {

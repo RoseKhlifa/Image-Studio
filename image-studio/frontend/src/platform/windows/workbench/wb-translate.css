@@ -1,0 +1,11 @@
+/* 一键直译译完后，输入框下面那条「切回原文」。输入框被改过它就不在了。 */
+.wb-tr-revert {
+  display: flex; align-items: center; gap: 6px; flex: none;
+  padding: 0 12px 2px; min-width: 0;
+}
+.wb-tr-revert > .wb-btn-ghost { height: 24px; padding: 0 8px; font-size: 11.5px; }
+.wb-tr-revert > .wb-btn-ghost > .lucide { width: 13px; height: 13px; }
+.wb-tr-note {
+  font-size: 11.5px; color: var(--fg-3); min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}

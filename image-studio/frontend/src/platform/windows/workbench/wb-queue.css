@@ -1,0 +1,53 @@
+/* 生成队列（「排队 N」胶囊 + 面板）和提示词变量的小提示。 */
+
+/* 输入框底部的「排队 N」。暂停时转成警告色，提醒要去点一下。 */
+.wb-queue-pill {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px;
+  border-radius: 12px; background: var(--accent-soft); color: var(--accent);
+  font-size: 11.5px; font-weight: 500; white-space: nowrap; flex: none;
+}
+.wb-queue-pill:hover, .wb-queue-pill[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--accent-soft), var(--accent) 14%);
+}
+.wb-queue-pill.is-paused { background: var(--warn-soft); color: var(--warn); }
+.wb-queue-pill.is-paused:hover, .wb-queue-pill.is-paused[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--warn-soft), var(--warn) 14%);
+}
+
+.wb-pop.wb-queue-fly { width: 340px; padding: 0; overflow: hidden; }
+.wb-queue { display: flex; flex-direction: column; max-height: 420px; }
+.wb-queue-head { padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
+.wb-queue-title { display: flex; flex-direction: column; gap: 3px; }
+.wb-queue-title > b { font-size: 13px; font-weight: 600; }
+.wb-queue-title > span { font-size: 11.5px; line-height: 1.5; color: var(--fg-3); }
+
+.wb-queue-list { padding: 6px; overflow-y: auto; scrollbar-width: thin; }
+.wb-queue-row { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 6px; border-radius: var(--r-md); }
+.wb-queue-row:hover { background: var(--hover); }
+.wb-queue-idx {
+  width: 18px; height: 18px; flex: none; display: grid; place-items: center; border-radius: 9px;
+  background: var(--track); color: var(--fg-3); font-size: 10.5px;
+}
+.wb-queue-main { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.wb-queue-prompt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.wb-queue-meta { flex: none; font-size: 11px; color: var(--fg-3); }
+
+.wb-queue-foot {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+  border-top: 1px solid var(--line); background: var(--track);
+}
+.wb-queue-sum { flex: 1; min-width: 0; font-size: 11.5px; color: var(--fg-2); }
+/* 暂停时的「继续」：用平台按钮，只把文字和描边提成强调色。 */
+.wb-queue-go { color: var(--accent); border-color: var(--accent-line); }
+
+/* 输入框里检测到 {A|B|C} 时的小提示。 */
+.wb-vars {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px;
+  border-radius: 12px; background: var(--accent-soft); color: var(--accent);
+  font-size: 11.5px; white-space: nowrap; flex: none;
+}
+.wb-vars.is-over { background: var(--warn-soft); color: var(--warn); }
+
+@container wb-cmp (max-width: 470px) {
+  .wb-vars { display: none; }
+}

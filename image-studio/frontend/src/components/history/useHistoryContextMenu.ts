@@ -14,6 +14,7 @@ type HistoryContextMenuArgs = {
   onRegenerate: (item: HistoryItem) => void;
   onReuseAsSource: (item: HistoryItem) => void;
   onToggleCompare: (item: HistoryItem) => void;
+  onToggleStar?: (item: HistoryItem) => void;
   pushToast: (message: string, kind?: Toast["kind"]) => void;
 };
 
@@ -32,6 +33,7 @@ export function useHistoryContextMenu({
   onRegenerate,
   onReuseAsSource,
   onToggleCompare,
+  onToggleStar,
   pushToast,
 }: HistoryContextMenuArgs) {
   const [menu, setMenu] = useState<HistoryMenuState | null>(null);
@@ -65,6 +67,7 @@ export function useHistoryContextMenu({
       onRegenerate: () => onRegenerate(item),
       onReuseAsSource: () => onReuseAsSource(item),
       onToggleCompare: () => onToggleCompare(item),
+      onToggleStar: onToggleStar ? () => onToggleStar(item) : undefined,
       onDelete: () => onDelete(item),
     });
   }

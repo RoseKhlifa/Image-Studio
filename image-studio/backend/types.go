@@ -73,6 +73,10 @@ type GenerateOptions struct {
 	// FallbackProfile is an optional backup upstream used only after the main
 	// upstream exhausted its own automatic retries and still failed.
 	FallbackProfile *FallbackProfileOptions `json:"fallbackProfile,omitempty"`
+	// EmbedParameters 打开后，出的图是 PNG 时把这次的生成参数写进图里（iTXt 块，
+	// 关键字 image-studio），拖回应用时可以一键还原。默认关闭。
+	// 只写生成参数，绝不含 API Key、上游地址和渠道名。
+	EmbedParameters bool `json:"embedParameters,omitempty"`
 }
 
 type FallbackProfileOptions struct {
@@ -101,6 +105,10 @@ type PromptOptimizeOptions struct {
 	AllowInsecureConnection bool     `json:"allowInsecureConnection,omitempty"`
 	ImagePaths              []string `json:"imagePaths"`
 	ImagePath               string   `json:"imagePath"`
+	// Task 留空或认不出来时按 "optimize" 走；"translate" 是一键直译。
+	Task string `json:"task,omitempty"`
+	// TargetLanguage 只给直译用，"en" / "zh"。
+	TargetLanguage string `json:"targetLanguage,omitempty"`
 }
 
 // ProbeUpstreamOptions is used by the UI's connection-test button. Validation

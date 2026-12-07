@@ -1,0 +1,14 @@
+/* 预设绑定渠道：参数面板里预设标签上的渠道名，和预设管理里的那一行。
+   颜色和标签本身的样式来自 workbench.css，macOS 的外观由 mac-workbench.css 统一改。 */
+
+/* 标签上跟在预设名后面的渠道名，比预设名淡一档，长了就截断。 */
+.wb-preset-ch {
+  margin-left: 5px; padding-left: 5px; border-left: 1px solid var(--line-2);
+  max-width: 88px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 10.5px; color: var(--fg-3);
+}
+.wb-chip[aria-pressed="true"] .wb-preset-ch { border-left-color: var(--accent-line); color: inherit; opacity: 0.8; }
+
+/* 预设管理右边的「绑定渠道」一行：和上面那组下拉对齐。 */
+.wb-pm-bind { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.wb-pm-bind .wb-field { gap: 6px; }

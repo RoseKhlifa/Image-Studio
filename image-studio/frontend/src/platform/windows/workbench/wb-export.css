@@ -1,0 +1,11 @@
+/* 「导出…」弹窗：格式、质量、最长边，底下显示导出后的像素尺寸。 */
+.wb-export { display: flex; flex-direction: column; gap: 14px; }
+.wb-export > .wb-field { gap: 6px; }
+.wb-export-edge { width: 120px; }
+.wb-export-out {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 28px; padding: 7px 10px; border-radius: var(--r-md);
+  background: var(--track); font-size: 12px;
+}
+.wb-export-out > .wb-hint { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.wb-export-bad { color: var(--danger); font-size: 12px; overflow-wrap: anywhere; }

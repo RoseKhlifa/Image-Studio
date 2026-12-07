@@ -1,0 +1,595 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { build } from "esbuild";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
+import "fake-indexeddb/auto";
+
+// 真实 store + 真实事件线路，只把原生服务换成假的（和 studioStoreWorkflow 同一套搭法）。
+const output = await mkdtemp(`${tmpdir()}/image-studio-queue-test-`);
+await build({
+  stdin: {
+    contents: `export { useStudioStore } from "./src/state/studioStore.ts";
+      export { emitLocalEvent } from "./src/platform/runtime/hostEvents.ts";
+      export * as storage from "./src/lib/storage.ts";
+      export * as runStore from "./src/lib/upstreamRunStore.ts";
+      export { registerUIConfirm } from "./src/state/uiConfirm.ts";
+      export { plannedRunImageCount } from "./src/state/submitInput.ts";`,
+    resolveDir: fileURLToPath(new URL("..", import.meta.url)),
+  },
+  outfile: `${output}/store.mjs`, bundle: true, format: "esm", platform: "node",
+  define: { "import.meta.env": JSON.stringify({ VITE_TARGET_PLATFORM: "windows", PACKAGE_VERSION: "test" }) },
+});
+
+const preferences = new Map([["gptcodex.starPrompted", "1"]]);
+globalThis.localStorage = {
+  getItem: (key) => preferences.get(key) ?? null,
+  setItem: (key, value) => preferences.set(key, String(value)),
+  removeItem: (key) => preferences.delete(key),
+};
+globalThis.document = { visibilityState: "hidden", querySelector: () => null };
+globalThis.Audio = class {
+  currentTime = 0;
+  play() { return Promise.resolve(); }
+};
+globalThis.Notification = class {
+  static permission = "granted";
+  constructor() {}
+};
+
+let mode = "success";
+const requests = [];
+const timers = new Set();
+// 凭据管理器：profile:<id> → key。
+const storedKeys = new Map();
+// 读 Key 的耗时，按调用顺序取，取完就不等。用来造「起跑前还在读 Key」的空档。
+const keyReadDelays = [];
+let emitLocalEvent;
+function startJob(options) {
+  requests.push(options);
+  if (mode === "submit-error") throw new Error("service unavailable");
+  if (mode === "hold") return { jobId: options.requestedJobId };
+  const timer = setTimeout(() => {
+    timers.delete(timer);
+    if (mode === "error") {
+      emitLocalEvent(`error:${options.requestedJobId}`, { message: "HTTP 503" });
+    } else {
+      emitLocalEvent(`result:${options.requestedJobId}`, {
+        mode: options.mode === "edit" ? "edit" : "generate", prompt: options.prompt, outputFormat: "png", imageB64: "AQID",
+        savedPath: `/tmp/fixture-${options.requestedJobId}.png`,
+      });
+    }
+  }, 8);
+  timers.add(timer);
+  return { jobId: options.requestedJobId };
+}
+globalThis.window = { runtime: {}, go: { backend: { Service: {
+  Generate: startJob, Edit: startJob,
+  Cancel(jobId) { emitLocalEvent(`error:${jobId}`, { message: "context canceled" }); },
+  async GetStoredAPIKey(user) {
+    const wait = keyReadDelays.shift();
+    if (wait) await delay(wait);
+    return storedKeys.get(user) ?? "";
+  },
+} } } };
+
+const bundle = await import(pathToFileURL(`${output}/store.mjs`));
+const { useStudioStore: store, storage, runStore, registerUIConfirm, plannedRunImageCount } = bundle;
+emitLocalEvent = bundle.emitLocalEvent;
+const baseline = store.getState();
+
+// 确认框：默认全放行，个别用例改成记录下来 / 拒绝。
+let confirmCalls = [];
+let confirmAnswer = true;
+let unregisterConfirm = () => {};
+
+test.beforeEach(async () => {
+  for (const timer of timers) clearTimeout(timer);
+  timers.clear(); requests.length = 0; confirmCalls = [];
+  mode = "success"; confirmAnswer = true;
+  storedKeys.clear();
+  keyReadDelays.length = 0;
+  await storage.clearHistoryStorage();
+  await runStore.clearUpstreamRuns();
+  unregisterConfirm();
+  unregisterConfirm = registerUIConfirm((request) => {
+    confirmCalls.push(request);
+    return Promise.resolve(confirmAnswer);
+  });
+  store.setState({
+    ...baseline, history: [], batchResults: [], toasts: [], runningJobs: [], runningJobMeta: {},
+    runQueue: [], runQueuePaused: {},
+    apiKey: "fixture-key", baseURL: "https://fixture.invalid", prompt: "fixture prompt", apiMode: "images",
+    imageModelID: "gpt-image-1", mode: "generate", batchCount: 1, savePromptSuppressed: true,
+    completionSound: { enabled: false, mode: "default", customName: "", customDataURL: "" },
+    completionNotification: { enabled: false },
+    pushToast(text, kind, ttl, action) {
+      store.setState((state) => ({ toasts: [...state.toasts, { id: `toast-${state.toasts.length}-${text}`, text, kind, action }] }));
+    },
+  });
+});
+test.after(async () => {
+  for (const timer of timers) clearTimeout(timer);
+  unregisterConfirm();
+  await rm(output, { recursive: true, force: true });
+});
+async function waitFor(check) {
+  const deadline = Date.now() + 4000;
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error(`store did not settle: ${store.getState().errorMessage}`);
+    await delay(5);
+  }
+}
+const toastTexts = () => store.getState().toasts.map((toast) => toast.text);
+const queueOf = () => store.getState().runQueue.filter((item) => item.workspaceId === store.getState().activeWorkspaceId);
+
+test("这次一共出几张：和真正发出去的一样，批量目录一张图出一张", () => {
+  const loop = { enabled: false, totalCount: 7, concurrency: 2, autoSave: false, autoSaveDir: "", livePreview: false };
+  const batch = { enabled: false, inputDir: "", discoveredSources: [], outputMode: "same_dir", outputDir: "", fileNamePrefix: "", concurrency: 2, retryOnFailure: false, autoAspectResolution: "" };
+  const base = {
+    ...store.getState(), mode: "generate", editSourceMode: "manual", batchCount: 3, prompt: "一只猫",
+    loopGeneration: loop, batchProcess: batch, compareEnabled: false,
+  };
+  assert.equal(plannedRunImageCount(base), 3);
+  // 变量：2 种组合各出 3 张。
+  assert.equal(plannedRunImageCount({ ...base, prompt: "{红|蓝}色的猫" }), 6);
+  assert.equal(plannedRunImageCount({ ...base, loopGeneration: { ...loop, enabled: true } }), 7);
+  // 批量目录处理：每张输入图出一张，不乘「张数」（submit 里 totalJobs 就是图片数）。
+  const three = [
+    { path: "/in/a.png", name: "a.png" },
+    { path: "/in/b.png", name: "b.png" },
+    { path: "/in/c.png", name: "c.png" },
+  ];
+  const batchOn = { ...base, mode: "edit", editSourceMode: "batch", batchProcess: { ...batch, enabled: true, discoveredSources: three } };
+  assert.equal(plannedRunImageCount(batchOn), 3);
+  // 批量处理压过循环出图（submit 里也是这个优先级）。
+  assert.equal(plannedRunImageCount({ ...batchOn, loopGeneration: { ...loop, enabled: true } }), 3);
+});
+
+// ---- 提示词变量 ----
+
+test("每种组合出一张，各带自己那条提示词，格子上标着组合", async () => {
+  store.setState({ prompt: "一只{橘|黑}猫在{窗台|沙发}上" });
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning && store.getState().history.length === 4);
+  assert.deepEqual(requests.map((request) => request.prompt), [
+    "一只橘猫在窗台上", "一只橘猫在沙发上", "一只黑猫在窗台上", "一只黑猫在沙发上",
+  ]);
+  // 每条历史记录存的是它自己那条展开后的提示词。
+  assert.deepEqual(store.getState().history.map((item) => item.prompt).sort(), [
+    "一只橘猫在窗台上", "一只橘猫在沙发上", "一只黑猫在窗台上", "一只黑猫在沙发上",
+  ].sort());
+  // 网格每格标自己的组合。
+  const slots = store.getState().runSlots[store.getState().activeWorkspaceId];
+  assert.equal(slots.count, 4);
+  assert.deepEqual(slots.variants.labels, {
+    0: "橘 · 窗台", 1: "橘 · 沙发", 2: "黑 · 窗台", 3: "黑 · 沙发",
+  });
+  assert.equal(slots.compare, undefined);
+});
+
+test("每种组合出两张时总张数翻倍，同一组合占相邻格子", async () => {
+  store.setState({ prompt: "{红|蓝}色", batchCount: 2 });
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning && store.getState().history.length === 4);
+  assert.equal(requests.length, 4);
+  assert.deepEqual(requests.map((request) => request.prompt), ["红色", "红色", "蓝色", "蓝色"]);
+  const slots = store.getState().runSlots[store.getState().activeWorkspaceId];
+  assert.deepEqual(slots.variants.labels, { 0: "红", 1: "红", 2: "蓝", 3: "蓝" });
+});
+
+test("粘进来的 JSON 提示词原样发出去，不当变量", async () => {
+  const json = '{"prompt": "a cat", "n": 1}';
+  store.setState({ prompt: json });
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning && requests.length === 1);
+  assert.equal(requests[0].prompt, json);
+  assert.equal(store.getState().runSlots[store.getState().activeWorkspaceId].variants, undefined);
+});
+
+test("变量超过组合上限就不发请求，toast 说明", async () => {
+  store.setState({ prompt: "{a|b|c}{d|e|f}{g|h|i}{j|k|l}" });
+  await store.getState().submit();
+  assert.equal(requests.length, 0);
+  assert.equal(store.getState().isRunning, false);
+  assert.ok(toastTexts().some((text) => /最多 32 种/.test(text)));
+});
+
+test("变量不能和多渠道对比、循环出图、批量处理同时用", async () => {
+  const profiles = [
+    { id: "a", name: "渠道A", provider: "openai", apiMode: "images", requestPolicy: "openai", baseURL: "https://a.invalid", textModelID: "", imageModelID: "gpt-image-1", reasoningEffort: "xhigh", concurrencyLimit: 0, createdAt: 1 },
+    { id: "b", name: "渠道B", provider: "openai", apiMode: "images", requestPolicy: "openai", baseURL: "https://b.invalid", textModelID: "", imageModelID: "gpt-image-2", reasoningEffort: "xhigh", concurrencyLimit: 0, createdAt: 2 },
+  ];
+  // 两个渠道都填好 Key，否则会先被「没填 Key」拦下，测不到变量这一条。
+  storedKeys.set("profile:b", "key-b");
+  store.setState({ prompt: "{红|蓝}色", profiles, activeProfileId: "a", compareEnabled: true, compareProfileIds: ["a", "b"] });
+  await store.getState().submit();
+  assert.equal(requests.length, 0);
+  assert.ok(toastTexts().some((text) => /多渠道对比/.test(text)));
+
+  store.setState({ toasts: [], compareEnabled: false, compareProfileIds: [], profiles: [], activeProfileId: "",
+    loopGeneration: { enabled: true, totalCount: 4, concurrency: 2, autoSave: false, autoSaveDir: "", livePreview: false } });
+  await store.getState().submit();
+  assert.equal(requests.length, 0);
+  assert.ok(toastTexts().some((text) => /循环出图/.test(text)));
+});
+
+test("变量张数超过 4 要先问一句，用户取消就不发", async () => {
+  store.setState({ prompt: "{a|b|c}{d|e}" });
+  confirmAnswer = false;
+  await store.getState().submit();
+  assert.equal(requests.length, 0);
+  assert.equal(store.getState().isRunning, false);
+  assert.equal(confirmCalls.length, 1);
+  assert.match(confirmCalls[0].title, /这次会按 6 种组合各出 1 张，共 6 张。继续？/);
+
+  confirmAnswer = true;
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning && requests.length === 6);
+  assert.equal(confirmCalls.length, 2);
+});
+
+test("四张及以内的变量不打扰用户", async () => {
+  store.setState({ prompt: "{a|b}{c|d}" });
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning && requests.length === 4);
+  assert.deepEqual(confirmCalls, []);
+});
+
+// ---- 生成队列 ----
+
+test("出图中加入队列：第一轮跑完用快照里的提示词，输入框后来改了也不影响", async () => {
+  mode = "hold";
+  store.setState({ prompt: "第一张" });
+  await store.getState().submit();
+  assert.equal(store.getState().isRunning, true);
+
+  store.setState({ prompt: "第二张" });
+  assert.equal(await store.getState().enqueueRun(), true);
+  assert.equal(queueOf().length, 1);
+  assert.equal(queueOf()[0].promptPreview, "第二张");
+  assert.equal(queueOf()[0].imageCount, 1);
+
+  // 排完队接着改输入框：排好的那一项不受影响。
+  store.setState({ prompt: "第三张（还在写）" });
+
+  // 第一轮结束 → 自动跑第二项。
+  mode = "success";
+  emitLocalEvent(`result:${requests[0].requestedJobId}`, {
+    mode: "generate", prompt: requests[0].prompt, outputFormat: "png", imageB64: "AQID", savedPath: "/tmp/a.png",
+  });
+  await waitFor(() => requests.length === 2);
+  assert.equal(requests[1].prompt, "第二张");
+  assert.equal(queueOf().length, 0);
+  // 输入框里还是用户正在写的那条。
+  assert.equal(store.getState().prompt, "第三张（还在写）");
+  await waitFor(() => !store.getState().isRunning);
+});
+
+test("加入队列把蒙版和标注带走，提示词和源图留在输入框里", async () => {
+  mode = "hold";
+  store.setState({ mode: "edit", sources: [{ path: "/tmp/source.png", name: "source.png", size: 0 }], prompt: "改一下" });
+  await store.getState().submit();
+  await waitFor(() => requests.length === 1);
+
+  store.setState({
+    annotations: [{ id: "a1", x: 0, y: 0, width: 10, height: 10 }],
+    strokes: [{ points: [1, 2, 3, 4], size: 10 }],
+    maskDataURL: "data:image/png;base64,AAAA",
+    maskTargetPath: "/tmp/source.png",
+    tool: "mask",
+  });
+  await store.getState().enqueueRun();
+  const state = store.getState();
+  // 画布上清掉了。
+  assert.deepEqual(state.annotations, []);
+  assert.deepEqual(state.strokes, []);
+  assert.equal(state.maskDataURL, null);
+  assert.equal(state.maskTargetPath, null);
+  assert.equal(state.tool, "pan");
+  // 提示词和源图还在。
+  assert.equal(state.prompt, "改一下");
+  assert.deepEqual(state.sources.map((source) => source.path), ["/tmp/source.png"]);
+  // 快照里带着蒙版和标注。
+  assert.equal(queueOf()[0].input.maskDataURL, "data:image/png;base64,AAAA");
+  assert.equal(queueOf()[0].input.annotations.length, 1);
+  assert.equal(queueOf()[0].input.strokes.length, 1);
+});
+
+test("排队那一项开跑时不改输入框里的张数，也不清掉入队后新画的标注", async () => {
+  mode = "hold";
+  store.setState({ mode: "edit", sources: [{ path: "/tmp/source.png", name: "source.png", size: 0 }], prompt: "第一轮" });
+  await store.getState().submit();
+  await waitFor(() => requests.length === 1);
+
+  // 排一项出 2 张的。
+  store.getState().setField("batchCount", 2);
+  store.setState({ prompt: "排队的那项" });
+  assert.equal(await store.getState().enqueueRun(), true);
+
+  // 入队后改了张数，留给下一次。
+  store.getState().setField("batchCount", 4);
+
+  // 第一轮失败，队列停住；用户趁这会儿在画布上画了新标注，也是留给下一次的。
+  emitLocalEvent(`error:${requests[0].requestedJobId}`, { message: "HTTP 503" });
+  await waitFor(() => !store.getState().isRunning);
+  assert.equal(queueOf().length, 1);
+  const fresh = [{ id: "n1", kind: "rect", x: 1, y: 1, width: 5, height: 5, color: "#ff4d4d" }];
+  store.setState({ annotations: fresh });
+
+  // 点继续 → 排队那一项按快照出 2 张。
+  mode = "success";
+  store.getState().resumeRunQueue();
+  await waitFor(() => requests.length === 3);
+  assert.ok(requests.slice(1).every((request) => request.prompt.includes("排队的那项")));
+  const state = store.getState();
+  assert.equal(state.batchCount, 4);
+  assert.deepEqual(state.annotations, fresh);
+  await waitFor(() => !store.getState().isRunning);
+  assert.equal(store.getState().batchCount, 4);
+});
+
+test("上一轮失败：队列暂停，点继续才接着跑", async () => {
+  mode = "hold";
+  await store.getState().submit();
+  await waitFor(() => requests.length === 1);
+  store.setState({ prompt: "排队的那张" });
+  await store.getState().enqueueRun();
+
+  // 第一轮失败。
+  emitLocalEvent(`error:${requests[0].requestedJobId}`, { message: "HTTP 503" });
+  await waitFor(() => !store.getState().isRunning);
+  await delay(30);
+  // 没有自动往下跑。
+  assert.equal(requests.length, 1);
+  assert.equal(store.getState().runQueuePaused[store.getState().activeWorkspaceId], true);
+  assert.equal(queueOf().length, 1);
+
+  // 点继续。
+  mode = "success";
+  store.getState().resumeRunQueue();
+  await waitFor(() => requests.length === 2);
+  assert.equal(requests[1].prompt, "排队的那张");
+  assert.equal(store.getState().runQueuePaused[store.getState().activeWorkspaceId], undefined);
+  await waitFor(() => !store.getState().isRunning);
+});
+
+test("用户停止这一轮也让队列暂停", async () => {
+  mode = "hold";
+  await store.getState().submit();
+  await waitFor(() => requests.length === 1);
+  await store.getState().enqueueRun();
+  await store.getState().cancel();
+  await delay(30);
+  assert.equal(requests.length, 1);
+  assert.equal(store.getState().runQueuePaused[store.getState().activeWorkspaceId], true);
+  assert.equal(queueOf().length, 1);
+});
+
+test("队列成功跑完一项接一项", async () => {
+  mode = "hold";
+  store.setState({ prompt: "第一" });
+  await store.getState().submit();
+  await waitFor(() => requests.length === 1);
+  store.setState({ prompt: "第二" });
+  await store.getState().enqueueRun();
+  store.setState({ prompt: "第三" });
+  await store.getState().enqueueRun();
+  assert.equal(queueOf().length, 2);
+
+  mode = "success";
+  emitLocalEvent(`result:${requests[0].requestedJobId}`, {
+    mode: "generate", prompt: "第一", outputFormat: "png", imageB64: "AQID", savedPath: "/tmp/a.png",
+  });
+  await waitFor(() => requests.length === 3 && !store.getState().isRunning);
+  assert.deepEqual(requests.map((request) => request.prompt), ["第一", "第二", "第三"]);
+  assert.equal(queueOf().length, 0);
+});
+
+test("能单独删一项，也能清空", async () => {
+  mode = "hold";
+  await store.getState().submit();
+  await waitFor(() => requests.length === 1);
+  for (const prompt of ["甲", "乙", "丙"]) {
+    store.setState({ prompt });
+    await store.getState().enqueueRun();
+  }
+  assert.deepEqual(queueOf().map((item) => item.promptPreview), ["甲", "乙", "丙"]);
+
+  store.getState().removeQueuedRun(queueOf()[1].id);
+  assert.deepEqual(queueOf().map((item) => item.promptPreview), ["甲", "丙"]);
+
+  store.getState().clearRunQueue();
+  assert.deepEqual(queueOf(), []);
+  // 清空后「已暂停」也跟着清掉。
+  assert.equal(store.getState().runQueuePaused[store.getState().activeWorkspaceId], undefined);
+});
+
+test("最多 10 项，满了就拦下来", async () => {
+  mode = "hold";
+  await store.getState().submit();
+  await waitFor(() => requests.length === 1);
+  for (let i = 0; i < 10; i++) {
+    store.setState({ prompt: `第 ${i} 项` });
+    assert.equal(await store.getState().enqueueRun(), true);
+  }
+  assert.equal(queueOf().length, 10);
+  store.setState({ toasts: [] });
+  assert.equal(await store.getState().enqueueRun(), false);
+  assert.equal(queueOf().length, 10);
+  assert.ok(toastTexts().some((text) => /最多 10 项/.test(text)));
+});
+
+test("队列按工作区分：别的工作区当前时不跑它的队列，切回来才接着跑", async () => {
+  mode = "hold";
+  // 真实工作区（baseline 里还没有工作区，切换要按 id 找得到才行）。
+  store.getState().newWorkspace("甲");
+  const first = store.getState().activeWorkspaceId;
+  store.setState({ prompt: "第一张" });
+  await store.getState().submit();
+  await waitFor(() => requests.length === 1);
+  store.setState({ prompt: "A 工作区排的" });
+  await store.getState().enqueueRun();
+  assert.equal(queueOf()[0].workspaceId, first);
+
+  // 切到新工作区：A 的队列不跟过来，也不会在这里起跑。
+  store.getState().newWorkspace("乙");
+  const second = store.getState().activeWorkspaceId;
+  assert.notEqual(second, first);
+  await delay(30);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(queueOf(), []);
+  assert.equal(store.getState().runQueue.length, 1);
+  assert.equal(store.getState().runQueue[0].workspaceId, first);
+
+  // A 那一轮在后台跑完了：当前在 B，所以不去启动 A 的队列。
+  mode = "success";
+  emitLocalEvent(`result:${requests[0].requestedJobId}`, {
+    mode: "generate", prompt: requests[0].prompt, outputFormat: "png", imageB64: "AQID", savedPath: "/tmp/a.png",
+  });
+  await delay(40);
+  assert.equal(requests.length, 1);
+  assert.equal(store.getState().runQueue.length, 1);
+
+  // 切回 A：它已经不在跑了，队列接着跑。
+  store.getState().switchWorkspace(first);
+  await waitFor(() => requests.length === 2);
+  assert.equal(requests[1].prompt, "A 工作区排的");
+  await waitFor(() => !store.getState().isRunning);
+});
+
+test("关掉工作区把它排着的项目一起丢掉", async () => {
+  mode = "hold";
+  store.getState().newWorkspace("要关掉的");
+  const doomed = store.getState().activeWorkspaceId;
+  store.setState({ prompt: "排着的" });
+  await store.getState().submit();
+  await waitFor(() => requests.length === 1);
+  await store.getState().enqueueRun();
+  assert.equal(store.getState().runQueue.filter((item) => item.workspaceId === doomed).length, 1);
+
+  store.getState().newWorkspace("留下的");
+  store.getState().closeWorkspace(doomed);
+  assert.deepEqual(store.getState().runQueue.filter((item) => item.workspaceId === doomed), []);
+  assert.equal(store.getState().runQueuePaused[doomed], undefined);
+});
+
+test("排队时就把变量展开后的张数算好，轮到它时不再问确认", async () => {
+  mode = "hold";
+  await store.getState().submit();
+  await waitFor(() => requests.length === 1);
+
+  store.setState({ prompt: "{a|b|c}{d|e}" });
+  assert.equal(await store.getState().enqueueRun(), true);
+  // 入队时问过一次。
+  assert.equal(confirmCalls.length, 1);
+  assert.equal(queueOf()[0].imageCount, 6);
+
+  mode = "success";
+  emitLocalEvent(`result:${requests[0].requestedJobId}`, {
+    mode: "generate", prompt: requests[0].prompt, outputFormat: "png", imageB64: "AQID", savedPath: "/tmp/a.png",
+  });
+  // 轮到它时展开成 6 条，并且没有再问。
+  await waitFor(() => requests.length === 7);
+  assert.deepEqual(requests.slice(1).map((request) => request.prompt), ["ad", "ae", "bd", "be", "cd", "ce"]);
+  assert.equal(confirmCalls.length, 1);
+  await waitFor(() => !store.getState().isRunning);
+});
+
+test("提示词为空、变量超限的项目加不进队列", async () => {
+  mode = "hold";
+  await store.getState().submit();
+  await waitFor(() => requests.length === 1);
+
+  store.setState({ prompt: "   " });
+  assert.equal(await store.getState().enqueueRun(), false);
+  assert.ok(toastTexts().some((text) => /请先写提示词/.test(text)));
+
+  store.setState({ toasts: [], prompt: "{a|b|c}{d|e|f}{g|h|i}{j|k|l}" });
+  assert.equal(await store.getState().enqueueRun(), false);
+  assert.ok(toastTexts().some((text) => /最多 32 种/.test(text)));
+  assert.deepEqual(queueOf(), []);
+});
+
+test("快照里的渠道没了：这一项放回队首，队列暂停", async () => {
+  mode = "hold";
+  await store.getState().submit();
+  await waitFor(() => requests.length === 1);
+  store.setState({ prompt: "排队的" });
+  await store.getState().enqueueRun();
+  // 让这一项的快照失效：把它的 Key 抹掉（快照是入队时拍的，所以直接改它）。
+  store.setState((state) => ({
+    runQueue: state.runQueue.map((item) => ({ ...item, input: { ...item.input, apiKey: "  " } })),
+  }));
+
+  emitLocalEvent(`result:${requests[0].requestedJobId}`, {
+    mode: "generate", prompt: requests[0].prompt, outputFormat: "png", imageB64: "AQID", savedPath: "/tmp/a.png",
+  });
+  await waitFor(() => !store.getState().isRunning);
+  await waitFor(() => store.getState().runQueuePaused[store.getState().activeWorkspaceId] === true);
+  // 没发出去，项目还在队列里，错误提示在。
+  assert.equal(requests.length, 1);
+  assert.equal(queueOf().length, 1);
+  assert.match(store.getState().errorMessage, /请填写 API Key/);
+});
+
+test("轮到排队那一项时被手动出图抢先：这一项留在队首，那一轮跑完再接着跑", async () => {
+  // 当前渠道配了备用上游：起跑前要先去凭据管理器读备用渠道的 Key，用户在这段
+  // 空档里又点了一次生成。
+  const profiles = [
+    { id: "main", name: "主渠道", provider: "openai", apiMode: "images", requestPolicy: "openai", baseURL: "https://fixture.invalid", textModelID: "", imageModelID: "gpt-image-1", reasoningEffort: "xhigh", concurrencyLimit: 0, createdAt: 1, fallbackProfileId: "spare" },
+    { id: "spare", name: "备用", provider: "openai", apiMode: "images", requestPolicy: "openai", baseURL: "https://spare.invalid", textModelID: "", imageModelID: "gpt-image-1", reasoningEffort: "xhigh", concurrencyLimit: 0, createdAt: 2 },
+  ];
+  storedKeys.set("profile:spare", "key-spare");
+  mode = "hold";
+  store.setState({ profiles, activeProfileId: "main", prompt: "第一" });
+  await store.getState().submit();
+  await waitFor(() => requests.length === 1);
+  store.setState({ prompt: "排队的" });
+  assert.equal(await store.getState().enqueueRun(), true);
+
+  // 排队那一项读 Key 慢，用户手动这次读得快：手动的先起跑。
+  keyReadDelays.push(60, 0);
+  store.setState({ prompt: "手动的" });
+  emitLocalEvent(`result:${requests[0].requestedJobId}`, {
+    mode: "generate", prompt: "第一", outputFormat: "png", imageB64: "AQID", savedPath: "/tmp/a.png",
+  });
+  await waitFor(() => !store.getState().isRunning);
+  await store.getState().submit();
+  await waitFor(() => requests.length === 2);
+  assert.equal(requests[1].prompt, "手动的");
+
+  // 排队那一项读完 Key 发现已经有一轮在跑：没发，也没丢，队列不算暂停。
+  await delay(100);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(queueOf().map((item) => item.promptPreview), ["排队的"]);
+  assert.equal(store.getState().runQueuePaused[store.getState().activeWorkspaceId], undefined);
+
+  // 手动那一轮跑完，接着跑排队的那一项。
+  emitLocalEvent(`result:${requests[1].requestedJobId}`, {
+    mode: "generate", prompt: "手动的", outputFormat: "png", imageB64: "AQID", savedPath: "/tmp/b.png",
+  });
+  await waitFor(() => requests.length === 3);
+  assert.equal(requests[2].prompt, "排队的");
+  assert.equal(queueOf().length, 0);
+});
+
+test("手动点的生成撞上刚起跑的一轮：说一声，不悄悄吞掉", async () => {
+  const profiles = [
+    { id: "main", name: "主渠道", provider: "openai", apiMode: "images", requestPolicy: "openai", baseURL: "https://fixture.invalid", textModelID: "", imageModelID: "gpt-image-1", reasoningEffort: "xhigh", concurrencyLimit: 0, createdAt: 1, fallbackProfileId: "spare" },
+    { id: "spare", name: "备用", provider: "openai", apiMode: "images", requestPolicy: "openai", baseURL: "https://spare.invalid", textModelID: "", imageModelID: "gpt-image-1", reasoningEffort: "xhigh", concurrencyLimit: 0, createdAt: 2 },
+  ];
+  storedKeys.set("profile:spare", "key-spare");
+  mode = "hold";
+  store.setState({ profiles, activeProfileId: "main", prompt: "慢的" });
+  // 第一次读 Key 慢，第二次快：第二次先起跑，第一次读完时已经有一轮在跑了。
+  keyReadDelays.push(60, 0);
+  const slow = store.getState().submit();
+  store.setState({ prompt: "快的" });
+  await store.getState().submit();
+  await slow;
+  assert.deepEqual(requests.map((request) => request.prompt), ["快的"]);
+  assert.ok(toastTexts().some((text) => /已经有一轮在出图了/.test(text)), toastTexts().join(" | "));
+});

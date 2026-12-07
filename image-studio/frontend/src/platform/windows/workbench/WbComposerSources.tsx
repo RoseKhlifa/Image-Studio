@@ -1,16 +1,28 @@
-import { BookmarkPlus, Plus, X } from "lucide-react";
+import { BookmarkPlus, LayoutGrid, Plus, SquareDashedMousePointer, X } from "lucide-react";
 import type { SourceImage } from "../../../types/domain";
 import { useBlobURL } from "../../../lib/images";
+import { annotationGuideNotice, countDrawableAnnotations } from "../../../lib/annotationGuide";
+import { REFERENCE_BOARD_MIN_IMAGES, referenceBoardConfirmMessage } from "../../../lib/referenceBoard";
+import type { SourceRoleId } from "../../../lib/sourceRoles";
 import { useStudioFields } from "../../../state/useStudioFields";
 import { pasteShortcutLabel } from "../../index";
+import { wbConfirm } from "./WbConfirm";
+import { WbSourceRolePicker } from "./WbSourceRolePicker";
 import { useWorkbenchLayout } from "./workbenchLayout";
 import "./wb-workflow.css";
+import "./wb-edit-inputs.css";
 
 // Source thumbnails for 图生图: the first image is the source, the rest ride
 // along as references. Hidden in 文生图.
 export function WbComposerSources() {
-  const { mode, sources, batchProcess, removeSource, selectSourceImage, viewSourceOnCanvas, compareSourceOnCanvas, openReferenceSave } = useStudioFields([
-    "mode", "sources", "batchProcess", "removeSource", "selectSourceImage", "viewSourceOnCanvas", "compareSourceOnCanvas", "openReferenceSave",
+  const {
+    mode, sources, batchProcess, annotations, referenceBoardBusy,
+    removeSource, selectSourceImage, viewSourceOnCanvas, compareSourceOnCanvas, openReferenceSave,
+    setSourceRole, buildReferenceBoard,
+  } = useStudioFields([
+    "mode", "sources", "batchProcess", "annotations", "referenceBoardBusy",
+    "removeSource", "selectSourceImage", "viewSourceOnCanvas", "compareSourceOnCanvas", "openReferenceSave",
+    "setSourceRole", "buildReferenceBoard",
   ]);
   const layout = useWorkbenchLayout();
 
@@ -28,30 +40,63 @@ export function WbComposerSources() {
     );
   }
 
+  // 画布上的标注会连同原图一起发出去，先说一声要发几处。
+  const annotationCount = countDrawableAnnotations(annotations);
+
+  async function makeBoard() {
+    const ok = await wbConfirm({
+      title: "拼成参考板",
+      message: referenceBoardConfirmMessage(sources.length),
+      confirmLabel: "拼成参考板",
+    });
+    if (ok) await buildReferenceBoard();
+  }
+
   return (
-    <div className="wb-refs">
-      {sources.map((source, index) => (
-        <WbSourceTile
-          key={source.path}
-          source={source}
-          index={index}
-          onRemove={() => removeSource(index)}
-          onView={() => void viewSourceOnCanvas(index)}
-          onCompare={() => void compareSourceOnCanvas(index)}
-          onSave={() => openReferenceSave({
-            path: source.path,
-            imageB64: source.imageB64,
-            fileName: source.name,
-          })}
-        />
-      ))}
-      <button type="button" className="wb-ref-add" aria-label="添加图片" data-tip="添加图片" onClick={() => void selectSourceImage()}>
-        <Plus />
-      </button>
-      {sources.length === 0 ? (
-        <span className="wb-ref-hint">点 + 选图，或把图片拖进窗口、按 {pasteShortcutLabel} 粘贴</span>
+    <>
+      <div className="wb-refs">
+        {sources.map((source, index) => (
+          <WbSourceTile
+            key={source.path}
+            source={source}
+            index={index}
+            onRemove={() => removeSource(index)}
+            onView={() => void viewSourceOnCanvas(index)}
+            onCompare={() => void compareSourceOnCanvas(index)}
+            onSave={() => openReferenceSave({
+              path: source.path,
+              imageB64: source.imageB64,
+              fileName: source.name,
+            })}
+            onPickRole={(role) => setSourceRole(index, role)}
+          />
+        ))}
+        <button type="button" className="wb-ref-add" aria-label="添加图片" data-tip="添加图片" onClick={() => void selectSourceImage()}>
+          <Plus />
+        </button>
+        {sources.length >= REFERENCE_BOARD_MIN_IMAGES ? (
+          <button
+            type="button"
+            className="wb-btn is-sm"
+            disabled={referenceBoardBusy}
+            data-tip="拼成参考板|几张图拼成一张，标上 A、B、C"
+            onClick={() => void makeBoard()}
+          >
+            <LayoutGrid className="wb-sm" />
+            {referenceBoardBusy ? "拼接中…" : "拼成参考板"}
+          </button>
+        ) : null}
+        {sources.length === 0 ? (
+          <span className="wb-ref-hint">点 + 选图，或把图片拖进窗口、按 {pasteShortcutLabel} 粘贴</span>
+        ) : null}
+      </div>
+      {annotationCount > 0 ? (
+        <div className="wb-ref-note" role="status">
+          <SquareDashedMousePointer />
+          {annotationGuideNotice(annotationCount)}
+        </div>
       ) : null}
-    </div>
+    </>
   );
 }
 
@@ -62,6 +107,7 @@ function WbSourceTile({
   onView,
   onCompare,
   onSave,
+  onPickRole,
 }: {
   source: SourceImage;
   index: number;
@@ -69,6 +115,7 @@ function WbSourceTile({
   onView: () => void;
   onCompare: () => void;
   onSave: () => void;
+  onPickRole: (role: SourceRoleId | null) => void;
 }) {
   const objectURL = useBlobURL(source.imageBlob ?? null, source.imageB64 ?? null);
   const previewURL = source.previewUrl || objectURL;
@@ -87,9 +134,14 @@ function WbSourceTile({
       tabIndex={0}
       aria-label={`${label}：${source.name}`}
       data-tip={`${label}|点击在画布查看，Shift 点击对比`}
-      onClick={(event) => open(event.shiftKey)}
+      onClick={(event) => {
+        // 分工菜单是浮层，React 会把里面的点击冒泡到这里；只认缩略图自己身上的点击。
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        open(event.shiftKey);
+      }}
       onKeyDown={(event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
+        if (!event.currentTarget.contains(event.target as Node)) return;
         event.preventDefault();
         open(event.shiftKey);
       }}
@@ -97,7 +149,12 @@ function WbSourceTile({
       {previewURL
         ? <img src={previewURL} alt="" loading="lazy" decoding="async" />
         : <span className="wb-ref-fb">{fallback}</span>}
-      <span className="wb-tag wb-ref-badge">{label}</span>
+      {/* 第 1 张是要改的原图，不设分工；参考图的角标本身就是分工按钮。 */}
+      {index > 0 ? (
+        <WbSourceRolePicker index={index} label={label} role={source.role} onPick={onPickRole} />
+      ) : (
+        <span className="wb-tag wb-ref-badge">{label}</span>
+      )}
       <button
         type="button"
         className="wb-ref-star"

@@ -55,7 +55,7 @@ export function SubmitBar({
         </button>
       ) : (
         <button
-          onClick={onSubmit}
+          onClick={() => onSubmit()}
           disabled={!apiKey || !prompt}
           className={`liquid-primary-button w-full bg-[var(--accent)] py-3 font-semibold text-white transition-colors hover:bg-[var(--accent-2)] disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-500 dark:disabled:bg-zinc-800 ${usesFluentUI ? "rounded-[10px]" : "rounded-full"}`}
         >

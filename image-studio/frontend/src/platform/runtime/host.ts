@@ -71,6 +71,7 @@ import type {
   SelectFileResponseLike,
   SelectFilesResponseLike,
   StorageStatusLike,
+  TrashResultLike,
 } from "./hostTypes.ts";
 
 const remoteJobControllers = new Map<string, AbortController>();
@@ -368,6 +369,8 @@ export function OptimizePrompt(options: PromptOptimizeOptionsLike): Promise<stri
     allowInsecureConnection: options.allowInsecureConnection === true,
     imagePaths: options.imagePaths,
     imagePath: options.imagePath,
+    task: options.task,
+    targetLanguage: options.targetLanguage,
     sourceImages: options.sourceImages,
   }, controller.signal);
 }
@@ -786,6 +789,25 @@ export function LibraryHistoryClear(): Promise<string[]> {
   return invokeLibrary<string[] | null>("LibraryHistoryClear").then((ids) => ids ?? []);
 }
 
+// 只看星标：筛选交给存储层，所以界面上还没翻到的旧记录也找得到。
+// 宿主没有这个方法（旧版 Android 壳）时抛错，调用方退回只筛已加载的那些。
+export function canQueryStarredHistory(): boolean {
+  return hasServiceMethod("LibraryHistoryStarred");
+}
+
+export function LibraryHistoryStarred(limit = 0): Promise<unknown[]> {
+  return invokeLibrary<unknown[] | null>("LibraryHistoryStarred", Math.floor(limit)).then((items) => items ?? []);
+}
+
+// 按出图文件找记录，修改链顺着源图往上找时用。
+export function canQueryHistoryBySavedPath(): boolean {
+  return hasServiceMethod("LibraryHistoryBySavedPath");
+}
+
+export function LibraryHistoryBySavedPath(path: string): Promise<unknown | null> {
+  return invokeLibrary<unknown | null>("LibraryHistoryBySavedPath", path).then((doc) => doc ?? null);
+}
+
 export function LibrarySettings(): Promise<Record<string, string>> {
   return invokeLibrary<Record<string, string> | null>("LibrarySettings").then((settings) => settings ?? {});
 }
@@ -1017,6 +1039,20 @@ export function RevealFile(path: string): Promise<void> {
     return invokeService<void>(unsupportedMessage, "RevealFile", path);
   }
   return Promise.reject(new Error(unsupportedMessage("RevealFile")));
+}
+
+// 把图片移进系统回收站（桌面端）。安卓和浏览器没有这个方法，界面据此不显示
+// 「同时把原图移到回收站」这一项。
+export function canMoveImagesToTrash(): boolean {
+  return hasServiceMethod("MoveImagesToTrash");
+}
+
+export function MoveImagesToTrash(paths: string[]): Promise<TrashResultLike[]> {
+  if (hasServiceMethod("MoveImagesToTrash")) {
+    return invokeService<TrashResultLike[] | null>(unsupportedMessage, "MoveImagesToTrash", paths)
+      .then((results) => results ?? []);
+  }
+  return Promise.reject(new Error(unsupportedMessage("MoveImagesToTrash")));
 }
 
 export function ReadTextFile(path: string): Promise<string> {

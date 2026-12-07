@@ -16,7 +16,9 @@
   color: var(--accent); font-size: 13px; font-weight: 600; pointer-events: none;
 }
 .wb-cmp-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 0; }
-.wb-cmp-tools { display: flex; gap: 2px; min-width: 0; }
+.wb-cmp-tools { display: flex; gap: 2px; flex: none; }
+/* 两边都不让压窄：放不下时由 useSqueezeToFit 把工具的文字收掉（见文件末尾）。 */
+.wb-cmp-top > .wb-seg { flex: none; }
 
 .wb-refs { display: flex; align-items: center; gap: 8px; padding: 10px 12px 0; overflow-x: auto; scrollbar-width: thin; }
 .wb-ref {
@@ -52,7 +54,10 @@
 }
 
 .wb-cmp-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px 8px 10px; }
-.wb-sums { display: flex; gap: 4px; min-width: 0; overflow: hidden; }
+/* 参数摘要被右边挤窄时，放不下的标签整颗换到看不见的第二行，不会只露半截。
+   ::before 是零宽的占位：连第一颗都放不下时，它自己占着第一行。 */
+.wb-sums { display: flex; flex-wrap: wrap; gap: 4px; height: 24px; min-width: 0; overflow: hidden; }
+.wb-sums::before { content: ""; width: 0; height: 24px; margin-right: -4px; }
 .wb-sum {
   height: 24px; padding: 0 9px; border-radius: 12px; background: var(--track);
   font-size: 11.5px; color: var(--fg-2); white-space: nowrap;
@@ -75,6 +80,20 @@
 @container wb-cmp (max-width: 560px) { .wb-cmp-model { max-width: 150px; } }
 @container wb-cmp (max-width: 470px) { .wb-cmp-tools .wb-t { display: none; } .wb-chars { display: none; } }
 @container wb-cmp (max-width: 380px) { .wb-cmp-model { max-width: 104px; } }
+
+/* 宽度够不够要看当时显示了什么（出图中、排队、变量、对比……），光靠上面按宽度
+   的规则管不住，所以由 useSqueezeToFit 实际量一下，放不下就一级一级收（累加）：
+   1 字数；2 变量只留组合数、「加入队列」只留图标；3 「对比」只留图标、花费只留
+   钱、间距收紧；4 去掉「变量：」、模型名收窄；5 生成按钮上的快捷键。
+   顶部工具行只有一级：只留图标。 */
+.wb-cmp-bottom[data-squeeze~="1"] .wb-chars { display: none; }
+.wb-cmp-bottom[data-squeeze~="2"] :is(.wb-vars-total, .wb-queue-add .wb-t) { display: none; }
+.wb-cmp-bottom[data-squeeze~="3"] :is(.wb-cmp-vs > span:not(.wb-num), .wb-cost > span) { display: none; }
+.wb-cmp-bottom[data-squeeze~="3"] .wb-cmp-go { gap: 6px; }
+.wb-cmp-bottom[data-squeeze~="4"] .wb-vars-k { display: none; }
+.wb-cmp-bottom[data-squeeze~="4"] .wb-cmp-model { max-width: 120px; }
+.wb-cmp-bottom[data-squeeze~="5"] .wb-btn-primary > kbd { display: none; }
+.wb-cmp-top[data-squeeze~="1"] .wb-cmp-tools .wb-t { display: none; }
 
 /* templates and recent prompts flyout */
 .wb-tpl-fly { width: 380px; padding: 0; overflow: hidden; }

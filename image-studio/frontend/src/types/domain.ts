@@ -174,6 +174,9 @@ export interface SourceImage {
   // Legacy/browser fallback for canvas preview. Wails source previews should
   // prefer previewUrl so selected files do not cross the bridge as base64.
   imageB64?: string;
+  // 参考图只学一样东西时的分工（画风 / 构图 / 光影……）。只给第 2 张起的参考图
+  // 用，第 1 张是要改的原图，不设。提交时拼进提示词。
+  role?: import("../lib/sourceRoles").SourceRoleId;
 }
 
 export interface BatchProcessSourceImage {
@@ -224,6 +227,8 @@ export interface HistoryItem {
   frameDurationMs?: number;
   parentId?: string;       // id of the source image (when mode === "edit")
   createdAt: number;       // unix ms
+  // 加过星的记录：缩略图上有星标，筛选里能「只看星标」。
+  starred?: boolean;
 
   // Extended params — captured at submit time so the item can be exactly
   // reproduced via "重新生成" or "应用参数" from the right-click menu.
@@ -354,6 +359,8 @@ export interface Preset {
   editAutoAspectResolution?: AutoAspectResolutionPreset;
   kernelRuntimeMode?: KernelRuntimeMode;
   batchCount: number;
+  // 绑定的出图渠道（上游配置的 id）。应用这条预设时顺便切过去；留空 = 不绑定。
+  profileId?: string;
 }
 
 export interface Toast {
