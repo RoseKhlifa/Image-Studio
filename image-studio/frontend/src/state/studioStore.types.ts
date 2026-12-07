@@ -45,6 +45,7 @@ import type { RunSlotFailures } from "./runGridSlots";
 import type { RunSlotCompare } from "../lib/compareRun";
 import type { RunSlotVariants } from "../lib/promptVariants";
 import type { SubmitInput } from "./submitInput";
+import type { RunQueueState } from "./studioStore.runQueue";
 import type { CompareState } from "./studioStore.compare";
 import type { OutpaintState } from "./studioStore.outpaint";
 import type { WorkflowState } from "./studioStore.workflow";
@@ -66,6 +67,9 @@ export interface RunSlotState {
 export interface SubmitRunOptions {
   input?: SubmitInput;
   skipConfirm?: boolean;
+  // 这一轮真正起跑的那一刻调一次（起跑前被拦下或被别的一轮抢先就不调）。
+  // 队列靠它才把这一项从队列里拿掉，不会丢。
+  onStarted?: () => void;
 }
 
 export interface ModeConfig {
@@ -115,9 +119,10 @@ export interface UndoEntry {
   redo: (s: StudioState) => Partial<StudioState>;
 }
 
-// 对比出图、改图辅助（保持不变、常用参考图、场景）和扩图各自的字段和动作在
-// 自己的模块里定义（studioStore.compare / .workflow / .outpaint）。
-export interface StudioState extends CompareState, WorkflowState, OutpaintState {
+// 对比出图、改图辅助（保持不变、常用参考图、场景）、扩图和生成队列各自的
+// 字段和动作在自己的模块里定义（studioStore.compare / .workflow / .outpaint /
+// .runQueue）。
+export interface StudioState extends CompareState, WorkflowState, OutpaintState, RunQueueState {
   apiKey: string;
   mode: Mode;
   prompt: string;

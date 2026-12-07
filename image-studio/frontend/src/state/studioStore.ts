@@ -234,6 +234,7 @@ import { createWorkflowActions, initialWorkflowState } from "./studioStore.workf
 import { createEditInputActions, prepareAnnotationGuide } from "./studioStore.editInputs";
 import { applyAnnotationGuidePrompt, countDrawableAnnotations } from "../lib/annotationGuide";
 import { applySourceRoles } from "../lib/sourceRoles";
+import { createRunQueueModule, initialRunQueueState } from "./studioStore.runQueue";
 import {
   buildRunSlotVariants,
   expandPromptVariants,
@@ -864,11 +865,13 @@ const compareActions = createCompareActions(moduleStore);
 const workflowActions = createWorkflowActions(moduleStore);
 const outpaintActions = createOutpaintActions(moduleStore);
 const editInputActions = createEditInputActions(moduleStore);
+const runQueue = createRunQueueModule(moduleStore);
 
 export const useStudioStore = create<StudioState>((set, get) => ({
   ...initialCompareState(),
   ...initialWorkflowState(),
   ...initialOutpaintState(),
+  ...initialRunQueueState(),
   apiKey: "",
   mode: "generate",
   prompt: "",
@@ -1737,9 +1740,15 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     // 张数多就先问一句（现在只有提示词变量会问）。队列里的项目在入队时问过了，
     // 轮到它时不再打扰——用户可能已经走开。
     if (!options.skipConfirm && !await confirmPlannedRun(input, requestedJobCount)) return;
-    // 问话期间别的地方可能已经起跑了（比如队列），那就让它跑完再说。
-    if (get().isRunning) return;
+    // 问话期间别的地方可能已经起跑了（比如队列接着跑的下一项）。用户自己点的
+    // 这一次不能悄悄吞掉，说一声。
+    if (get().isRunning) {
+      if (!options.input) get().pushToast("已经有一轮在出图了，这次没有发出去。", "warn", 6000);
+      return;
+    }
     stopLoopRun(workspaceId);
+    // 从这里起这一轮就算发出去了。
+    options.onStarted?.();
     // 对比格子上标的渠道：名字，和输入框模型切换里显示的那个模型。
     const compareLabels = compareTargets?.map(({ profile }) => ({
       profileId: profile.id,
@@ -2080,6 +2089,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const s = get();
     const workspaceId = s.activeWorkspaceId;
     stopLoopRun(workspaceId);
+    // 用户主动停止：队列跟着停住，不要自动接着跑下一项。
+    runQueue.pauseRunQueue(workspaceId);
     const ids = [...s.runningJobs];
     // Cancel every concurrent job in the batch.
     for (const id of ids) {
@@ -2103,6 +2114,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       workspaces: patchWorkspaceRuntime(get().workspaces, workspaceId, runPatch),
     });
   },
+
+  enqueueRun: async () => runQueue.enqueueRun(),
+  removeQueuedRun: (id) => runQueue.removeQueuedRun(id),
+  clearRunQueue: () => runQueue.clearRunQueue(),
+  resumeRunQueue: () => runQueue.resumeRunQueue(),
 
   applyHistoryParams: (item) => imageActions.applyHistoryParams(item),
   regenerateFromHistory: async (item) => imageActions.regenerateFromHistory(item),
@@ -3144,8 +3160,15 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   },
 
   newWorkspace: (name) => workspaceActions.newWorkspace(name),
-  switchWorkspace: (id) => workspaceActions.switchWorkspace(id),
-  closeWorkspace: (id) => workspaceActions.closeWorkspace(id),
+  switchWorkspace: (id) => {
+    workspaceActions.switchWorkspace(id);
+    // 切回来时接着跑这个工作区自己排着的队列（别的工作区的不动）。
+    runQueue.nudgeRunQueue();
+  },
+  closeWorkspace: (id) => {
+    workspaceActions.closeWorkspace(id);
+    runQueue.dropWorkspaceQueue(id);
+  },
   renameWorkspace: (id, name) => workspaceActions.renameWorkspace(id, name),
 
   importHistory: async () => mediaActions.importHistory(),
@@ -3700,6 +3723,8 @@ async function runStartupAppUpdateCheck() {
 }
 
 useStudioStore.subscribe((state, previous) => {
+  // 一轮出图跑完就接着跑队列里的下一项（失败 / 被停止时队列会停住）。
+  runQueue.watchRunState(state, previous);
   if (state.frameCount !== previous.frameCount || state.frameDurationMs !== previous.frameDurationMs) {
     try {
       localStorage.setItem("gptcodex.frameCount", String(normalizeGIFFrameCount(state.frameCount)));
