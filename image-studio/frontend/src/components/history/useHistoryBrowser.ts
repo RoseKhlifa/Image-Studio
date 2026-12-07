@@ -21,18 +21,20 @@ export type ModeFilter = "all" | Mode;
 export type DateFilter = RelativeHistoryDateFilter;
 
 // 批量删除前问一句。「同时把原图移到回收站」默认不勾；宿主没有回收站（安卓、
-// 浏览器）时连这一项都不显示。
+// 浏览器）时连这一项都不显示。选中的里有加过星的，提一句：加星就是想留着的。
 async function confirmHistoryDeletion(input: {
   count: number;
   fileCount: number;
+  starred: number;
   canTrash: boolean;
 }): Promise<{ ok: boolean; moveFilesToTrash: boolean }> {
   const offerTrash = input.canTrash && input.fileCount > 0;
+  const starredNote = input.starred > 0 ? `其中 ${input.starred} 条加过星。` : "";
   const result = await requestUIConfirmResult({
     title: `删除选中的 ${input.count} 条记录?`,
-    message: offerTrash
+    message: starredNote + (offerTrash
       ? "默认只删历史记录，图片文件留在原处。"
-      : "只删历史记录，图片文件留在原处。",
+      : "只删历史记录，图片文件留在原处。"),
     confirmLabel: "删除",
     danger: true,
     checkbox: offerTrash
@@ -315,12 +317,14 @@ export function useHistoryBrowser() {
     const ids = Array.from(selectedIDs);
     if (ids.length === 0) return;
     // 有图片文件的才值得问「要不要连原图一起扔回收站」。
-    const withFiles = filtered.filter(
-      (item) => selectedIDs.has(item.id) && !!item.savedPath && !item.savedPath.startsWith("memory://"),
+    const picked = filtered.filter((item) => selectedIDs.has(item.id));
+    const withFiles = picked.filter(
+      (item) => !!item.savedPath && !item.savedPath.startsWith("memory://"),
     ).length;
     const confirmed = await confirmHistoryDeletion({
       count: ids.length,
       fileCount: withFiles,
+      starred: picked.filter((item) => item.starred).length,
       canTrash: canMoveImagesToTrash(),
     });
     if (!confirmed.ok) return;
