@@ -233,6 +233,7 @@ import { createOutpaintActions, initialOutpaintState } from "./studioStore.outpa
 import { createWorkflowActions, initialWorkflowState } from "./studioStore.workflow";
 import { createEditInputActions, prepareAnnotationGuide } from "./studioStore.editInputs";
 import { applyAnnotationGuidePrompt, countDrawableAnnotations } from "../lib/annotationGuide";
+import { applySourceRoles } from "../lib/sourceRoles";
 import { applyEditKeep } from "../lib/editKeep";
 import {
   buildRunSlotCompare,
@@ -1731,6 +1732,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }
     // 图生图勾了「保持不变」的部分，约束写在提示词末尾。
     augmentedPrompt = applyEditKeep(augmentedPrompt, s.editKeep, s.mode);
+    // 参考图分工按最终发出去的顺序编号：说明图插进来后，后面的图都往后挪一位。
+    augmentedPrompt = applySourceRoles(augmentedPrompt, effectiveSources, s.mode);
 
     const editReferenceDimensions = effectiveSources[0]?.previewWidth && effectiveSources[0]?.previewHeight
       ? { width: effectiveSources[0].previewWidth, height: effectiveSources[0].previewHeight }
