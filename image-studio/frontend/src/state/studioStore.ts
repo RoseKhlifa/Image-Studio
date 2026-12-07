@@ -1788,9 +1788,15 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     // 画布上的当前图按实时状态清，不按快照：排队那一项出图时，画布上是用户
     // 这会儿看着的那张。
     const canvasImage = get().currentImage;
+    // 标注随这一轮发出去了就清掉。排队那一项的标注入队时已经从画布上拿走了，
+    // 这会儿画布上的是用户之后新画的、留给下一次的；只有这一轮要清掉画布图时
+    // 才跟着清。
+    const keepAnnotations = !!options.input && !clearCurrentForNewRun;
     set({
       ...runPatch,
-      batchCount,
+      // 张数是输入框里的设置：手动出图时顺手规整一下；排队那一项用的是快照里的
+      // 张数，不能拿它覆盖用户现在填的。
+      ...(options.input ? {} : { batchCount }),
       batchResults: [],
       // 网格的格子数 = 并发路数:普通批量一路一张,循环出图 / 批处理会复用格子。
       runSlots: beginRunSlots(get(), workspaceId, requestedConcurrency, {
@@ -1800,7 +1806,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       resultGridOpen: requestedJobCount > 1,
       compareB: null,
       currentImage: clearCurrentForNewRun ? null : canvasImage,
-      annotations: [],
+      annotations: keepAnnotations ? get().annotations : [],
       workspaces: patchWorkspaceRuntime(get().workspaces, workspaceId, {
         ...runPatch,
         currentImageId: clearCurrentForNewRun ? null : canvasImage?.id ?? null,

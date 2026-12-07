@@ -298,6 +298,39 @@ test("加入队列把蒙版和标注带走，提示词和源图留在输入框�
   assert.equal(queueOf()[0].input.strokes.length, 1);
 });
 
+test("排队那一项开跑时不改输入框里的张数，也不清掉入队后新画的标注", async () => {
+  mode = "hold";
+  store.setState({ mode: "edit", sources: [{ path: "/tmp/source.png", name: "source.png", size: 0 }], prompt: "第一轮" });
+  await store.getState().submit();
+  await waitFor(() => requests.length === 1);
+
+  // 排一项出 2 张的。
+  store.getState().setField("batchCount", 2);
+  store.setState({ prompt: "排队的那项" });
+  assert.equal(await store.getState().enqueueRun(), true);
+
+  // 入队后改了张数，留给下一次。
+  store.getState().setField("batchCount", 4);
+
+  // 第一轮失败，队列停住；用户趁这会儿在画布上画了新标注，也是留给下一次的。
+  emitLocalEvent(`error:${requests[0].requestedJobId}`, { message: "HTTP 503" });
+  await waitFor(() => !store.getState().isRunning);
+  assert.equal(queueOf().length, 1);
+  const fresh = [{ id: "n1", kind: "rect", x: 1, y: 1, width: 5, height: 5, color: "#ff4d4d" }];
+  store.setState({ annotations: fresh });
+
+  // 点继续 → 排队那一项按快照出 2 张。
+  mode = "success";
+  store.getState().resumeRunQueue();
+  await waitFor(() => requests.length === 3);
+  assert.ok(requests.slice(1).every((request) => request.prompt.includes("排队的那项")));
+  const state = store.getState();
+  assert.equal(state.batchCount, 4);
+  assert.deepEqual(state.annotations, fresh);
+  await waitFor(() => !store.getState().isRunning);
+  assert.equal(store.getState().batchCount, 4);
+});
+
 test("上一轮失败：队列暂停，点继续才接着跑", async () => {
   mode = "hold";
   await store.getState().submit();
