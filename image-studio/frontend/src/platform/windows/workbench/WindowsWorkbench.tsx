@@ -10,7 +10,7 @@ import { useMacAppMenu } from "../../macos/useMacAppMenu";
 import { WindowsTitleBarGate } from "../WindowsTitleBarGate";
 import { WbCanvasNotices, WbCanvasToolbar, WbCanvasViewport, WbOptionsBar } from "./WbCanvas";
 import { WbComposer } from "./WbComposer";
-import { WbConfirmHost, wbConfirm } from "./WbConfirm";
+import { WbConfirmHost, wbConfirmWithResult } from "./WbConfirm";
 import { WbDialogGates } from "./WbDialogGates";
 import { WbHistory } from "./WbHistory";
 import { WbInspector } from "./WbInspector";
@@ -38,7 +38,7 @@ export function WindowsWorkbench({ fullscreen, promptImport }: { fullscreen: boo
   const [focusMode, setFocusMode] = useState(false);
   useWbTooltip(rootRef);
   // store 里要先问一句的流程用工作台的确认框。
-  useEffect(() => registerUIConfirm((request) => wbConfirm(request)), []);
+  useEffect(() => registerUIConfirm((request) => wbConfirmWithResult(request)), []);
 
   const revealInspector = useCallback((target: InspectorTarget) => {
     setFocusMode(false);
