@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Sparkles, Square } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { OUTPUT_FORMAT_OPTIONS } from "../../../types/domain";
@@ -18,6 +19,7 @@ import { WbComposerCost } from "./WbComposerCost";
 import { WbComposerModel } from "./WbComposerModel";
 import { WbComposerQueue, WbComposerQueueAdd } from "./WbComposerQueue";
 import { WbWorkflowChips } from "./WbWorkflowChips";
+import { useSqueezeToFit } from "./useSqueezeToFit";
 import { cx } from "./wbPrimitives";
 
 type SummaryField = Exclude<(typeof COMPOSE_MODEL_FIELDS)[number], "prompt">;
@@ -38,6 +40,10 @@ const BOTTOM_FIELDS: ReadonlyArray<BottomField> = [
 export function WbComposerBottom() {
   const state = useStudioFields(BOTTOM_FIELDS);
   const layout = useWorkbenchLayout();
+  // 出图中又排着队、提示词里有变量时，窄窗口下右边这串放不下，按 wb-composer.css 里
+  // 的五级一点点收，「停止」和生成按钮不会被挤出卡片。
+  const barRef = useRef<HTMLDivElement | null>(null);
+  useSqueezeToFit(barRef, 5);
   // buildComposeModel reads `prompt` only to decide optimizeReady, which the
   // tools row works out for itself, so this subtree can skip the subscription
   // and stay still while the prompt is being typed.
@@ -67,7 +73,7 @@ export function WbComposerBottom() {
   if (state.loopGeneration.enabled) chips.push({ label: `循环 ${state.loopGeneration.totalCount} 张`, target: "loop" });
 
   return (
-    <div className="wb-cmp-bottom">
+    <div className="wb-cmp-bottom" ref={barRef}>
       <div className="wb-sums">
         {chips.map((chip) => (
           <button
@@ -139,7 +145,9 @@ function usePromptVariantSummary() {
   }));
 }
 
-// 检测到 {A|B|C} 时显示「变量：6 种组合 · 共 6 张」；超限时转成警告色并说原因。
+// 检测到 {A|B|C} 时显示「变量：6 种组合 · 共 6 张」；超限时转成警告色，显示「变量超出
+// 上限：40 种组合」。底栏挤的时候先收后半句，再收「变量」，超限时「超出上限」一直留着；
+// 完整的话都在提示气泡里。
 function WbComposerVariants({ batchCount }: { batchCount: number }) {
   const summary = usePromptVariantSummary();
   if (!summary.hasVariants) return null;
@@ -148,11 +156,22 @@ function WbComposerVariants({ batchCount }: { batchCount: number }) {
   return (
     <span
       className={cx("wb-vars", over && "is-over")}
-      data-tip={over ?? "提示词变量|每种组合各出一轮，结果网格上标着组合"}
+      data-tip={over ?? `${hint}|每种组合各出一轮，结果网格上标着组合`}
       data-tip-long={over ? "" : undefined}
       data-tip-sub={over ? "变量超限" : undefined}
     >
-      {over ? `变量：${summary.comboCount} 种组合，超出上限` : hint}
+      {over ? (
+        <span>
+          <span className="wb-vars-k">变量</span>超出上限
+          <span className="wb-vars-total">{`：${summary.comboCount} 种组合`}</span>
+        </span>
+      ) : (
+        <span>
+          <span className="wb-vars-k">变量：</span>
+          {`${summary.comboCount} 种组合`}
+          <span className="wb-vars-total">{` · 共 ${promptVariantImageCount(summary, batchCount)} 张`}</span>
+        </span>
+      )}
     </span>
   );
 }

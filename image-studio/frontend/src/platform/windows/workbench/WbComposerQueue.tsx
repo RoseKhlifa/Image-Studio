@@ -15,7 +15,7 @@ export function WbComposerQueueAdd() {
   return (
     <button
       type="button"
-      className="wb-btn is-sm"
+      className="wb-btn is-sm wb-queue-add"
       disabled={full}
       data-tip={full
         ? `队列已满|最多 ${RUN_QUEUE_MAX} 项，等几张出完或先删掉几项`
