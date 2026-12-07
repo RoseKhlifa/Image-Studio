@@ -1,6 +1,7 @@
-import { ImageIcon, LoaderCircle, ScanText, Sparkles, WandSparkles } from "lucide-react";
+import { Braces, ImageIcon, LoaderCircle, ScanText, Sparkles, WandSparkles } from "lucide-react";
 import type { Mode } from "../../../types/domain";
 import { aiChannelUnavailableReason, describeAIChannel } from "../../../lib/profiles";
+import { insertPromptVariantTemplate } from "../../../lib/promptVariants";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
 import { Seg, type SegOption } from "./wbPrimitives";
@@ -16,6 +17,28 @@ const MODES: SegOption<Mode>[] = [
 
 // AI 渠道用不了时的提示放长文本气泡里，原因可能带渠道名，单行放不下。
 const NO_AI_TIP_SUB = "点标题栏的上游按钮可以换 AI 渠道";
+
+// 和 WbScenarioList 用同一个选择器找输入框：它是受控组件，光标位置只能从
+// DOM 上拿。
+const PROMPT_SELECTOR = "textarea.wb-prompt";
+
+// 在光标处插入一组变量 {|}。选中了一段文字就把它当第一个选项。
+function insertVariableAtCursor(): void {
+  if (typeof document === "undefined") return;
+  const field = document.querySelector<HTMLTextAreaElement>(PROMPT_SELECTOR);
+  const state = useStudioStore.getState();
+  const prompt = state.prompt;
+  const start = field ? field.selectionStart ?? prompt.length : prompt.length;
+  const end = field ? field.selectionEnd ?? start : prompt.length;
+  const next = insertPromptVariantTemplate(prompt, start, end);
+  state.setField("prompt", next.prompt);
+  if (!field) return;
+  // 等 React 把新值渲染上去，再把光标放到两个竖线之间。
+  setTimeout(() => {
+    field.focus();
+    field.setSelectionRange(next.cursor, next.cursor);
+  }, 0);
+}
 
 // Mode switch plus the three prompt tools.
 export function WbComposerTools() {
@@ -58,6 +81,17 @@ export function WbComposerTools() {
         <WbReferencesButton />
         {/* 保持不变只在图生图时有意义。 */}
         {mode === "edit" ? <WbEditKeepButton /> : null}
+        <button
+          type="button"
+          className="wb-btn-ghost"
+          data-tip="写成 {红色|蓝色} 这样，每种组合各出一轮"
+          data-tip-long=""
+          data-tip-sub="插入变量"
+          onClick={insertVariableAtCursor}
+        >
+          <Braces className="wb-sm" />
+          <span className="wb-t">变量</span>
+        </button>
         <button
           type="button"
           className="wb-btn-ghost"
