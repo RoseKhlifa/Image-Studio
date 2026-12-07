@@ -5,6 +5,7 @@ import {
   nextDefaultPresetName,
   normalizeSelectedPresetId,
   pickPresetStateSnapshot,
+  presetBoundProfile,
   presetProfileLabel,
 } from "../../../lib/presets";
 import { formatSizeValue } from "../../../components/panel/sizeCapabilities";
@@ -63,6 +64,14 @@ export function WbPresets() {
     applyPreset(id);
   }
 
+  // 参数一样还不够：绑了渠道的预设，出图渠道也得是它才算「正在用」，不然高亮会让人
+  // 以为已经切过去了。绑定的渠道删掉了就只看参数（反正也切不过去）。
+  function presetInUse(preset: Preset): boolean {
+    if (preset.id !== normalizedSelectedPresetId && preset.id !== matchedPresetId) return false;
+    const bound = presetBoundProfile(preset, profiles);
+    return !bound || bound.id === activeProfileId;
+  }
+
   const saveChip = (
     <button
       type="button"
@@ -89,7 +98,7 @@ export function WbPresets() {
                 key={preset.id}
                 type="button"
                 className="wb-chip"
-                aria-pressed={preset.id === normalizedSelectedPresetId || preset.id === matchedPresetId}
+                aria-pressed={presetInUse(preset)}
                 data-tip={`${preset.name}|${describePreset(preset)}${channel ? ` · 渠道 ${channel}` : ""}`}
                 onClick={() => applySelectedPreset(preset.id)}
               >
