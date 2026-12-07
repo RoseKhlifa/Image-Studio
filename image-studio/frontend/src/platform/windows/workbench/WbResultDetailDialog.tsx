@@ -1,5 +1,5 @@
 import type React from "react";
-import { Copy, Download, FolderOpen, Info, Link, RotateCw, Sparkles } from "lucide-react";
+import { Copy, Download, FolderOpen, Info, Link, RotateCw, Sparkles, Star } from "lucide-react";
 import { useNativeFileDrag } from "../../../components/common/useNativeFileDrag";
 import { qualityLabel, sizeLabel } from "../../../components/history/historyLabels";
 import {
@@ -17,9 +17,11 @@ import { useStudioFields } from "../../../state/useStudioFields";
 import type { HistoryItem } from "../../../types/domain";
 import { submitShortcutLabel } from "../../index";
 import { WbDialog } from "./WbDialog";
+import { WbEditChain } from "./WbEditChain";
 import { WbResultReferences } from "./WbResultReferences";
 import { cx } from "./wbPrimitives";
 import "./wb-detail-dialogs.css";
+import "./wb-history-star.css";
 
 type ParameterRow = { label: string; value: string; mono?: boolean };
 
@@ -27,8 +29,8 @@ type ParameterRow = { label: string; value: string; mono?: boolean };
 // 参数、提示词和文件路径。由 WbDialogGates 在 store 的 resultDetail 不为空时挂载，
 // 历史菜单里的「详情」和画布的「详情」都走这里。
 export function WbResultDetailDialog() {
-  const { resultDetail, closeResultDetail, setField, pushToast } = useStudioFields([
-    "resultDetail", "closeResultDetail", "setField", "pushToast",
+  const { resultDetail, closeResultDetail, setField, pushToast, toggleHistoryStar } = useStudioFields([
+    "resultDetail", "closeResultDetail", "setField", "pushToast", "toggleHistoryStar",
   ]);
   const { targetPlatform } = usePlatform();
   const nativeDrag = useNativeFileDrag(resultDetail?.savedPath, { item: resultDetail });
@@ -126,6 +128,16 @@ export function WbResultDetailDialog() {
             : <span className="wb-hint">预览图不可用</span>}
         </div>
         <div className="wb-rd-view-acts">
+          <button
+            type="button"
+            className={cx("wb-btn is-sm", detail.starred && "is-on")}
+            aria-pressed={detail.starred ? "true" : "false"}
+            data-tip={detail.starred ? "取消星标" : "加星标|加过星的记录可以在历史里单独筛出来"}
+            onClick={() => void toggleHistoryStar(detail.id)}
+          >
+            <Star className={cx("wb-sm", detail.starred && "wb-fill")} />
+            {detail.starred ? "已加星标" : "加星标"}
+          </button>
           <button type="button" className="wb-btn is-sm" data-tip="另存为|保存一份到别的位置" onClick={saveAs}>
             <Download className="wb-sm" />
             另存为
@@ -139,6 +151,7 @@ export function WbResultDetailDialog() {
 
       <div className="wb-rd-info wb-scroll">
         <WbResultReferences item={detail} onUsed={closeResultDetail} />
+        <WbEditChain item={detail} />
 
         <section className="wb-rd-sec">
           <h3 className="wb-rd-h">参数</h3>
