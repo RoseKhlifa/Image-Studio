@@ -6,13 +6,21 @@ import type { HistoryItem } from "../types/domain.ts";
 import { base64ToBlob, blobToBase64 } from "./images.ts";
 
 const DB_NAME = "image-studio";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const HISTORY_STORE = "history";
 const HISTORY_FULL_STORE = "historyFull";
 const LEGACY_DB_NAME = "keyval-store";
 const LEGACY_STORE_NAME = "keyval";
 
-type HistoryRecord = HistoryItem & { searchText: string; searchTokens: string[] };
+// IndexedDB 不能直接索引布尔值，所以加过星的记录另存一个数字字段。没加星的记录
+// 不写这个字段，索引里就只有加过星的那几条，「只看星标」不用整表扫一遍。
+const STARRED_FLAG = 1;
+
+type HistoryRecord = HistoryItem & {
+  searchText: string;
+  searchTokens: string[];
+  starredFlag?: number;
+};
 type FullRecord = { id: string; image: Blob };
 export type HistoryPageCursor = {
   createdAt: number;
@@ -42,6 +50,18 @@ function openDB(): Promise<IDBDatabase> {
         }
         if (!db.objectStoreNames.contains(HISTORY_FULL_STORE)) {
           db.createObjectStore(HISTORY_FULL_STORE, { keyPath: "id" });
+        }
+        // v3 加的两个索引：已有的库也要补上（升级事务里拿得到旧的 store）。
+        const upgrade = req.transaction;
+        if (upgrade && db.objectStoreNames.contains(HISTORY_STORE)) {
+          const store = upgrade.objectStore(HISTORY_STORE);
+          if (!store.indexNames.contains("starredFlag_createdAt")) {
+            // 加过星的才有 starredFlag，所以这个索引里只有它们，而且按时间排好了。
+            store.createIndex("starredFlag_createdAt", ["starredFlag", "createdAt"], { unique: false });
+          }
+          if (!store.indexNames.contains("savedPath")) {
+            store.createIndex("savedPath", "savedPath", { unique: false });
+          }
         }
       };
       req.onsuccess = () => {
@@ -113,11 +133,15 @@ function cursorAsPromise<T>(
 
 function normalizeHistoryRecord(item: HistoryItem): HistoryRecord {
   const searchText = `${item.prompt ?? ""} ${item.revisedPrompt ?? ""}`.trim().toLowerCase();
-  return {
+  const record: HistoryRecord = {
     ...item,
     searchText,
     searchTokens: buildSearchTokens(searchText),
   };
+  // 取消星标时要把字段删掉，不能留个 0：留着它就还在索引里。
+  if (item.starred) record.starredFlag = STARRED_FLAG;
+  else delete record.starredFlag;
+  return record;
 }
 
 function buildSearchTokens(searchText: string): string[] {
@@ -147,9 +171,10 @@ function openFullTx(mode: IDBTransactionMode): Promise<{ store: IDBObjectStore; 
 }
 
 function stripHistoryRecord(record: HistoryRecord): HistoryItem {
-  const { searchText, searchTokens, ...item } = record;
+  const { searchText, searchTokens, starredFlag, ...item } = record;
   void searchText;
   void searchTokens;
+  void starredFlag;
   if (item.savedPath && !item.savedPath.startsWith("memory://") && !item.imageB64) {
     return {
       ...item,
@@ -438,6 +463,32 @@ export async function loadHistoryPage(opts?: {
     items: result.records.map(stripHistoryRecord),
     nextCursor: result.nextCursor,
   };
+}
+
+// 只看星标：只走加过星的那个索引，所以界面上还没翻到的旧记录也找得到。
+// 新的在前；limit 为正时只取最新的那些。
+export async function loadStarredHistory(limit?: number): Promise<HistoryItem[]> {
+  await migrateLegacyHistoryIfNeeded();
+  const { store, tx } = await openHistoryTx("readonly");
+  const capped = typeof limit === "number" && Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : undefined;
+  const range = IDBKeyRange.bound([STARRED_FLAG, -Infinity], [STARRED_FLAG, Infinity]);
+  const items = await cursorAsPromise<HistoryRecord>(
+    store.index("starredFlag_createdAt").openCursor(range, "prev"),
+    { limit: capped, accept: () => true },
+  );
+  await txDone(tx);
+  return items.map(stripHistoryRecord);
+}
+
+// 按出图文件找记录，修改链顺着源图往上找时用。
+export async function loadHistoryBySavedPath(savedPath: string): Promise<HistoryItem | null> {
+  const needle = savedPath?.trim();
+  if (!needle) return null;
+  await migrateLegacyHistoryIfNeeded();
+  const { store, tx } = await openHistoryTx("readonly");
+  const found = await reqAsPromise<HistoryRecord | undefined>(store.index("savedPath").get(needle));
+  await txDone(tx);
+  return found ? stripHistoryRecord(found) : null;
 }
 
 export async function loadHistoryByFilters(opts: {
