@@ -368,6 +368,8 @@ export function OptimizePrompt(options: PromptOptimizeOptionsLike): Promise<stri
     allowInsecureConnection: options.allowInsecureConnection === true,
     imagePaths: options.imagePaths,
     imagePath: options.imagePath,
+    task: options.task,
+    targetLanguage: options.targetLanguage,
     sourceImages: options.sourceImages,
   }, controller.signal);
 }

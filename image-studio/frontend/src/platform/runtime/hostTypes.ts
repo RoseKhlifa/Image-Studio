@@ -73,6 +73,9 @@ export type PromptOptimizeOptionsLike = {
   allowInsecureConnection?: boolean;
   imagePaths: string[];
   imagePath: string;
+  // 留空按默认的「优化」走；"translate" 是一键直译，targetLanguage 用 "en" / "zh"。
+  task?: string;
+  targetLanguage?: string;
   sourceImages?: Array<{
     path?: string;
     name?: string;

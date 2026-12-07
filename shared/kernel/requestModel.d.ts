@@ -128,6 +128,8 @@ export function buildPromptOptimizePayload(
     prompt?: string;
     mode?: string;
     textModelID?: string;
+    task?: string;
+    targetLanguage?: string;
   },
   sourceDataURLs: string[],
 ): Record<string, unknown>;
