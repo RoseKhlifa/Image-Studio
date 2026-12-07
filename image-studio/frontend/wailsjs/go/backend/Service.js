@@ -54,6 +54,10 @@ export function ImportImageFromB64(arg1, arg2) {
   return window['go']['backend']['Service']['ImportImageFromB64'](arg1, arg2);
 }
 
+export function MoveImagesToTrash(arg1) {
+  return window['go']['backend']['Service']['MoveImagesToTrash'](arg1);
+}
+
 export function OpenExternalURL(arg1) {
   return window['go']['backend']['Service']['OpenExternalURL'](arg1);
 }

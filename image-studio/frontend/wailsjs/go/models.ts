@@ -37,6 +37,7 @@ export namespace backend {
 		    fallbackProfile: any;
 		    autoRetryEnabled: boolean;
 		    disablePreview: boolean;
+		    embedParameters: boolean;
 
 	    static createFrom(source: any = {}) {
 	        return new GenerateOptions(source);
@@ -80,6 +81,7 @@ export namespace backend {
 		        this.fallbackProfile = source["fallbackProfile"];
 		        this.autoRetryEnabled = source["autoRetryEnabled"];
 		        this.disablePreview = source["disablePreview"];
+		        this.embedParameters = source["embedParameters"];
 	    }
 	}
 	export class ImageTransformResult {
@@ -322,6 +324,22 @@ export namespace backend {
 	        this.previewUrl = source["previewUrl"];
 	        this.previewWidth = source["previewWidth"];
 	        this.previewHeight = source["previewHeight"];
+	    }
+	}
+	export class TrashResult {
+	    path: string;
+	    ok: boolean;
+	    error?: string;
+
+	    static createFrom(source: any = {}) {
+	        return new TrashResult(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.ok = source["ok"];
+	        this.error = source["error"];
 	    }
 	}
 
