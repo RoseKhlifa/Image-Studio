@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, FileText, FolderOpen, Trash2 } from "lucide-react";
+import { Download, FileText, FolderOpen, Tags, Trash2 } from "lucide-react";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
 import { scheduleCompatibilityExport } from "../../../lib/compatState";
@@ -11,8 +11,8 @@ import { SettingCard, SettingsGroup, SettingsPage, SettingSwitch } from "./WbSet
 
 // 输出与缓存：保存位置、保存提示、日志和退出清理。
 export function WbSettingsOutput({ hidden }: { hidden?: boolean }) {
-  const { savePromptSuppressed, keepLogs, cleanupPreviewCacheOnExit } = useStudioFields([
-    "savePromptSuppressed", "keepLogs", "cleanupPreviewCacheOnExit",
+  const { savePromptSuppressed, keepLogs, cleanupPreviewCacheOnExit, embedImageParams } = useStudioFields([
+    "savePromptSuppressed", "keepLogs", "cleanupPreviewCacheOnExit", "embedImageParams",
   ]);
   const [outputDir, setOutputDir] = useState("");
 
@@ -68,6 +68,13 @@ export function WbSettingsOutput({ hidden }: { hidden?: boolean }) {
     state.pushToast(ask ? "已开启生成后保存提示" : "已关闭生成后保存提示", "success");
   }
 
+  function updateEmbedImageParams(value: boolean) {
+    const state = useStudioStore.getState();
+    state.setEmbedImageParams(value);
+    scheduleCompatibilityExport(useStudioStore.getState());
+    state.pushToast(value ? "已开启写入生成参数" : "已关闭写入生成参数", "success");
+  }
+
   async function updateKeepLogs(value: boolean) {
     const state = useStudioStore.getState();
     await state.setKeepLogs(value);
@@ -98,6 +105,18 @@ export function WbSettingsOutput({ hidden }: { hidden?: boolean }) {
 
         <SettingCard icon={<Download />} title="生成后保存提示" description="生成完成后问一次要不要另存到别处">
           <SettingSwitch label="生成后保存提示" checked={!savePromptSuppressed} onChange={setSavePrompt} />
+        </SettingCard>
+
+        <SettingCard
+          icon={<Tags />}
+          title="保存图片时写入生成参数"
+          description="把提示词、模型、尺寸、质量、种子写进 PNG 图片里，拖回应用时可以一键还原参数；不含 API Key 和上游地址。"
+        >
+          <SettingSwitch
+            label="保存图片时写入生成参数"
+            checked={embedImageParams}
+            onChange={updateEmbedImageParams}
+          />
         </SettingCard>
 
         <SettingCard icon={<FileText />} title="保留日志" description="关掉后当前会话仍能看原始响应，退出应用时清理输出目录里的 log">
