@@ -66,6 +66,25 @@
   fill: currentColor;
 }
 
+/* --- 搜索框旁的「只看星标」 ---------------------------------------------- */
+
+/* 和搜索框一样高；筛选行留给类型和时间。 */
+.wb-hist-find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wb-hist-find .wb-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.wb-hist-find .wb-icon-btn {
+  width: 30px;
+  height: 30px;
+}
+
 /* --- 选择模式 ------------------------------------------------------------ */
 
 .wb-tile-pick {

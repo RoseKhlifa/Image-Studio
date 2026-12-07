@@ -200,27 +200,27 @@ export function WbHistory() {
       </div>
 
       <div className="wb-hist-tools">
-        <label className="wb-search">
-          <Search className="wb-sm" />
-          <input
-            className="wb-bare"
-            type="search"
-            placeholder="搜索提示词"
-            aria-label="搜索提示词"
-            value={q}
-            onChange={(event) => setQ(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
-              if (q) event.stopPropagation();
-              setQ("");
-            }}
-          />
-        </label>
-        <div className="wb-filter-row">
-          <Seg size="sm" fill value={modeF} options={MODE_OPTIONS} onChange={setModeF} ariaLabel="类型" />
+        {/* 「只看星标」跟搜索框一行：筛选行只放得下类型和时间，再塞一个按钮三个类型就挤在一起了。 */}
+        <div className="wb-hist-find">
+          <label className="wb-search">
+            <Search className="wb-sm" />
+            <input
+              className="wb-bare"
+              type="search"
+              placeholder="搜索提示词"
+              aria-label="搜索提示词"
+              value={q}
+              onChange={(event) => setQ(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape") return;
+                if (q) event.stopPropagation();
+                setQ("");
+              }}
+            />
+          </label>
           <button
             type="button"
-            className={cx("wb-icon-btn is-sm", starredOnly && "is-on")}
+            className={cx("wb-icon-btn", starredOnly && "is-on")}
             aria-label="只看星标"
             aria-pressed={starredOnly ? "true" : "false"}
             data-tip="只看星标|加过星的记录"
@@ -228,6 +228,9 @@ export function WbHistory() {
           >
             <Star className="wb-sm" />
           </button>
+        </div>
+        <div className="wb-filter-row">
+          <Seg size="sm" fill value={modeF} options={MODE_OPTIONS} onChange={setModeF} ariaLabel="类型" />
           <button type="button" className="wb-combo" data-tip="时间范围" {...dateFlyout.anchorProps}>
             <Calendar className="wb-xs" />
             <span>{dateLabel}</span>
