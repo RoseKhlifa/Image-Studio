@@ -15,6 +15,7 @@ import { submitKeyCapLabel } from "../../index";
 import { useWorkbenchLayout, type InspectorTarget } from "./workbenchLayout";
 import { WbComposerCompare } from "./WbComposerCompare";
 import { WbComposerModel } from "./WbComposerModel";
+import { WbComposerQueue, WbComposerQueueAdd } from "./WbComposerQueue";
 import { WbWorkflowChips } from "./WbWorkflowChips";
 import { cx } from "./wbPrimitives";
 
@@ -84,6 +85,7 @@ export function WbComposerBottom() {
         <WbComposerChars />
         {/* 变量和对比是两套成倍出图，开了对比就不提变量（提交时也会拦）。 */}
         {comparing ? null : <WbComposerVariants batchCount={state.batchCount} />}
+        <WbComposerQueue />
         {noUpstream ? null : <WbComposerCompare />}
         {noUpstream || compareReady ? null : <WbComposerModel running={state.isRunning} />}
         {noUpstream ? (
@@ -98,15 +100,18 @@ export function WbComposerBottom() {
             <kbd>{submitKeyCapLabel}</kbd>
           </button>
         ) : state.isRunning ? (
-          <button
-            type="button"
-            className="wb-btn-primary is-running"
-            data-tip="停止这次生成"
-            onClick={() => void state.cancel()}
-          >
-            <Square className="wb-sm" />
-            停止
-          </button>
+          <>
+            <WbComposerQueueAdd />
+            <button
+              type="button"
+              className="wb-btn-primary is-running"
+              data-tip="停止这次生成"
+              onClick={() => void state.cancel()}
+            >
+              <Square className="wb-sm" />
+              停止
+            </button>
+          </>
         ) : (
           // The tip sits on the wrapper because a disabled button never gets
           // the pointer events the tooltip listens for.
