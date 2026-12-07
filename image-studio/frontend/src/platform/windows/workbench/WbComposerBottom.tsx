@@ -1,7 +1,14 @@
 import { Sparkles, Square } from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
 import { OUTPUT_FORMAT_OPTIONS } from "../../../types/domain";
 import { COMPOSE_MODEL_FIELDS, buildComposeModel } from "../../../components/panel/useComposeModel";
 import { comparePerProfile, resolveCompareProfiles } from "../../../lib/compareRun";
+import {
+  parsePromptVariants,
+  promptVariantHint,
+  promptVariantImageCount,
+  promptVariantLimitReason,
+} from "../../../lib/promptVariants";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
 import { submitKeyCapLabel } from "../../index";
@@ -9,6 +16,7 @@ import { useWorkbenchLayout, type InspectorTarget } from "./workbenchLayout";
 import { WbComposerCompare } from "./WbComposerCompare";
 import { WbComposerModel } from "./WbComposerModel";
 import { WbWorkflowChips } from "./WbWorkflowChips";
+import { cx } from "./wbPrimitives";
 
 type SummaryField = Exclude<(typeof COMPOSE_MODEL_FIELDS)[number], "prompt">;
 
@@ -74,6 +82,8 @@ export function WbComposerBottom() {
       </div>
       <div className="wb-cmp-go">
         <WbComposerChars />
+        {/* 变量和对比是两套成倍出图，开了对比就不提变量（提交时也会拦）。 */}
+        {comparing ? null : <WbComposerVariants batchCount={state.batchCount} />}
         {noUpstream ? null : <WbComposerCompare />}
         {noUpstream || compareReady ? null : <WbComposerModel running={state.isRunning} />}
         {noUpstream ? (
@@ -103,7 +113,7 @@ export function WbComposerBottom() {
           <span className="wb-cmp-submit" data-tip={hasPrompt ? undefined : "先写提示词"}>
             <button type="button" className="wb-btn-primary" disabled={!hasPrompt} onClick={() => void state.submit()}>
               <Sparkles className="wb-sm" />
-              {submitLabel}
+              <WbSubmitLabel label={submitLabel} comparing={comparing} batchCount={state.batchCount} />
               <kbd>{submitKeyCapLabel}</kbd>
             </button>
           </span>
@@ -111,6 +121,41 @@ export function WbComposerBottom() {
       </div>
     </div>
   );
+}
+
+// 提示词里的变量：只订阅「几组、几种组合」这两个数字，所以打字时这一小块
+// 才重画（底栏其余部分不动）。
+function usePromptVariantSummary() {
+  return useStudioStore(useShallow((store) => {
+    const plan = parsePromptVariants(store.prompt);
+    return { groupCount: plan.groupCount, comboCount: plan.comboCount, hasVariants: plan.hasVariants };
+  }));
+}
+
+// 检测到 {A|B|C} 时显示「变量：6 种组合 · 共 6 张」；超限时转成警告色并说原因。
+function WbComposerVariants({ batchCount }: { batchCount: number }) {
+  const summary = usePromptVariantSummary();
+  if (!summary.hasVariants) return null;
+  const over = promptVariantLimitReason(summary, batchCount);
+  const hint = promptVariantHint(summary, batchCount);
+  return (
+    <span
+      className={cx("wb-vars", over && "is-over")}
+      data-tip={over ?? "提示词变量|每种组合各出一轮，结果网格上标着组合"}
+      data-tip-long={over ? "" : undefined}
+      data-tip-sub={over ? "变量超限" : undefined}
+    >
+      {over ? `变量：${summary.comboCount} 种组合，超出上限` : hint}
+    </span>
+  );
+}
+
+// 生成按钮上的张数：有变量时按展开后的总张数显示。
+function WbSubmitLabel({ label, comparing, batchCount }: { label: string; comparing: boolean; batchCount: number }) {
+  const summary = usePromptVariantSummary();
+  if (comparing || !summary.hasVariants) return <>{label}</>;
+  if (promptVariantLimitReason(summary, batchCount)) return <>{label}</>;
+  return <>{`${label} ${promptVariantImageCount(summary, batchCount)} 张`}</>;
 }
 
 // Its own leaf so a keystroke re-renders the count and nothing around it.
