@@ -625,6 +625,12 @@ func (s *Service) runJob(ctx context.Context, jobID string, opts GenerateOptions
 
 	imageName := buildImageName(mode, opts.Prompt, timestamp, effectiveOutputFormat)
 	savedPath := filepath.Join(imagesDir, imageName)
+	// 开关打开、而且这张图确实是 PNG 时，把这次的生成参数写进图里，拖回应用能还原。
+	// 不是 PNG（或者写不进去）就原样保存，不影响出图。
+	if embedded, ok := maybeEmbedGenerationParams(result.ImageB64, opts, mode, effectiveOutputFormat); ok {
+		result.ImageB64 = embedded
+		logFn("已把这次的生成参数写进 PNG。")
+	}
 	absSaved, werr := writeBase64PNG(result.ImageB64, savedPath)
 	if werr != nil {
 		s.emitErrorWithRaw(jobID, fmt.Errorf("保存结果图片失败:%w", werr), rawPath)

@@ -73,6 +73,10 @@ type GenerateOptions struct {
 	// FallbackProfile is an optional backup upstream used only after the main
 	// upstream exhausted its own automatic retries and still failed.
 	FallbackProfile *FallbackProfileOptions `json:"fallbackProfile,omitempty"`
+	// EmbedParameters 打开后，出的图是 PNG 时把这次的生成参数写进图里（iTXt 块，
+	// 关键字 image-studio），拖回应用时可以一键还原。默认关闭。
+	// 只写生成参数，绝不含 API Key、上游地址和渠道名。
+	EmbedParameters bool `json:"embedParameters,omitempty"`
 }
 
 type FallbackProfileOptions struct {
