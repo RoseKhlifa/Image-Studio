@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import { requestModelSlot } from "../../../lib/modelChoices";
-import { keyringUserFor } from "../../../lib/profiles";
 import { priceTierForRun } from "../../../lib/runCost";
 import { formatMoney, loadUpstreamPricing, priceOf } from "../../../lib/upstreamPricing";
 import { upstreamHost } from "../../../lib/upstreamRuns";
@@ -10,7 +9,7 @@ import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
 import type { StudioState } from "../../../state/studioStore.types";
 import type { UpstreamProfile } from "../../../types/domain";
-import { GetStoredAPIKey } from "../../runtime/host";
+import { useRetryProfileChoices } from "./useRetryProfileChoices";
 import { Flyout, MenuItem, cx, useFlyout } from "./wbPrimitives";
 import "./wb-spend.css";
 
@@ -54,34 +53,11 @@ export function WbRetryProfiles() {
   );
 }
 
-// 只在面板打开时挂载：这时才去凭据管理器里看各渠道有没有填 Key（只要有没有，不留 Key 本身）。
-function useKeyPresence(
-  profiles: readonly UpstreamProfile[],
-  activeProfileId: string,
-  activeKey: string,
-): Record<string, boolean> {
-  const [present, setPresent] = useState<Record<string, boolean>>({});
-  useEffect(() => {
-    let alive = true;
-    void Promise.all(profiles.map(async (profile): Promise<[string, boolean]> => {
-      if (profile.id === activeProfileId) return [profile.id, !!activeKey.trim()];
-      const key = await GetStoredAPIKey(keyringUserFor(profile.id)).catch(() => "");
-      return [profile.id, !!String(key ?? "").trim()];
-    })).then((entries) => {
-      if (alive) setPresent(Object.fromEntries(entries));
-    });
-    return () => {
-      alive = false;
-    };
-  }, [profiles, activeProfileId, activeKey]);
-  return present;
-}
-
+// 面板里的渠道列表：只在面板打开时挂载，这时才去看各渠道有没有填 Key。
 function WbRetryProfileList({ onPicked }: { onPicked: () => void }) {
   const state = useStudioFields(RETRY_FIELDS);
   const { profiles, activeProfileId, apiKey } = state;
-  const candidates = retryProfileCandidates(profiles, activeProfileId);
-  const keys = useKeyPresence(candidates, activeProfileId, apiKey);
+  const { candidates, keys } = useRetryProfileChoices(profiles, activeProfileId, apiKey);
   const pricing = useMemo(() => loadUpstreamPricing(), []);
   const sizing = {
     mode: state.mode,
