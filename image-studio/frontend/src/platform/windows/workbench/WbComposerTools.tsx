@@ -1,4 +1,4 @@
-import { Braces, ImageIcon, LoaderCircle, ScanText, Sparkles, WandSparkles } from "lucide-react";
+import { Braces, ImageIcon, Languages, LoaderCircle, ScanText, Sparkles, WandSparkles } from "lucide-react";
 import type { Mode } from "../../../types/domain";
 import { aiChannelUnavailableReason, describeAIChannel } from "../../../lib/profiles";
 import { insertPromptVariantTemplate } from "../../../lib/promptVariants";
@@ -42,8 +42,12 @@ function insertVariableAtCursor(): void {
 
 // Mode switch plus the three prompt tools.
 export function WbComposerTools() {
-  const { mode, setField, isOptimizingPrompt, isInferringPrompt, optimizePrompt, inferPromptFromCanvas } = useStudioFields([
-    "mode", "setField", "isOptimizingPrompt", "isInferringPrompt", "optimizePrompt", "inferPromptFromCanvas",
+  const {
+    mode, setField, isOptimizingPrompt, isInferringPrompt, isTranslatingPrompt,
+    optimizePrompt, inferPromptFromCanvas, translatePrompt,
+  } = useStudioFields([
+    "mode", "setField", "isOptimizingPrompt", "isInferringPrompt", "isTranslatingPrompt",
+    "optimizePrompt", "inferPromptFromCanvas", "translatePrompt",
   ]);
   // Derived booleans, so typing only re-renders this row when the prompt
   // changes between empty and non-empty.
@@ -59,7 +63,7 @@ export function WbComposerTools() {
     return "";
   });
   const aiReady = !aiBlock;
-  const busy = isOptimizingPrompt || isInferringPrompt;
+  const busy = isOptimizingPrompt || isInferringPrompt || isTranslatingPrompt;
   const noAITip = { "data-tip": aiBlock, "data-tip-long": "", "data-tip-sub": NO_AI_TIP_SUB };
 
   const optimizeTip = !hasPrompt
@@ -67,6 +71,11 @@ export function WbComposerTools() {
     : !aiReady
       ? noAITip
       : { "data-tip": "AI 优化提示词|用 AI 渠道改写" };
+  const translateTip = !hasPrompt
+    ? { "data-tip": "先写提示词|中英互译，不扩写" }
+    : !aiReady
+      ? noAITip
+      : { "data-tip": "直译|中英互译，忠实翻译不扩写" };
   const inferTip = !hasCanvasImage
     ? { "data-tip": "画布上还没有图|先生成或打开一张图" }
     : !aiReady
@@ -101,6 +110,16 @@ export function WbComposerTools() {
         >
           {isOptimizingPrompt ? <LoaderCircle className="wb-sm wb-spin" /> : <WandSparkles className="wb-sm" />}
           <span className="wb-t">{isOptimizingPrompt ? "优化中" : "优化"}</span>
+        </button>
+        <button
+          type="button"
+          className="wb-btn-ghost"
+          disabled={!hasPrompt || !aiReady || busy}
+          {...translateTip}
+          onClick={() => void translatePrompt()}
+        >
+          {isTranslatingPrompt ? <LoaderCircle className="wb-sm wb-spin" /> : <Languages className="wb-sm" />}
+          <span className="wb-t">{isTranslatingPrompt ? "翻译中" : "直译"}</span>
         </button>
         <button
           type="button"
