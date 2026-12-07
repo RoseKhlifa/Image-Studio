@@ -60,10 +60,11 @@ export const WbHistoryTile = memo(function WbHistoryTile({
   onSelect: (item: HistoryItem) => void;
   onToggleCompare: (item: HistoryItem | null) => void;
   onToggleStar: (item: HistoryItem) => void;
-  // 选择模式：缩略图上出现勾选框，点整张卡就是勾选 / 取消。
+  // 选择模式：缩略图上出现勾选框，点整张卡就是勾选 / 取消。叠成一摞的卡
+  // （同提示词 N 张）代表组里每一张，传的是整组的 id。
   selecting?: boolean;
   picked?: boolean;
-  onTogglePicked?: (item: HistoryItem) => void;
+  onTogglePicked?: (ids: readonly string[]) => void;
 }) {
   const { targetPlatform } = usePlatform();
   // 动作的引用是稳定的，订阅它不会让这些缩略图多渲染。
@@ -87,9 +88,10 @@ export const WbHistoryTile = memo(function WbHistoryTile({
 
   function handleSelect(event: React.MouseEvent) {
     if (event.button === 2 || event.ctrlKey) return;
-    // 选择模式下点整张卡就是勾选 / 取消，不换画布上的图。
+    // 选择模式下点整张卡就是勾选 / 取消，不换画布上的图。一摞就整组一起勾，
+    // 删的时候整摞都删，不会只删掉最上面那张。
     if (selecting) {
-      onTogglePicked?.(item);
+      onTogglePicked?.(entry.kind === "group" ? entry.group.items.map((member) => member.id) : [item.id]);
       return;
     }
     if (event.shiftKey) {

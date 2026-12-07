@@ -116,7 +116,6 @@ export function WbHistory() {
   const onSelect = useCallback((item: HistoryItem) => void selectCurrent(item), [selectCurrent]);
   const onReuse = useCallback((item: HistoryItem) => void reuseAsSource(item), [reuseAsSource]);
   const onToggleStar = useCallback((item: HistoryItem) => void toggleHistoryStar(item.id), [toggleHistoryStar]);
-  const onTogglePicked = useCallback((item: HistoryItem) => toggleSelected(item.id), [toggleSelected]);
 
   // Page in older history when the list nears its end. loadMoreHistory dedupes
   // on its own; the ref only swallows a burst of observer callbacks, and the
@@ -320,8 +319,10 @@ export function WbHistory() {
                       onToggleCompare={setCompareB}
                       onToggleStar={onToggleStar}
                       selecting={selecting}
-                      picked={selectedIDs.has(entry.kind === "group" ? entry.group.representative.id : entry.item.id)}
-                      onTogglePicked={onTogglePicked}
+                      picked={entry.kind === "group"
+                        ? entry.group.items.every((member) => selectedIDs.has(member.id))
+                        : selectedIDs.has(entry.item.id)}
+                      onTogglePicked={toggleSelected}
                     />
                   ))}
                 </div>

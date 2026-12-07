@@ -290,11 +290,15 @@ export function useHistoryBrowser() {
     setSelecting(false);
     setSelectedIDs(new Set());
   }, []);
-  const toggleSelected = useCallback((id: string) => {
+  // 一次勾 / 取消一组 id：叠成一摞的卡代表组里每一张。都勾着就全取消，否则全勾上。
+  const toggleSelected = useCallback((ids: readonly string[]) => {
     setSelectedIDs((previous) => {
       const next = new Set(previous);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      const allPicked = ids.every((id) => next.has(id));
+      for (const id of ids) {
+        if (allPicked) next.delete(id);
+        else next.add(id);
+      }
       return next;
     });
   }, []);
