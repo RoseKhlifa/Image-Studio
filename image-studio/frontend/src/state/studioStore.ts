@@ -235,6 +235,7 @@ import { createEditInputActions, prepareAnnotationGuide } from "./studioStore.ed
 import { applyAnnotationGuidePrompt, countDrawableAnnotations } from "../lib/annotationGuide";
 import { applySourceRoles } from "../lib/sourceRoles";
 import { createRunQueueModule, initialRunQueueState } from "./studioStore.runQueue";
+import { retryRequestFields, takeRetryProfileTarget } from "./retryWithProfile";
 import {
   buildRunSlotVariants,
   expandPromptVariants,
@@ -1438,9 +1439,17 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   // 入队那一刻的快照），运行状态照旧实时从 get() 读。
   submit: async (options = {}) => {
     const live = get();
+    // 换渠道重试：这一次把请求原样发给指定的那个渠道（当前选中的渠道不变，也不走备用
+    // 上游）。一次性的，这里取走就清掉；队列里的项目按自己的快照发，不接这个。
+    const retryTarget = options.input ? null : takeRetryProfileTarget();
     if (live.isRunning) return;
-    const input = options.input ?? captureSubmitInput(live);
-    if (!input.apiKey.trim()) {
+    const captured = options.input ?? captureSubmitInput(live);
+    // 换渠道重试只发给指定的那一个渠道，这一次不走对比（张数、花费也按一个渠道算）。
+    const input = retryTarget && captured.compareEnabled ? { ...captured, compareEnabled: false } : captured;
+    const retryProfile = retryTarget?.profile ?? null;
+    const runApiKey = retryTarget ? retryTarget.apiKey : input.apiKey;
+    const runBaseURL = retryProfile ? retryProfile.baseURL : input.baseURL;
+    if (!runApiKey.trim()) {
       set({ errorMessage: "请填写 API Key", errorCanRetry: false, errorRawPath: null });
       return;
     }
@@ -1448,11 +1457,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       set({ errorMessage: "请填写提示词", errorCanRetry: false, errorRawPath: null });
       return;
     }
-    if (!input.baseURL.trim()) {
+    if (!runBaseURL.trim()) {
       set({ errorMessage: "请在右侧工作栏顶部的「上游配置」中填入你的中转站地址(必须兼容 OpenAI Responses API + image_generation 工具)", errorCanRetry: false, errorRawPath: null });
       return;
     }
-    const cleanedBaseURL = cleanBaseURL(input.baseURL);
+    const cleanedBaseURL = cleanBaseURL(runBaseURL);
     const batchCount = normalizeBatchCount(input.batchCount);
     const batchProcess = normalizeBatchProcessConfig(input.batchProcess);
     const loopGeneration = normalizeLoopGenerationConfig(input.loopGeneration);
@@ -1519,12 +1528,15 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       }
     }
     const activeProfile = input.profiles.find((p) => p.id === input.activeProfileId);
-    const provider = activeProfile?.provider ?? input.provider;
-    const responsesTransport = activeProfile?.responsesTransport ?? input.responsesTransport;
+    // 这次请求实际用的渠道：换渠道重试时是指定的那个，否则就是当前选中的。
+    const runProfile = retryProfile ?? activeProfile;
+    const provider = runProfile?.provider ?? input.provider;
+    const responsesTransport = runProfile?.responsesTransport ?? input.responsesTransport;
+    const runApiMode = retryProfile ? retryProfile.apiMode : input.apiMode;
     // 对比出图时这几项按参与对比的渠道查，和当前渠道无关。
     const requestProfiles = compareTargets
       ? compareTargets.map((target) => target.profile)
-      : activeProfile ? [activeProfile] : [];
+      : runProfile ? [runProfile] : [];
     const insecureProfile = requestProfiles.find((profile) => profile.allowInsecureConnection);
     if (insecureProfile && input.kernelRuntimeMode === "remote" && !runtimePlatform.isAndroid) {
       set({
@@ -1538,7 +1550,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }
     const usesWebSocket = compareTargets
       ? compareTargets.some((target) => target.profile.apiMode === "responses" && target.profile.responsesTransport === "websocket")
-      : input.apiMode === "responses" && responsesTransport === "websocket";
+      : runApiMode === "responses" && responsesTransport === "websocket";
     if (usesWebSocket && input.kernelRuntimeMode === "remote" && !runtimePlatform.isAndroid) {
       set({
         errorMessage: "当前远程内核模式暂不支持 Responses WebSocket mode，请切回本地内核或关闭该开关。",
@@ -1547,8 +1559,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       });
       return;
     }
-    const concurrencyLimit = normalizeConcurrencyLimit(activeProfile?.concurrencyLimit ?? 0);
-    const fallbackProfile = !compareTargets && activeProfile?.fallbackProfileId
+    const concurrencyLimit = normalizeConcurrencyLimit(runProfile?.concurrencyLimit ?? 0);
+    // 换渠道重试只用指定的那个渠道，不再往备用上游切。
+    const fallbackProfile = !compareTargets && !retryTarget && activeProfile?.fallbackProfileId
       ? input.profiles.find((profile) => profile.id === activeProfile.fallbackProfileId) ?? null
       : null;
     const fallbackProfileKey = fallbackProfile
@@ -1570,11 +1583,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         }
       }
     } else if (concurrencyLimit > 0) {
-      const activeCount = workspaceRunningCount(get(), input.apiMode);
+      const activeCount = workspaceRunningCount(get(), runApiMode);
       const available = concurrencyLimit - activeCount;
       const requiredConcurrency = requestedConcurrency;
       if (available < requiredConcurrency) {
-        const apiLabel = input.apiMode === "responses" ? "Responses API" : "Images API";
+        const apiLabel = runApiMode === "responses" ? "Responses API" : "Images API";
         set({
           errorMessage: batchProcessEnabled
             ? `${apiLabel} 并发限制 ${concurrencyLimit},当前还可提交 ${Math.max(0, available)} 个,批处理并发需要 ${requiredConcurrency} 个。`
@@ -1675,10 +1688,10 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       jobsCompleted: 0,
       runningJobs: [],
     };
-    // 对比出图的渠道在前面按各自的协议查过了。
-    if (!compareTargets && hasMaskDraft && (input.provider === "google" || input.provider === "grok")) {
+    // 对比出图的渠道在前面按各自的协议查过了。换渠道重试按那个渠道查。
+    if (!compareTargets && hasMaskDraft && (provider === "google" || provider === "grok")) {
       set({
-        errorMessage: `${input.provider === "google" ? "Google Interactions" : "Grok Imagine"} 不支持 OpenAI 蒙版参数，请清空蒙版或切换上游`,
+        errorMessage: `${provider === "google" ? "Google Interactions" : "Grok Imagine"} 不支持 OpenAI 蒙版参数，请清空蒙版或切换上游`,
         errorCanRetry: false,
         errorRawPath: null,
       });
@@ -1737,9 +1750,10 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       }
     }
     const maskB64 = maskDataURL ? stripDataURLPrefix(maskDataURL) : "";
-    // 张数多就先问一句（现在只有提示词变量会问）。队列里的项目在入队时问过了，
-    // 轮到它时不再打扰——用户可能已经走开。
-    if (!options.skipConfirm && !await confirmPlannedRun(input, requestedJobCount)) return;
+    // 发之前要不要先问一句：提示词变量张数多，或者预计花费超过上限（换渠道重试
+    // 按那个渠道的单价算）。队列里的项目在入队时问过了，轮到它时不再打扰——用户
+    // 可能已经走开。
+    if (!options.skipConfirm && !await confirmPlannedRun(input, requestedJobCount, { profileOverride: retryProfile })) return;
     // 问话期间别的地方可能已经起跑了（比如队列接着跑的下一项）。用户自己点的
     // 这一次不能悄悄吞掉，说一声。
     if (get().isRunning) {
@@ -1819,12 +1833,12 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       }
       return normalizeSizeSelection(input.size, capability, input.customAspectRatios);
     };
-    const resolvedSize = resolveSizeFor({
-      apiMode: input.apiMode,
-      requestPolicy: input.requestPolicy,
-      imageModelID: input.imageModelID,
-    });
-    const resolvedQuality = normalizeQualitySelection(input.quality, input.imageModelID);
+    // 换渠道重试时尺寸和质量也按那个渠道的能力换算。
+    const runCapability = retryProfile
+      ? { apiMode: retryProfile.apiMode, requestPolicy: retryProfile.requestPolicy, imageModelID: retryProfile.imageModelID }
+      : { apiMode: input.apiMode, requestPolicy: input.requestPolicy, imageModelID: input.imageModelID };
+    const resolvedSize = resolveSizeFor(runCapability);
+    const resolvedQuality = normalizeQualitySelection(input.quality, runCapability.imageModelID);
     const streamPreviewDisableReason = getStreamPreviewDisableReason({
       enabled: input.protectStreamPreview,
       isAndroid: runtimePlatform.isAndroid,
@@ -1865,7 +1879,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       requestPolicy: input.requestPolicy,
       imagesNewAPICompat: input.imagesNewAPICompat,
       allowInsecureConnection: activeProfile?.allowInsecureConnection === true,
-      apiMode: input.apiMode,
+      apiMode: runApiMode,
       noPromptRevision: true,
       concurrencyLimit,
       partialImages: input.partialImages,
@@ -1889,6 +1903,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       // Partial frames are not locally composited with the mask and would show
       // temporary drift in protected areas. Keep masked edits on final-only.
       disablePreview: !!maskB64 || input.partialImages === 0 || (loopEnabled && !loopGeneration.livePreview) || forceDisableStreamPreview,
+      // 换渠道重试：这一次的 Key、模型和协议都换成指定的那个渠道，并且不带备用上游。
+      ...(retryTarget ? retryRequestFields(retryTarget) : null),
     };
     const remotePayload: RuntimeGenerateOptions = {
       ...basePayload,
@@ -1920,15 +1936,15 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const snapshotBase = {
       failureAlert: createFailureAlertGate(),
       workspaceId,
-      apiMode: input.apiMode,
+      apiMode: runApiMode,
       upstream: {
         primary: {
-          profileId: activeProfile?.id ?? "",
-          profileName: activeProfile?.name?.trim() || upstreamHost(cleanedBaseURL),
+          profileId: runProfile?.id ?? "",
+          profileName: runProfile?.name?.trim() || upstreamHost(cleanedBaseURL),
           host: upstreamHost(cleanedBaseURL),
           provider,
-          apiMode: input.apiMode,
-          model: input.imageModelID,
+          apiMode: runApiMode,
+          model: runCapability.imageModelID ?? input.imageModelID,
         },
         fallback: basePayload.fallbackProfile && fallbackProfile
           ? {
@@ -1942,7 +1958,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
           : null,
       },
       upstreamModels: {
-        primary: activeProfile ? requestModelSlot(activeProfile).effective : input.imageModelID,
+        primary: runProfile ? requestModelSlot(runProfile).effective : input.imageModelID,
         fallback: basePayload.fallbackProfile && fallbackProfile ? requestModelSlot(fallbackProfile).effective : "",
       },
       size: resolvedSize,
