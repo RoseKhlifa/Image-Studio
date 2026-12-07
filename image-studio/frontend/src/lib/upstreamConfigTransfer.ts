@@ -1,7 +1,14 @@
 import type { APIMode, RequestPolicy, ReasoningEffortValue, ResponsesTransport, UpstreamProfile, UpstreamProvider } from "../types/domain";
 import { normalizeUpstreamProvider } from "./profiles.ts";
 import { buildUpstreamModelCatalog } from "./upstreamModels.ts";
-import { cleanBaseURL } from "./security.ts";
+import {
+  normalizeImportedBaseURL,
+  parseUpstreamConfigText,
+  upstreamConfigTextGapMessage,
+} from "./upstreamConfigText.ts";
+
+export { parseUpstreamConfigText } from "./upstreamConfigText.ts";
+export type { RecognizedUpstreamConfigText } from "./upstreamConfigText.ts";
 
 export type UpstreamConfigExportProfile = {
   id: string;
@@ -35,6 +42,9 @@ export type ParsedUpstreamConfigImport = {
   activeProfileId: string;
   aiProfileId?: string;
   profiles: UpstreamConfigExportProfile[];
+  // "text" = 不是支持的 JSON，是从普通文字里认出来的新渠道草稿。工作台看到
+  // 它会先打开渠道编辑器让用户确认，不直接落库。JSON 那几条路径不带这个字段。
+  source?: "json" | "text";
 };
 
 export type UpstreamConfigImportActions = {
@@ -112,12 +122,6 @@ function normalizeReasoningEffort(value: unknown): ReasoningEffortValue {
 function normalizeConcurrencyLimit(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return 0;
   return Math.floor(value);
-}
-
-function normalizeImportedBaseURL(value: unknown): string {
-  const trimmed = typeof value === "string" ? value.trim() : "";
-  if (!trimmed) return "";
-  return cleanBaseURL(trimmed).replace(/\/v1$/i, "");
 }
 
 function stripWrappedCodeFence(rawJSON: string): string {
@@ -309,8 +313,9 @@ export function buildUpstreamConfigExportFile(
   };
 }
 
-export function parseUpstreamConfigImportFile(rawJSON: string): ParsedUpstreamConfigImport {
-  const parsed = JSON.parse(stripWrappedCodeFence(rawJSON)) as Record<string, unknown>;
+// 支持的那几种 JSON。JSON 里认不出任何渠道就返回 null，交给文字识别兜底；
+// 能认出是哪种模板、只是内容不全的，照旧直接报错。
+function parseSupportedUpstreamJSON(parsed: Record<string, unknown>): ParsedUpstreamConfigImport | null {
   const fromNewAPI = parseNewAPIChannelConnTemplate(parsed);
   if (fromNewAPI) return fromNewAPI;
 
@@ -320,15 +325,64 @@ export function parseUpstreamConfigImportFile(rawJSON: string): ParsedUpstreamCo
   const profiles = Array.isArray(parsed?.profiles)
     ? parsed.profiles.map(parseExportProfile).filter((item): item is UpstreamConfigExportProfile => item !== null)
     : [];
-  if (profiles.length === 0) {
-    throw new Error("暂不支持这类 JSON。当前支持：本应用导出文件、newapi_channel_conn、OpenCode provider 配置");
-  }
+  if (profiles.length === 0) return null;
   const activeProfileId = typeof parsed?.activeProfileId === "string" ? parsed.activeProfileId.trim() : "";
   const aiProfileId = typeof parsed?.aiProfileId === "string" ? parsed.aiProfileId.trim() : "";
   return {
     activeProfileId,
     ...(aiProfileId ? { aiProfileId } : {}),
     profiles,
+  };
+}
+
+function tryParseJSONRecord(rawJSON: string): Record<string, unknown> | null {
+  try {
+    return asRecord(JSON.parse(rawJSON));
+  } catch {
+    return null;
+  }
+}
+
+// 从普通文字认出来的新渠道草稿：默认值和「新建」一条 OpenAI 兼容渠道一致
+// （Images API 生图、openai 参数策略、生图模型留空走默认），名字用域名。
+function buildTextProfile(baseURL: string, apiKey: string): UpstreamConfigExportProfile {
+  return {
+    id: nextTemplateProfileId(1),
+    name: hostLabelFromBaseURL(baseURL) || "粘贴导入",
+    provider: "openai",
+    apiMode: "images",
+    responsesTransport: "sse",
+    requestPolicy: "openai",
+    imagesNewAPICompat: false,
+    allowInsecureConnection: false,
+    baseURL,
+    textModelID: "",
+    imageModelID: "",
+    reasoningEffort: "xhigh",
+    concurrencyLimit: 0,
+    createdAt: Date.now(),
+    apiKey,
+  };
+}
+
+export function parseUpstreamConfigImportFile(rawJSON: string): ParsedUpstreamConfigImport {
+  const stripped = stripWrappedCodeFence(rawJSON);
+  const json = tryParseJSONRecord(stripped);
+  if (json) {
+    const fromJSON = parseSupportedUpstreamJSON(json);
+    if (fromJSON) return fromJSON;
+  }
+
+  // 不是支持的 JSON → 按普通文字认（群公告、「地址：… Key：…」这种）。
+  const recognized = parseUpstreamConfigText(stripped);
+  if (!recognized.baseURL || !recognized.apiKey) {
+    throw new Error(upstreamConfigTextGapMessage(recognized, json !== null));
+  }
+  const profile = buildTextProfile(recognized.baseURL, recognized.apiKey);
+  return {
+    activeProfileId: profile.id,
+    profiles: [profile],
+    source: "text",
   };
 }
 
