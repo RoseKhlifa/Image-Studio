@@ -15,7 +15,10 @@ import {
 import {
   buildPresetFromSnapshot,
   buildPresetPatch,
+  cleanPresetProfileId,
   pickPresetStateSnapshot,
+  presetBoundProfile,
+  presetProfileMissing,
 } from "../lib/presets";
 import { base64ToBlob, isGIFImage, orderedNavigationItemsForCurrent } from "../lib/images";
 import { loadAllHistory, persistHistoryItems, removeHistoryOlderThan } from "../lib/storage";
@@ -251,27 +254,32 @@ export function createMediaActions(store: StateAdapter) {
       }
     },
 
-    savePreset(name: string) {
+    savePreset(name: string, profileId?: string) {
       const state = store.getState();
       const trimmed = name.trim();
       if (!trimmed) return null;
       const preset: Preset = buildPresetFromSnapshot(trimmed, genId(), pickPresetStateSnapshot(state));
+      const bound = cleanPresetProfileId(profileId);
+      if (bound) preset.profileId = bound;
       const next = [...state.presets, preset];
       persistPresets(next);
       store.getState().pushToast(`已保存预设「${trimmed}」`, "success");
       return preset.id;
     },
 
-    overwritePreset(id: string) {
+    overwritePreset(id: string, profileId?: string) {
       const state = store.getState();
       const preset = state.presets.find((item) => item.id === id);
       if (!preset) return false;
+      const bound = cleanPresetProfileId(profileId);
       const next = state.presets.map((item) => (
         item.id === id
           ? {
               ...item,
               ...pickPresetStateSnapshot(state),
               name: item.name,
+              // 没传绑定渠道就保留原来的，传了空字符串就是解绑。
+              profileId: profileId === undefined ? item.profileId : bound,
             }
           : item
       ));
@@ -289,6 +297,8 @@ export function createMediaActions(store: StateAdapter) {
         ...current,
         ...patch,
         name: patch.name !== undefined ? patch.name.trim() : current.name,
+        // 传了空字符串就是解绑。
+        profileId: patch.profileId !== undefined ? cleanPresetProfileId(patch.profileId) : current.profileId,
       };
       if (!nextPreset.name) return false;
       const next = state.presets.map((item, itemIndex) => itemIndex === index ? nextPreset : item);
@@ -298,9 +308,21 @@ export function createMediaActions(store: StateAdapter) {
     },
 
     applyPreset(id: string) {
-      const preset = store.getState().presets.find((x) => x.id === id);
+      const state = store.getState();
+      const preset = state.presets.find((x) => x.id === id);
       if (!preset) return;
-      store.setState(buildPresetPatch(preset, pickPresetStateSnapshot(store.getState())));
+      store.setState(buildPresetPatch(preset, pickPresetStateSnapshot(state)));
+      // 绑了渠道的预设顺便把出图渠道切过去，和在渠道菜单里切是同一个动作。
+      const bound = presetBoundProfile(preset, state.profiles);
+      if (bound && bound.id !== state.activeProfileId) {
+        void store.getState().setActiveProfile(bound.id);
+        store.getState().pushToast(`已应用预设「${preset.name}」，渠道切到「${bound.name.trim() || "未命名渠道"}」`, "success");
+        return;
+      }
+      if (presetProfileMissing(preset, state.profiles)) {
+        store.getState().pushToast(`已应用预设「${preset.name}」的参数，它绑定的渠道已经删掉了，渠道没有切换`, "warn", 6000);
+        return;
+      }
       store.getState().pushToast(`已应用预设「${preset.name}」`, "success");
     },
 

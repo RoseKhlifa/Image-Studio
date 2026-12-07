@@ -351,8 +351,9 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState,
   openUpstreamStats: () => void;
   closeUpstreamStats: () => void;
   pruneHistoryOlderThanDays: (days: number) => Promise<number>;
-  savePreset: (name: string) => string | null;
-  overwritePreset: (id: string) => boolean;
+  // profileId：预设绑定的出图渠道，"" = 不绑定。
+  savePreset: (name: string, profileId?: string) => string | null;
+  overwritePreset: (id: string, profileId?: string) => boolean;
   updatePreset: (id: string, patch: Partial<Omit<Preset, "id">>) => boolean;
   applyPreset: (id: string) => void;
   deletePreset: (id: string) => void;

@@ -710,6 +710,8 @@ function normalizePresets(raw: unknown): Preset[] {
       editAutoAspectResolution: normalizeAutoAspectResolutionPreset(source.editAutoAspectResolution),
       kernelRuntimeMode: normalizeKernelRuntimeMode(source.kernelRuntimeMode),
       batchCount: normalizeBatchCount(source.batchCount),
+      // 绑定的渠道：只收字符串，别处（应用预设时）再看这个渠道还在不在。
+      profileId: typeof source.profileId === "string" && source.profileId.trim() ? source.profileId.trim() : undefined,
     });
   }
   return out;

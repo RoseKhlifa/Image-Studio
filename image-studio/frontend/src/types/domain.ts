@@ -357,6 +357,8 @@ export interface Preset {
   editAutoAspectResolution?: AutoAspectResolutionPreset;
   kernelRuntimeMode?: KernelRuntimeMode;
   batchCount: number;
+  // 绑定的出图渠道（上游配置的 id）。应用这条预设时顺便切过去；留空 = 不绑定。
+  profileId?: string;
 }
 
 export interface Toast {
