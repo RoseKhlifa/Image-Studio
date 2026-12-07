@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import {
-  Columns2, Copy, FileJson, FolderOpen, ImagePlus, Info, Link, RefreshCw, SlidersHorizontal, Trash2,
+  Columns2, Copy, FileJson, FolderOpen, ImagePlus, Info, Link, RefreshCw, SlidersHorizontal, Star, StarOff, Trash2,
 } from "lucide-react";
 import type { HistoryItem } from "../../types/domain";
 import type { MenuItem } from "../common/ContextMenu";
@@ -25,6 +25,7 @@ type SharedHistoryMenuActions = {
   onRegenerate: () => void;
   onReuseAsSource: () => void;
   onToggleCompare: () => void;
+  onToggleStar?: () => void;
   onDelete: () => void;
   isCompare?: boolean;
 };
@@ -35,6 +36,11 @@ export function buildSharedHistoryMenu(
 ): MenuItem[] {
   return [
     { label: "详情", icon: icon(Info), onClick: actions.onOpenDetail },
+    ...(actions.onToggleStar ? [{
+      label: item.starred ? "取消星标" : "加星标",
+      icon: icon(item.starred ? StarOff : Star),
+      onClick: actions.onToggleStar,
+    }] : []),
     {
       label: "复制提示词",
       icon: icon(Copy),

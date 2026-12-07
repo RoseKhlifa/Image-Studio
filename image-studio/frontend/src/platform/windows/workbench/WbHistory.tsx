@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef } from "react";
 import {
-  Calendar, ChevronDown, Columns2, Ellipsis, FolderOpen, History, ImagePlus,
-  LoaderCircle, Search, Trash2,
+  Calendar, Check, ChevronDown, Columns2, Ellipsis, FolderOpen, History, ImagePlus,
+  LoaderCircle, Search, SquareCheck, Star, Trash2,
 } from "lucide-react";
 import { ContextMenu } from "../../../components/common/ContextMenu";
 import { WbPromptGroupDialog } from "./WbPromptGroupDialog";
@@ -21,8 +21,9 @@ import { OpenOutputDir } from "../../../platform/runtime/host";
 import { useStudioStore } from "../../../state/studioStore";
 import type { HistoryItem } from "../../../types/domain";
 import { WbHistoryTile } from "./WbHistoryTile";
-import { Flyout, MenuItem, MenuSeparator, Seg, useFlyout } from "./wbPrimitives";
+import { cx, Flyout, MenuItem, MenuSeparator, Seg, useFlyout } from "./wbPrimitives";
 import "./wb-history.css";
+import "./wb-history-star.css";
 
 const MODE_OPTIONS: Array<{ value: ModeFilter; label: string }> = [
   { value: "all", label: "全部" },
@@ -90,8 +91,12 @@ export function WbHistory() {
     currentImageId, compareItemId,
     loadMoreHistory, reuseAsSource, setCompareB, openHistoryTimeline, pushToast,
     q, setQ, modeF, setModeF, dateF, setDateF,
+    starredOnly, setStarredOnly, starredPartial,
     promptEntries, historyFiltersActive, resetFilters,
-    selectCurrent, clearAllHistory, historyClearing,
+    selectCurrent, clearAllHistory, historyClearing, toggleHistoryStar,
+    selecting, startSelecting, stopSelecting, selectedIDs, selectedCount,
+    toggleSelected, selectAllVisible, clearSelection, allVisibleSelected,
+    deleteSelected, deletingSelected,
     buildMenu, menu, openMenu, closeMenu, rawPath, closeRaw,
     activePromptGroup, openPromptGroup, closePromptGroup,
   } = useHistoryBrowser();
@@ -110,6 +115,8 @@ export function WbHistory() {
   // unrelated store update.
   const onSelect = useCallback((item: HistoryItem) => void selectCurrent(item), [selectCurrent]);
   const onReuse = useCallback((item: HistoryItem) => void reuseAsSource(item), [reuseAsSource]);
+  const onToggleStar = useCallback((item: HistoryItem) => void toggleHistoryStar(item.id), [toggleHistoryStar]);
+  const onTogglePicked = useCallback((item: HistoryItem) => toggleSelected(item.id), [toggleSelected]);
 
   // Page in older history when the list nears its end. loadMoreHistory dedupes
   // on its own; the ref only swallows a burst of observer callbacks, and the
@@ -166,6 +173,17 @@ export function WbHistory() {
             >
               完整历史时间线
             </MenuItem>
+            <MenuItem
+              icon={<SquareCheck />}
+              disabled={nothingToClear}
+              onSelect={() => {
+                moreFlyout.close();
+                if (selecting) stopSelecting();
+                else startSelecting();
+              }}
+            >
+              {selecting ? "退出选择" : "选择…"}
+            </MenuItem>
             <MenuSeparator />
             <MenuItem
               icon={<Trash2 />}
@@ -201,6 +219,16 @@ export function WbHistory() {
         </label>
         <div className="wb-filter-row">
           <Seg size="sm" fill value={modeF} options={MODE_OPTIONS} onChange={setModeF} ariaLabel="类型" />
+          <button
+            type="button"
+            className={cx("wb-icon-btn is-sm", starredOnly && "is-on")}
+            aria-label="只看星标"
+            aria-pressed={starredOnly ? "true" : "false"}
+            data-tip="只看星标|加过星的记录"
+            onClick={() => setStarredOnly(!starredOnly)}
+          >
+            <Star className="wb-sm" />
+          </button>
           <button type="button" className="wb-combo" data-tip="时间范围" {...dateFlyout.anchorProps}>
             <Calendar className="wb-xs" />
             <span>{dateLabel}</span>
@@ -224,6 +252,24 @@ export function WbHistory() {
           </Flyout>
         </div>
       </div>
+
+      {selecting ? (
+        <div className="wb-hist-pickbar">
+          <span className="wb-grow">已选 {selectedCount} 张</span>
+          <button
+            type="button"
+            className="wb-link"
+            onClick={() => (allVisibleSelected ? clearSelection() : selectAllVisible())}
+          >
+            {allVisibleSelected ? "取消全选" : "全选"}
+          </button>
+          <button type="button" className="wb-link" onClick={stopSelecting}>退出</button>
+        </div>
+      ) : null}
+
+      {starredOnly && starredPartial ? (
+        <div className="wb-hist-note">只筛了已经加载出来的记录，更早的记录还没有加载。</div>
+      ) : null}
 
       {compareItemId ? (
         <div className="wb-hist-cmp">
@@ -272,6 +318,10 @@ export function WbHistory() {
                       onReuse={onReuse}
                       onSelect={onSelect}
                       onToggleCompare={setCompareB}
+                      onToggleStar={onToggleStar}
+                      selecting={selecting}
+                      picked={selectedIDs.has(entry.kind === "group" ? entry.group.representative.id : entry.item.id)}
+                      onTogglePicked={onTogglePicked}
                     />
                   ))}
                 </div>
@@ -291,6 +341,21 @@ export function WbHistory() {
           </>
         )}
       </div>
+
+      {selecting ? (
+        <div className="wb-hist-pickacts">
+          <span className="wb-grow wb-hint">点缩略图勾选</span>
+          <button
+            type="button"
+            className="wb-btn-primary is-plain is-danger is-sm"
+            disabled={selectedCount === 0 || deletingSelected}
+            onClick={() => void deleteSelected()}
+          >
+            {deletingSelected ? <LoaderCircle className="wb-sm wb-spin" /> : <Trash2 className="wb-sm" />}
+            删除所选（{selectedCount}）
+          </button>
+        </div>
+      ) : null}
 
       {menu ? <ContextMenu x={menu.x} y={menu.y} items={buildMenu(menu.item)} onClose={closeMenu} /> : null}
       {rawPath ? <WbRawResponseDialog path={rawPath} onClose={closeRaw} /> : null}
