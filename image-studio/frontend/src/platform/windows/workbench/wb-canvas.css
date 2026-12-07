@@ -80,6 +80,11 @@
 .wb-infobar > .lucide, .wb-infobar > .wb-btn, .wb-infobar > .wb-icon-btn { flex: none; }
 /* Upstream errors can be long; keep the bar one screen-friendly block. */
 .wb-infobar-msg { white-space: pre-wrap; line-height: 1.5; max-height: 96px; }
+/* 出错时按钮多（重试、换渠道重试、查看原始响应……）：文字至少留 240px，
+   放不下时按钮整组换到第二行靠右。 */
+.wb-infobar.is-error { flex-wrap: wrap; row-gap: 8px; }
+.wb-infobar > .wb-infobar-msg { flex: 1 1 240px; }
+.wb-infobar-acts { display: flex; align-items: center; gap: 10px; flex: none; margin-left: auto; }
 
 .wb-viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 /* CanvasStage fills the viewport. A flat stage colour replaces the animated

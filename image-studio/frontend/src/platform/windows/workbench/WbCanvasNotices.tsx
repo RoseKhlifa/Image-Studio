@@ -54,41 +54,44 @@ export function WbCanvasNotices() {
           ) : (
             <div className="wb-grow wb-scroll wb-infobar-msg">{errorMessage}</div>
           )}
-          {canRetry ? (
-            <button type="button" className="wb-btn is-sm" data-tip="重试|用同一套参数再发一次" onClick={() => void retryLast()}>
-              <RotateCw className="wb-sm" />
-              重试
+          {/* 按钮连同关闭一起成组：画布窄时整组换到第二行靠右，说明文字不会被挤成一条缝。 */}
+          <div className="wb-infobar-acts">
+            {canRetry ? (
+              <button type="button" className="wb-btn is-sm" data-tip="重试|用同一套参数再发一次" onClick={() => void retryLast()}>
+                <RotateCw className="wb-sm" />
+                重试
+              </button>
+            ) : null}
+            {canRetry ? <WbRetryProfiles /> : null}
+            {info?.fix === "upstream" && !needsUpstream ? (
+              <button type="button" className="wb-btn is-sm" onClick={() => openUpstreamConfig("app")}>
+                <Settings2 className="wb-sm" />
+                上游设置
+              </button>
+            ) : null}
+            {info?.fix === "network" ? (
+              <button type="button" className="wb-btn is-sm" data-tip="运行与网络|代理和连接设置" onClick={() => openWbSettingsPage("runtime")}>
+                <Globe className="wb-sm" />
+                网络设置
+              </button>
+            ) : null}
+            {info || errorRawPath ? (
+              <button type="button" className="wb-btn is-sm" onClick={() => setRawFor(errorMessage)}>
+                <FileJson className="wb-sm" />
+                查看原始响应
+              </button>
+            ) : null}
+            {/* A recognized error is copied from the raw response dialog. */}
+            {info ? null : (
+              <button type="button" className="wb-btn is-sm" onClick={copyMessage}>
+                <Copy className="wb-sm" />
+                复制
+              </button>
+            )}
+            <button type="button" className="wb-icon-btn is-sm" aria-label="关闭提示" onClick={clearError}>
+              <X className="wb-sm" />
             </button>
-          ) : null}
-          {canRetry ? <WbRetryProfiles /> : null}
-          {info?.fix === "upstream" && !needsUpstream ? (
-            <button type="button" className="wb-btn is-sm" onClick={() => openUpstreamConfig("app")}>
-              <Settings2 className="wb-sm" />
-              上游设置
-            </button>
-          ) : null}
-          {info?.fix === "network" ? (
-            <button type="button" className="wb-btn is-sm" data-tip="运行与网络|代理和连接设置" onClick={() => openWbSettingsPage("runtime")}>
-              <Globe className="wb-sm" />
-              网络设置
-            </button>
-          ) : null}
-          {info || errorRawPath ? (
-            <button type="button" className="wb-btn is-sm" onClick={() => setRawFor(errorMessage)}>
-              <FileJson className="wb-sm" />
-              查看原始响应
-            </button>
-          ) : null}
-          {/* A recognized error is copied from the raw response dialog. */}
-          {info ? null : (
-            <button type="button" className="wb-btn is-sm" onClick={copyMessage}>
-              <Copy className="wb-sm" />
-              复制
-            </button>
-          )}
-          <button type="button" className="wb-icon-btn is-sm" aria-label="关闭提示" onClick={clearError}>
-            <X className="wb-sm" />
-          </button>
+          </div>
         </div>
       ) : null}
 
