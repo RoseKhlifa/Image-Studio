@@ -26,7 +26,8 @@
 .wb-rty-head b { display: block; font-size: 12px; font-weight: 600; color: var(--fg); }
 .wb-rty-head span { display: block; margin-top: 2px; font-size: 11px; line-height: 1.5; color: var(--fg-3); }
 .wb-rty-empty { padding: 10px 8px; font-size: 11.5px; line-height: 1.5; color: var(--fg-3); }
-/* 菜单项里塞两行：渠道名在上，模型和单价在下。 */
+/* 菜单项里塞两行：渠道名在上，模型和单价在下。普通菜单项是固定 32px 高，两行放不下，这里放开。 */
+.wb-mi.wb-rty-i { height: auto; min-height: 40px; padding-top: 5px; padding-bottom: 5px; }
 .wb-rty-i .wb-mi-label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .wb-rty-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wb-rty-s { font-size: 10.5px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
