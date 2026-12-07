@@ -144,11 +144,12 @@ function WbSourceTile({
       {previewURL
         ? <img src={previewURL} alt="" loading="lazy" decoding="async" />
         : <span className="wb-ref-fb">{fallback}</span>}
-      <span className="wb-tag wb-ref-badge">{label}</span>
-      {/* 第 1 张是要改的原图，不设分工。 */}
+      {/* 第 1 张是要改的原图，不设分工；参考图的角标本身就是分工按钮。 */}
       {index > 0 ? (
-        <WbSourceRolePicker label={label} role={source.role} onPick={onPickRole} />
-      ) : null}
+        <WbSourceRolePicker index={index} label={label} role={source.role} onPick={onPickRole} />
+      ) : (
+        <span className="wb-tag wb-ref-badge">{label}</span>
+      )}
       <button
         type="button"
         className="wb-ref-star"
