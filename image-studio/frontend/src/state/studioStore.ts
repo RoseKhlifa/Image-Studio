@@ -231,7 +231,8 @@ import { createImageActions } from "./studioStore.images";
 import { createCompareActions, initialCompareState } from "./studioStore.compare";
 import { createOutpaintActions, initialOutpaintState } from "./studioStore.outpaint";
 import { createWorkflowActions, initialWorkflowState } from "./studioStore.workflow";
-import { createEditInputActions } from "./studioStore.editInputs";
+import { createEditInputActions, prepareAnnotationGuide } from "./studioStore.editInputs";
+import { applyAnnotationGuidePrompt, countDrawableAnnotations } from "../lib/annotationGuide";
 import { applyEditKeep } from "../lib/editKeep";
 import {
   buildRunSlotCompare,
@@ -1541,6 +1542,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }
     let effectiveSources = s.sources;
     let annotationDimensions: { w: number; h: number } | null = null;
+    // 标注说明图生成成功时为 true：提示词换成说明图的说法，否则退回纯文字方位。
+    let annotationGuided = false;
     if (s.mode === "edit" && !batchProcessEnabled && s.annotations.length > 0 && s.currentImage) {
       let annotationTarget = await materializeHistoryItem(s.currentImage).catch(() => null);
       annotationTarget = await ensureFullHistoryItem(annotationTarget).catch(() => annotationTarget);
@@ -1570,6 +1573,21 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       annotationDimensions = await loadImageDims(targetB64);
       if (!annotationDimensions) {
         annotationDimensions = await loadImageDimensionsFromSource(annotationTarget.fullUrl || annotationTarget.previewUrl || "");
+      }
+      // 原图 + 全部标注画一张说明图，作为第 2 张插在原图后面。
+      if (countDrawableAnnotations(s.annotations) > 0) {
+        const guide = await prepareAnnotationGuide({
+          annotations: s.annotations,
+          dimensions: annotationDimensions,
+          sourceB64: targetB64,
+          fallbackURL: annotationTarget.fullUrl || annotationTarget.previewUrl || "",
+        });
+        if (guide) {
+          effectiveSources = [effectiveSources[0], guide, ...effectiveSources.slice(1)];
+          annotationGuided = true;
+        } else {
+          get().pushToast("画不出标注说明图，这次只把标注位置写进了提示词", "warn", 6000);
+        }
       }
     }
 
@@ -1700,11 +1718,12 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         resultGridOpen: requestedJobCount > 1,
       }),
     });
-    let augmentedPrompt = augmentPromptWithAnnotations(
-      s.prompt,
-      s.annotations,
-      annotationDimensions ?? (s.currentImage?.imageB64 ? imageDims(s.currentImage.imageB64) : null),
-    );
+    const annotationPromptDimensions = annotationDimensions
+      ?? (s.currentImage?.imageB64 ? imageDims(s.currentImage.imageB64) : null);
+    // 画出说明图了就说清楚两张图各是什么；画不出来退回原来那句粗略方位。
+    let augmentedPrompt = annotationGuided
+      ? applyAnnotationGuidePrompt(s.prompt, s.annotations, annotationPromptDimensions)
+      : augmentPromptWithAnnotations(s.prompt, s.annotations, annotationPromptDimensions);
     // Append style chip suffix if the user picked one (other than "全部").
     const styleSuffix = STYLE_SUFFIXES[s.styleTag];
     if (styleSuffix) {
