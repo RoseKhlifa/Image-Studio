@@ -119,6 +119,14 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
   // 从粘贴的普通文字认出来的新渠道草稿：还没落库，恒为「有未保存的修改」，
   // 必须用户点「保存」才写进 store 和系统凭据存储。
   const [pendingDraft, setPendingDraft] = useState(false);
+  // 认出来以后把下面的连接表单滚进视野，用户马上能核对地址和 Key。
+  const revealDraftRef = useRef(false);
+  const draftAnchorRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!revealDraftRef.current || !draft) return;
+    revealDraftRef.current = false;
+    draftAnchorRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [draft]);
   // 凭据存储里当前的 key，用来判断 key 有没有被改过。
   const [savedKey, setSavedKey] = useState("");
   const [savedKeyLoaded, setSavedKeyLoaded] = useState(false);
@@ -494,6 +502,7 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
     // 这两个 ref 要立刻生效：紧接着可能就有草稿重载或者离开确认。
     pendingDraftRef.current = true;
     dirtyRef.current = true;
+    revealDraftRef.current = true;
     setPendingDraft(true);
     setSelectedId("");
     setDraft({
@@ -848,6 +857,7 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
 
           {draft ? (
             <>
+              <div ref={draftAnchorRef} aria-hidden="true" />
               <SettingsSub
                 title={`${draft.name || "未命名配置"} · 连接`}
                 actions={(
