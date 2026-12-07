@@ -38,6 +38,7 @@ import {
   applyParsedUpstreamConfigImport,
   buildUpstreamConfigExportFile,
   parseUpstreamConfigImportFile,
+  type UpstreamConfigExportProfile,
 } from "../../../lib/upstreamConfigTransfer";
 import type { APIMode, UpstreamProfile, UpstreamProvider } from "../../../types/domain";
 import { WbFAQDialog } from "./WbFAQDialog";
@@ -115,6 +116,9 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
   const [selectedId, setSelectedId] = useState<string>(activeProfileId);
   const [draft, setDraft] = useState<UpstreamProfile | null>(null);
   const [draftKey, setDraftKey] = useState("");
+  // 从粘贴的普通文字认出来的新渠道草稿：还没落库，恒为「有未保存的修改」，
+  // 必须用户点「保存」才写进 store 和系统凭据存储。
+  const [pendingDraft, setPendingDraft] = useState(false);
   // 凭据存储里当前的 key，用来判断 key 有没有被改过。
   const [savedKey, setSavedKey] = useState("");
   const [savedKeyLoaded, setSavedKeyLoaded] = useState(false);
@@ -128,10 +132,14 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
   const moreMenu = useFlyout();
 
   const stored = draft ? profiles.find((profile) => profile.id === draft.id) ?? null : null;
-  const dirty = !!draft && !!stored && savedKeyLoaded && (draftKey !== savedKey || !sameProfile(draft, stored));
+  // 待确认的新草稿在 store 里还没有对应条目，所以不比字段，直接算有改动。
+  const dirty = !!draft && (pendingDraft || (!!stored && savedKeyLoaded && (draftKey !== savedKey || !sameProfile(draft, stored))));
   // 保存之后紧接着 onClose() 时，state 还没重渲染，所以保存里会直接改这个 ref。
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
+  // 同理：effect 里要看「现在是不是还有待确认草稿」，不能等重渲染。
+  const pendingDraftRef = useRef(false);
+  pendingDraftRef.current = pendingDraft;
 
   // 弹窗打开时的初始焦点：有可用配置就落在选中的渠道卡片上，
   // 新建出来的空配置落在 BASE_URL，一条都没有时落在第一个「新建」按钮。
@@ -144,6 +152,8 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
   // 切 selected（或配置被增删）→ 重新读草稿和凭据存储里的 key。
   // 只依赖 selectedId 和配置条数：保存只改内容不改条数，草稿不会被冲掉。
   useEffect(() => {
+    // 待确认的新草稿还没落库，列表里找不到它，别被下面的重载冲掉。
+    if (pendingDraftRef.current) return undefined;
     const state = useStudioStore.getState();
     const list = state.profiles;
     const sid = selectedId && list.some((profile) => profile.id === selectedId)
@@ -187,12 +197,41 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
   // 有未保存改动时，换配置 / 新建 / 导入 / 关掉设置都先问一句。
   async function confirmDiscard(): Promise<boolean> {
     if (!dirtyRef.current) return true;
-    return wbConfirm({
-      title: "放弃未保存的修改？",
-      message: `「${draft?.name || "当前配置"}」的改动还没有保存，离开后会丢失。`,
-      confirmLabel: "放弃修改",
-      danger: true,
-    });
+    const ok = await wbConfirm(pendingDraftRef.current
+      ? {
+          title: "放弃这条还没保存的渠道？",
+          message: `从粘贴的文字认出来的「${draft?.name || "新渠道"}」还没有保存，离开后会丢失。`,
+          confirmLabel: "放弃",
+          danger: true,
+        }
+      : {
+          title: "放弃未保存的修改？",
+          message: `「${draft?.name || "当前配置"}」的改动还没有保存，离开后会丢失。`,
+          confirmLabel: "放弃修改",
+          danger: true,
+        });
+    // 用户同意离开 → 待确认草稿就此作废，不然后面的草稿重载会一直被挡着。
+    if (ok) discardPendingDraft();
+    return ok;
+  }
+
+  function clearPendingDraft() {
+    pendingDraftRef.current = false;
+    setPendingDraft(false);
+  }
+
+  // 放弃待确认草稿：它在 store 里没有对应条目，光清标记会在编辑器里留下一条
+  // 存不下去的空草稿（id 是空串），所以同时把编辑器切回一条真实配置。
+  function discardPendingDraft() {
+    if (!pendingDraftRef.current) return;
+    clearPendingDraft();
+    dirtyRef.current = false;
+    const state = useStudioStore.getState();
+    const fallbackId = (state.profiles.find((profile) => profile.id === state.activeProfileId)
+      ?? state.profiles[0])?.id ?? "";
+    // selectedId 从空串变成真 id 会触发上面那段 effect，由它去读草稿和 key。
+    setSelectedId(fallbackId);
+    if (!fallbackId) setDraft(null);
   }
 
   useWbSettingsLeaveGuard(() => confirmDiscard());
@@ -215,6 +254,7 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
     if (fresh) setDraft(fresh);
     setSavedKey(key);
     setSavedKeyLoaded(true);
+    clearPendingDraft();
     dirtyRef.current = false;
   }
 
@@ -263,8 +303,31 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
     }
   }
 
-  async function handleSave(): Promise<void> {
-    if (!draft) return;
+  // 返回落库后的配置 id：待确认的新草稿是这一步才拿到 id 的。
+  async function handleSave(): Promise<string> {
+    if (!draft) return "";
+    if (pendingDraft) {
+      // 粘贴文字认出来的那条，到这一步才真正建出来并写凭据。
+      const newId = await createProfile({
+        name: draft.name,
+        provider: draft.provider,
+        apiMode: draft.apiMode,
+        responsesTransport: draft.responsesTransport ?? "sse",
+        requestPolicy: draft.requestPolicy,
+        imagesNewAPICompat: draft.imagesNewAPICompat === true,
+        allowInsecureConnection: draft.allowInsecureConnection === true,
+        baseURL: draft.baseURL,
+        textModelID: draft.textModelID,
+        imageModelID: draft.imageModelID,
+        reasoningEffort: draft.reasoningEffort,
+        concurrencyLimit: draft.concurrencyLimit,
+        apiKey: draftKey,
+        setActive: useStudioStore.getState().profiles.length === 0, // 第一条自动 active，后面手动切
+      });
+      setSelectedId(newId);
+      resyncDraft(newId, draftKey);
+      return newId;
+    }
     await updateProfile(draft.id, {
       name: draft.name,
       provider: draft.provider,
@@ -282,20 +345,22 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
       apiKey: draftKey,
     });
     resyncDraft(draft.id, draftKey);
+    return draft.id;
   }
 
   async function handleSaveOnly() {
     if (!canSave) return;
+    const pending = pendingDraft;
     await handleSave();
-    pushToast("已保存上游配置", "success");
+    pushToast(pending ? "已保存新渠道" : "已保存上游配置", "success");
   }
 
   // 「保存并测试连接」：先保存，关掉设置再测这一条。只测试，不改分工：
   // 正在编辑的渠道不会因此变成生图渠道。
   async function handleSaveAndTest() {
     if (!draft || !canSave) return;
-    await handleSave();
-    const testedId = draft.id;
+    const testedId = await handleSave();
+    if (!testedId) return;
     onClose();
     setTimeout(() => { void testAPIKey(testedId); }, 0);
   }
@@ -423,8 +488,47 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
     }
   }
 
+  // 粘贴的普通文字认出来的那条：先不落库，装进渠道编辑器等用户确认，
+  // 点「保存」才写进 store 和系统凭据存储，也不会自动发请求测试。
+  function openRecognizedTextDraft(incoming: UpstreamConfigExportProfile) {
+    // 这两个 ref 要立刻生效：紧接着可能就有草稿重载或者离开确认。
+    pendingDraftRef.current = true;
+    dirtyRef.current = true;
+    setPendingDraft(true);
+    setSelectedId("");
+    setDraft({
+      id: "", // 还没落库，没有真 id
+      name: incoming.name,
+      provider: incoming.provider ?? "openai",
+      apiMode: incoming.apiMode,
+      responsesTransport: incoming.responsesTransport,
+      requestPolicy: incoming.requestPolicy,
+      imagesNewAPICompat: incoming.imagesNewAPICompat,
+      allowInsecureConnection: incoming.allowInsecureConnection,
+      baseURL: incoming.baseURL,
+      textModelID: incoming.textModelID,
+      imageModelID: incoming.imageModelID,
+      reasoningEffort: incoming.reasoningEffort,
+      concurrencyLimit: incoming.concurrencyLimit,
+      createdAt: incoming.createdAt,
+    });
+    setDraftKey(incoming.apiKey ?? "");
+    setSavedKey("");
+    setSavedKeyLoaded(true);
+    setShowKey(false);
+    setLoadingModels(false);
+    setModelCatalog(null);
+    setModelCatalogError(null);
+    pushToast(`已认出一条新渠道「${incoming.name}」，核对一下再点「保存」`, "success", 6000);
+  }
+
   async function handleImportFromRawJSON(raw: string, successPrefix = "已导入") {
     const parsed = parseUpstreamConfigImportFile(raw);
+    // 不是支持的 JSON、是从普通文字认出来的 → 走「先确认再保存」。
+    if (parsed.source === "text" && parsed.profiles[0]) {
+      openRecognizedTextDraft(parsed.profiles[0]);
+      return;
+    }
     const result = await applyParsedUpstreamConfigImport(parsed, {
       getProfiles: () => useStudioStore.getState().profiles,
       createProfile,
@@ -465,7 +569,7 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
   async function handleQuickImport(raw: string) {
     const text = raw.trim();
     if (!text) {
-      pushToast("先粘贴 JSON 模板", "warn");
+      pushToast("先粘贴 JSON 模板或者一段带地址和 Key 的文字", "warn");
       return;
     }
     try {
