@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Braces, ImageIcon, Languages, LoaderCircle, ScanText, Sparkles, WandSparkles } from "lucide-react";
 import type { Mode } from "../../../types/domain";
 import { aiChannelUnavailableReason, describeAIChannel } from "../../../lib/profiles";
@@ -9,6 +10,7 @@ import { WbComposerTemplates } from "./WbComposerTemplates";
 import { WbEditKeepButton } from "./WbEditKeepPanel";
 import { WbReferencesButton } from "./WbReferences";
 import { WbWorkflowDialogs } from "./WbScenarioList";
+import { useSqueezeToFit } from "./useSqueezeToFit";
 
 const MODES: SegOption<Mode>[] = [
   { value: "generate", label: <><Sparkles className="wb-sm" />文生图</> },
@@ -65,6 +67,9 @@ export function WbComposerTools() {
   const aiReady = !aiBlock;
   const busy = isOptimizingPrompt || isInferringPrompt || isTranslatingPrompt;
   const noAITip = { "data-tip": aiBlock, "data-tip-long": "", "data-tip-sub": NO_AI_TIP_SUB };
+  // 图生图下有七个工具，最小窗口放不下文字时全部只留图标（每个都有提示气泡）。
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  useSqueezeToFit(rowRef, 1);
 
   const optimizeTip = !hasPrompt
     ? { "data-tip": "先写提示词|优化会在现有内容上改写" }
@@ -83,7 +88,7 @@ export function WbComposerTools() {
       : { "data-tip": "图片反推|把画布上的图写成提示词" };
 
   return (
-    <div className="wb-cmp-top">
+    <div className="wb-cmp-top" ref={rowRef}>
       <Seg size="sm" ariaLabel="模式" value={mode} options={MODES} onChange={(next) => setField("mode", next)} />
       <div className="wb-cmp-tools">
         <WbComposerTemplates />
