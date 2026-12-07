@@ -1,0 +1,21 @@
+/* 图生图输入这一块新加的样式：参考图的分工标签、拼参考板的按钮、标注说明图的提示。
+   和源图缩略图上原有的角标错开位置：收藏在左上、删除在右上、「参考 N」在左下，
+   分工标签放右下。 */
+
+.wb-ref-role {
+  position: absolute; right: 3px; bottom: 3px; height: 16px; max-width: calc(100% - 8px);
+  padding: 0 5px; border-radius: 8px; display: flex; align-items: center; gap: 2px;
+  background: rgb(0 0 0 / 0.6); color: #fff; font-size: 10px; font-weight: 500;
+  opacity: 0; overflow: hidden; white-space: nowrap;
+}
+.wb-ref:hover .wb-ref-role, .wb-ref-role:focus-visible, .wb-ref-role[aria-expanded="true"] { opacity: 1; }
+/* 选了分工就一直显示，它就是缩略图上那个小标签。 */
+.wb-ref-role.is-set { opacity: 1; background: var(--accent); }
+.wb-ref-role > .lucide { width: 10px; height: 10px; flex: none; }
+
+/* 标注说明图的提示，单独一行，不跟着缩略图那排横向滚动。 */
+.wb-ref-note {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 12px 0; font-size: 11.5px; line-height: 1.45; color: var(--fg-3);
+}
+.wb-ref-note > .lucide { width: 12px; height: 12px; flex: none; color: var(--accent); }
