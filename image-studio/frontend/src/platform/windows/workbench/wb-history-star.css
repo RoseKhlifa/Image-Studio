@@ -2,11 +2,13 @@
 
 /* --- 缩略图上的星标 ------------------------------------------------------ */
 
-/* 「加入常用参考图」那个入口在左上（.wb-tile-star），星标放右上，别挤在一起。 */
+/* 右上角已经有「加入常用参考图」（.wb-tile-star）和「同提示词 N 张」，星标放右下。
+   悬停时底部会盖一层提示词遮罩：星标压在遮罩上面（z-index），遮罩的字给它让出右边。 */
 .wb-tile-fav {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  bottom: 5px;
+  right: 5px;
+  z-index: 2;
   display: grid;
   place-items: center;
   width: 22px;
@@ -45,6 +47,10 @@
 .wb-tile-fav:hover {
   opacity: 1;
   color: var(--warn);
+}
+
+.wb-tile:has(.wb-tile-fav) .wb-tile-ov {
+  padding-right: 32px;
 }
 
 /* --- 星标按钮（生成详情） ------------------------------------------------ */
