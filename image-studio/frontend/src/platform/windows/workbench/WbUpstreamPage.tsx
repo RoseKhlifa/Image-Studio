@@ -713,7 +713,7 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
                 void openQuickImport();
               }}
             >
-              粘贴 JSON 快捷导入
+              粘贴快捷导入
             </MenuItem>
             <MenuItem
               icon={<Download />}
@@ -770,8 +770,8 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
             ) : null}
             <SettingCard
               icon={<ClipboardPaste aria-hidden="true" />}
-              title="粘贴 JSON 快捷导入"
-              description="支持本应用导出文件、newapi_channel_conn、OpenCode provider 模板"
+              title="粘贴快捷导入"
+              description="JSON 模板（本应用导出文件、newapi_channel_conn、OpenCode provider），或一段带地址和 Key 的文字"
             >
               <button type="button" className="wb-btn is-sm" onClick={() => void openQuickImport()}>粘贴导入</button>
             </SettingCard>
