@@ -1,6 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
-  BookmarkPlus, ChevronDown, Columns2, Copy, Crop, Download, Ellipsis, Expand, FlipHorizontal2, FlipVertical2, FolderOpen,
+  BookmarkPlus, ChevronDown, Columns2, Copy, Crop, Download, Ellipsis, Expand, FileDown, FlipHorizontal2, FlipVertical2, FolderOpen,
   Hand, Image as ImageIcon, Info, LayoutGrid, Link, Maximize, Minimize, Paintbrush, PanelLeft, PanelRight,
   Redo2, RotateCcwSquare, RotateCwSquare, Scaling, Scan, Square, SquareDashed, Undo2, X,
 } from "lucide-react";
@@ -9,12 +9,15 @@ import { copyImageB64ToClipboard, copyImageURLToClipboard } from "../../../compo
 import { useImageDragOut } from "../../../components/canvas/useImageDragOut";
 import { isModalDialogOpen } from "../../../components/common/modalState";
 import { historyFullSrc } from "../../../lib/images";
+import { exportDisabledReason, exportSourceFormat } from "../../../lib/imageExport";
+import type { HistoryItem } from "../../../types/domain";
 import { canRevealFile, RevealFile } from "../../../platform/runtime/host";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
 import { copyShortcutLabel, fullscreenShortcutLabel, redoShortcutLabel, revealInFolderLabel, undoShortcutLabel } from "../../index";
 import { selectedRectAnnotation } from "./WbCanvasOptions";
 import { WbEmptyState } from "./WbEmptyState";
+import { WbExportDialog } from "./WbExportDialog";
 import { WbRunStage, WbStreamBadge } from "./WbRunStage";
 import { WbToasts } from "./WbToasts";
 import { Flyout, MenuItem, MenuSeparator, Seg, useFlyout } from "./wbPrimitives";
@@ -89,6 +92,8 @@ export function WbCanvasToolbar() {
   ]);
   const xform = useFlyout();
   const more = useFlyout();
+  // 「导出…」弹窗：压缩 / 转格式 / 改尺寸后另存一份。
+  const [exportItem, setExportItem] = useState<HistoryItem | null>(null);
 
   const hasImage = !!currentImage;
   const savedPath = currentImage?.savedPath;
@@ -103,6 +108,8 @@ export function WbCanvasToolbar() {
         : undefined;
   const cropRect = selectedRectAnnotation(annotations, selectedAnnotationId);
   const showGridToggle = batchResults.length > 1;
+  // GIF 动图转格式后只剩一帧，SVG 是矢量图，这两种不给「导出…」。
+  const exportBlocked = exportDisabledReason(exportSourceFormat(currentImage));
 
   // The mask tool can become unavailable while it is selected (upstream switch,
   // batch processing turned on): fall back to panning. 扩图走同一条蒙版链路,
@@ -355,6 +362,18 @@ export function WbCanvasToolbar() {
         </button>
         <Flyout anchorRef={more.anchorRef} open={more.open} onClose={more.close} align="end" ariaLabel="更多操作">
           <MenuItem
+            icon={<FileDown />}
+            disabled={!!exportBlocked}
+            meta={exportBlocked ?? undefined}
+            onSelect={() => {
+              more.close();
+              if (currentImage && !exportBlocked) setExportItem(currentImage);
+            }}
+          >
+            导出…
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem
             icon={<ImageIcon />}
             onSelect={() => {
               more.close();
@@ -470,6 +489,7 @@ export function WbCanvasToolbar() {
           </button>
         )}
       </div>
+      {exportItem ? <WbExportDialog item={exportItem} onClose={() => setExportItem(null)} /> : null}
     </div>
   );
 }
