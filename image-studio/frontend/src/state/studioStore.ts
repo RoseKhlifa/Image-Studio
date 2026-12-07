@@ -147,6 +147,11 @@ import {
 } from "../lib/security";
 import { loadProxyConfig, normalizeProxyMode, persistProxyConfig } from "../lib/proxy";
 import {
+  detectTranslateTarget,
+  promptTranslationRevertText,
+  translateTargetLabel,
+} from "../lib/promptTranslate.ts";
+import {
   aiChannelUnavailableReason,
   describeAIChannel,
   duplicateProfile as cloneProfile,
@@ -1072,6 +1077,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   closeRawError: () => set({ rawErrorView: null }),
   isOptimizingPrompt: false,
   isInferringPrompt: false,
+  isTranslatingPrompt: false,
+  promptTranslation: null,
   upstreamModalOpen: false,
   upstreamReturnTarget: "app",
   openUpstreamConfig: (returnTarget = "app") => set({
@@ -2252,6 +2259,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         isTestingKey: false,
         isOptimizingPrompt: false,
         isInferringPrompt: false,
+        isTranslatingPrompt: false,
+        promptTranslation: null,
         customAspectRatioModalOpen: false,
         customSizeModalOpen: false,
         upstreamModalOpen: false,
@@ -3048,7 +3057,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   optimizePrompt: async () => {
     const s = get();
-    if (s.isRunning || s.isOptimizingPrompt || s.isInferringPrompt) return;
+    if (s.isRunning || s.isOptimizingPrompt || s.isInferringPrompt || s.isTranslatingPrompt) return;
     const aiProfile = pickAIProfile(s.profiles, s.aiProfileId, s.activeProfileId);
     if (!aiProfile) {
       s.pushToast(aiChannelUnavailableReason(describeAIChannel(s.profiles, s.aiProfileId, s.activeProfileId)) || "还没有可用的 AI 渠道", "warn", 6000);
@@ -3106,9 +3115,76 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }
   },
 
+  // 一键直译：方向按汉字占比自动判断，只翻译不扩写。译完把原文记在
+  // promptTranslation 里，输入框还是译文时就能「切回原文」。
+  translatePrompt: async () => {
+    const s = get();
+    if (s.isRunning || s.isOptimizingPrompt || s.isInferringPrompt || s.isTranslatingPrompt) return;
+    const aiProfile = pickAIProfile(s.profiles, s.aiProfileId, s.activeProfileId);
+    if (!aiProfile) {
+      s.pushToast(aiChannelUnavailableReason(describeAIChannel(s.profiles, s.aiProfileId, s.activeProfileId)) || "还没有可用的 AI 渠道", "warn", 6000);
+      return;
+    }
+    if (aiProfile.allowInsecureConnection && s.kernelRuntimeMode === "remote" && !readRuntimePlatformState().isAndroid) {
+      s.pushToast("允许不安全连接的 AI 渠道需要桌面本地内核", "warn", 5000);
+      return;
+    }
+    const original = s.prompt;
+    if (!original.trim()) {
+      s.pushToast("先输入 prompt", "warn");
+      return;
+    }
+    const apiKey = (await GetStoredAPIKey(keyringUserFor(aiProfile.id)).catch(() => "")).trim();
+    const baseURL = cleanBaseURL(aiProfile.baseURL);
+    if (!apiKey) {
+      s.pushToast(`AI 渠道「${aiProfile.name}」缺少 API Key`, "warn", 5000);
+      return;
+    }
+    if (!baseURL) {
+      s.pushToast(`AI 渠道「${aiProfile.name}」缺少 BASE_URL`, "warn", 5000);
+      return;
+    }
+    const target = detectTranslateTarget(original);
+    set({ isTranslatingPrompt: true, errorMessage: null, errorCanRetry: false, errorRawPath: null });
+    try {
+      // 直译只看文字，源图一张都不发。
+      const translated = await wailsOptimizePrompt({
+        apiKey,
+        prompt: original,
+        mode: s.mode,
+        baseURL,
+        textModelID: aiProfile.textModelID.trim(),
+        proxyMode: s.proxyMode,
+        proxyURL: s.proxyURL,
+        allowInsecureConnection: aiProfile.allowInsecureConnection === true,
+        imagePaths: [],
+        imagePath: "",
+        task: "translate",
+        targetLanguage: target,
+      } satisfies PromptOptimizeRequest);
+      const trimmed = translated.trim();
+      if (!trimmed) throw new Error("上游没有返回可用的译文");
+      set({ prompt: trimmed, promptTranslation: { before: original, after: trimmed } });
+      s.pushToast(`已译成${translateTargetLabel(target)}`, "success");
+    } catch (e: any) {
+      const msg = `直译失败:${e?.message ?? e}`;
+      set({ errorMessage: msg, errorCanRetry: false, errorRawPath: null });
+      s.pushToast(msg, "error", 6000);
+    } finally {
+      set({ isTranslatingPrompt: false });
+    }
+  },
+
+  restorePromptTranslation: () => {
+    const s = get();
+    const original = promptTranslationRevertText(s.prompt, s.promptTranslation);
+    if (original === null) return;
+    set({ prompt: original, promptTranslation: null });
+  },
+
   inferPromptFromCanvas: async () => {
     const s = get();
-    if (s.isRunning || s.isOptimizingPrompt || s.isInferringPrompt) return;
+    if (s.isRunning || s.isOptimizingPrompt || s.isInferringPrompt || s.isTranslatingPrompt) return;
     if (!s.currentImage) {
       s.pushToast("画布中还没有可供反推的图片", "warn");
       return;

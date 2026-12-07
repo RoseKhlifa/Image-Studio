@@ -2,6 +2,7 @@ import type { HistoryPageCursor } from "../lib/storage";
 import type { GenerateOptionsLike } from "../platform/runtime/hostTypes";
 import type { SavePromptRequest } from "../lib/savePromptState";
 import type { ConfigBackupState } from "../lib/configBackup";
+import type { PromptTranslation, TranslateTargetLanguage } from "../lib/promptTranslate";
 import type {
   Annotation,
   AppUpdateInfo,
@@ -91,6 +92,9 @@ export interface PromptOptimizeRequest {
   allowInsecureConnection?: boolean;
   imagePaths: string[];
   imagePath: string;
+  // 留空按默认的「优化」走；"translate" 是一键直译。
+  task?: "optimize" | "translate";
+  targetLanguage?: TranslateTargetLanguage;
   sourceImages?: Array<{
     path?: string;
     name?: string;
@@ -391,6 +395,11 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState,
   isInferringPrompt: boolean;
   optimizePrompt: () => Promise<void>;
   inferPromptFromCanvas: () => Promise<void>;
+  // 一键直译：只翻译不扩写。译完记着原文，输入框还是译文时能切回去。
+  isTranslatingPrompt: boolean;
+  promptTranslation: PromptTranslation | null;
+  translatePrompt: () => Promise<void>;
+  restorePromptTranslation: () => void;
   upstreamModalOpen: boolean;
   upstreamReturnTarget: "app" | "settings";
   openUpstreamConfig: (returnTarget?: "app" | "settings") => void;
