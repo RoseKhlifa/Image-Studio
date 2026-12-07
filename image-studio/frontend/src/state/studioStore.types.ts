@@ -144,6 +144,8 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState 
   activeProfileId: string;
   aiProfileId: string;
   sources: SourceImage[];
+  // 正在拼参考板，按钮这期间不能再点。
+  referenceBoardBusy: boolean;
   editSourceMode: EditSourceMode;
   editAutoAspectResolution: AutoAspectResolutionPreset;
   batchProcess: BatchProcessConfig;
@@ -240,6 +242,10 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState 
   removeSource: (index: number) => void;
   clearSources: () => void;
   reorderSources: (from: number, to: number) => void;
+  // 参考图分工，传 null 是「不指定」。
+  setSourceRole: (index: number, role: import("../lib/sourceRoles").SourceRoleId | null) => void;
+  // 把输入框里的图拼成一张参考板；确认框由界面先弹。
+  buildReferenceBoard: () => Promise<boolean>;
   submit: () => Promise<void>;
   cancel: () => Promise<void>;
   reuseAsSource: (item: HistoryItem) => Promise<void>;

@@ -231,6 +231,7 @@ import { createImageActions } from "./studioStore.images";
 import { createCompareActions, initialCompareState } from "./studioStore.compare";
 import { createOutpaintActions, initialOutpaintState } from "./studioStore.outpaint";
 import { createWorkflowActions, initialWorkflowState } from "./studioStore.workflow";
+import { createEditInputActions } from "./studioStore.editInputs";
 import { applyEditKeep } from "../lib/editKeep";
 import {
   buildRunSlotCompare,
@@ -835,6 +836,7 @@ const moduleStore = {
 const compareActions = createCompareActions(moduleStore);
 const workflowActions = createWorkflowActions(moduleStore);
 const outpaintActions = createOutpaintActions(moduleStore);
+const editInputActions = createEditInputActions(moduleStore);
 
 export const useStudioStore = create<StudioState>((set, get) => ({
   ...initialCompareState(),
@@ -877,6 +879,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   activeProfileId: "",
   aiProfileId: "",
   sources: [],
+  referenceBoardBusy: false,
 
   runningJobs: [],
   jobsTotal: 0,
@@ -1398,6 +1401,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   removeSource: (index) => imageActions.removeSource(index),
   clearSources: () => imageActions.clearSources(),
   reorderSources: (from, to) => imageActions.reorderSources(from, to),
+  setSourceRole: (index, role) => editInputActions.setSourceRole(index, role),
+  buildReferenceBoard: async () => editInputActions.buildReferenceBoard(),
 
   submit: async () => {
     const s = get();

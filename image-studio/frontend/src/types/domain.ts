@@ -174,6 +174,9 @@ export interface SourceImage {
   // Legacy/browser fallback for canvas preview. Wails source previews should
   // prefer previewUrl so selected files do not cross the bridge as base64.
   imageB64?: string;
+  // 参考图只学一样东西时的分工（画风 / 构图 / 光影……）。只给第 2 张起的参考图
+  // 用，第 1 张是要改的原图，不设。提交时拼进提示词。
+  role?: import("../lib/sourceRoles").SourceRoleId;
 }
 
 export interface BatchProcessSourceImage {
