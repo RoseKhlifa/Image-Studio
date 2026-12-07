@@ -193,6 +193,8 @@ export namespace backend {
 	    allowInsecureConnection: boolean;
 	    imagePaths: string[];
 	    imagePath: string;
+	    task: string;
+	    targetLanguage: string;
 
 	    static createFrom(source: any = {}) {
 	        return new PromptOptimizeOptions(source);
@@ -210,6 +212,8 @@ export namespace backend {
 	        this.allowInsecureConnection = source["allowInsecureConnection"];
 	        this.imagePaths = source["imagePaths"];
 	        this.imagePath = source["imagePath"];
+	        this.task = source["task"];
+	        this.targetLanguage = source["targetLanguage"];
 	    }
 	}
 	export class ProbeUpstreamOptions {

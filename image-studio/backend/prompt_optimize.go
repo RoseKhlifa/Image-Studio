@@ -122,15 +122,67 @@ func imageHasTransparency(src image.Image) bool {
 	return false
 }
 
+// 提示词任务：默认的「优化」会改写扩写，「直译」只翻译、不扩写。
+const (
+	promptTaskOptimize  = "optimize"
+	promptTaskTranslate = "translate"
+)
+
+const promptOptimizeInstruction = "Rewrite the user's image prompt into a clearer, more detailed prompt for image generation. Keep the meaning, preserve the requested subject, and only return the improved prompt text. Do not add explanations, labels, markdown, or quotes."
+
+const promptDescribeInstruction = "Analyze the attached image and reconstruct a detailed image-generation prompt that could reproduce it. Describe the subject, composition, perspective, lighting, colors, materials, environment, and visual style. Return the prompt in Simplified Chinese. Only return the prompt text; do not add explanations, labels, markdown, or quotes."
+
+// 直译的硬规则：忠实、不扩写，专有名词 / 数字 / 参数 / {A|B} 变量 / 换行原样保留。
+const promptTranslateRules = " Translate literally and faithfully: do not expand, rewrite, embellish, summarize, explain, or add anything that is not in the original. Keep proper nouns, product and model names, numbers, units, parameters, file paths, and placeholder syntax such as {A|B} exactly as written. Preserve the original line breaks, blank lines, and list markers. Return only the translation, with no quotes, labels, markdown, or commentary."
+
+// isTranslateTask 只认「直译」，其他值（含空字符串）都按默认的优化处理。
+func isTranslateTask(task string) bool {
+	return strings.ToLower(strings.TrimSpace(task)) == promptTaskTranslate
+}
+
+// promptTranslateTargetName 把前端传来的目标语言换成给上游看的语言名。
+// 认不出来就返回空串，由指令让模型自己按内容定方向。
+func promptTranslateTargetName(value string) string {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "en", "en-us", "english":
+		return "English"
+	case "zh", "zh-cn", "zh-hans", "chinese", "simplified chinese":
+		return "Simplified Chinese"
+	}
+	return ""
+}
+
+// promptInstructionFor 按任务和模式选上游指令，以及跟着发的那条用户消息。
+// task 留空或认不出来时一律走优化，默认行为一点都不变。
+func promptInstructionFor(task, mode, targetLanguage, prompt string) (string, string) {
+	trimmedPrompt := strings.TrimSpace(prompt)
+	if isTranslateTask(task) {
+		into := "into English if it is mostly Chinese, otherwise into Simplified Chinese"
+		if target := promptTranslateTargetName(targetLanguage); target != "" {
+			into = "into " + target
+		}
+		return "Translate the user's text " + into + "." + promptTranslateRules,
+			fmt.Sprintf("Text to translate:\n%s", trimmedPrompt)
+	}
+	if strings.TrimSpace(mode) == "describe" {
+		return promptDescribeInstruction, "为所附图片反推一段可用于重新生成相似画面的完整提示词。"
+	}
+	instruction := promptOptimizeInstruction
+	if strings.TrimSpace(mode) == "edit" {
+		instruction += " Treat any attached images as reference context and preserve edit intent."
+	}
+	return instruction, fmt.Sprintf("Original prompt:\n%s", trimmedPrompt)
+}
+
 func optimizePromptWithLLM(
 	ctx context.Context,
-	baseURL, apiKey, textModelID, mode, prompt string,
+	baseURL, apiKey, textModelID, mode, prompt, task, targetLanguage string,
 	sourcePaths []string,
 	proxyConfig client.ProxyConfig,
 	allowInsecureConnection bool,
 ) (string, error) {
 	operation := strings.TrimSpace(mode)
-	isDescribe := operation == "describe"
+	isDescribe := operation == "describe" && !isTranslateTask(task)
 	if !isDescribe && strings.TrimSpace(prompt) == "" {
 		return "", errors.New("提示词不能为空")
 	}
@@ -150,14 +202,7 @@ func optimizePromptWithLLM(
 		textModelID = client.TextModel
 	}
 
-	instruction := "Rewrite the user's image prompt into a clearer, more detailed prompt for image generation. Keep the meaning, preserve the requested subject, and only return the improved prompt text. Do not add explanations, labels, markdown, or quotes."
-	inputText := fmt.Sprintf("Original prompt:\n%s", strings.TrimSpace(prompt))
-	if isDescribe {
-		instruction = "Analyze the attached image and reconstruct a detailed image-generation prompt that could reproduce it. Describe the subject, composition, perspective, lighting, colors, materials, environment, and visual style. Return the prompt in Simplified Chinese. Only return the prompt text; do not add explanations, labels, markdown, or quotes."
-		inputText = "为所附图片反推一段可用于重新生成相似画面的完整提示词。"
-	} else if operation == "edit" {
-		instruction += " Treat any attached images as reference context and preserve edit intent."
-	}
+	instruction, inputText := promptInstructionFor(task, mode, targetLanguage, prompt)
 
 	content := []map[string]any{
 		{

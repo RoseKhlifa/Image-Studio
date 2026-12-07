@@ -239,10 +239,12 @@ func (s *Service) OptimizePrompt(opts PromptOptimizeOptions) (string, error) {
 		return "", errors.New("API Key 不能为空")
 	}
 	operation := strings.TrimSpace(opts.Mode)
-	if operation != "describe" && strings.TrimSpace(opts.Prompt) == "" {
+	// 直译只看文字：要求提示词非空，不要求画布有图。
+	translating := isTranslateTask(opts.Task)
+	if (operation != "describe" || translating) && strings.TrimSpace(opts.Prompt) == "" {
 		return "", errors.New("提示词不能为空")
 	}
-	if operation == "describe" && len(opts.collectPaths()) == 0 {
+	if operation == "describe" && !translating && len(opts.collectPaths()) == 0 {
 		return "", errors.New("图片反推必须提供画布图片")
 	}
 	baseURL, err := client.ValidateBaseURLWithSecurity(opts.BaseURL, opts.AllowInsecureConnection)
@@ -262,7 +264,7 @@ func (s *Service) OptimizePrompt(opts PromptOptimizeOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return optimizePromptWithLLM(s.ctx, baseURL, opts.APIKey, modelID, opts.Mode, opts.Prompt, refPaths, proxyConfig, opts.AllowInsecureConnection)
+	return optimizePromptWithLLM(s.ctx, baseURL, opts.APIKey, modelID, opts.Mode, opts.Prompt, opts.Task, opts.TargetLanguage, refPaths, proxyConfig, opts.AllowInsecureConnection)
 }
 
 // Cancel terminates a running job. Safe to call with unknown IDs.

@@ -101,6 +101,10 @@ type PromptOptimizeOptions struct {
 	AllowInsecureConnection bool     `json:"allowInsecureConnection,omitempty"`
 	ImagePaths              []string `json:"imagePaths"`
 	ImagePath               string   `json:"imagePath"`
+	// Task 留空或认不出来时按 "optimize" 走；"translate" 是一键直译。
+	Task string `json:"task,omitempty"`
+	// TargetLanguage 只给直译用，"en" / "zh"。
+	TargetLanguage string `json:"targetLanguage,omitempty"`
 }
 
 // ProbeUpstreamOptions is used by the UI's connection-test button. Validation
