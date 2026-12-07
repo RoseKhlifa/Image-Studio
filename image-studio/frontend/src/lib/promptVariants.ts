@@ -151,10 +151,15 @@ export function promptVariantHint(plan: PromptVariantSummary, batchCount: number
   return `变量：${plan.comboCount} 种组合 · 共 ${promptVariantImageCount(plan, batchCount)} 张`;
 }
 
+/** 「这次会按 3 种组合各出 2 张，共 6 张。」确认框里用。 */
+export function promptVariantPlanSentence(plan: PromptVariantSummary, batchCount: number): string {
+  const per = Math.max(1, Math.floor(Number(batchCount)) || 1);
+  return `这次会按 ${plan.comboCount} 种组合各出 ${per} 张，共 ${promptVariantImageCount(plan, batchCount)} 张。`;
+}
+
 /** 发之前问一句的那行话。 */
 export function promptVariantConfirmTitle(plan: PromptVariantSummary, batchCount: number): string {
-  const per = Math.max(1, Math.floor(Number(batchCount)) || 1);
-  return `这次会按 ${plan.comboCount} 种组合各出 ${per} 张，共 ${promptVariantImageCount(plan, batchCount)} 张。继续？`;
+  return `${promptVariantPlanSentence(plan, batchCount)}继续？`;
 }
 
 // 画布网格上每个格子是哪种组合。格子序号 = 组合序号 × 每种组合的张数 + 第几张。

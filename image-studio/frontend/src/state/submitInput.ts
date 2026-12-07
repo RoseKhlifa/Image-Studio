@@ -13,7 +13,9 @@ import {
   parsePromptVariants,
   promptVariantConfirmTitle,
   promptVariantImageCount,
+  promptVariantPlanSentence,
 } from "../lib/promptVariants";
+import { runSpendHit } from "./runSpendGuard";
 import { requestUIConfirm } from "./uiConfirm";
 import {
   normalizeBatchCount,
@@ -22,6 +24,7 @@ import {
   normalizeLoopGenerationCount,
 } from "./workspaceRuntime";
 import type { StudioState } from "./studioStore.types";
+import type { UpstreamProfile } from "../types/domain";
 
 export const SUBMIT_INPUT_FIELDS = [
   // 渠道和连接
@@ -97,16 +100,30 @@ export function plannedRunImageCount(input: SubmitInput): number {
 export const RUN_CONFIRM_IMAGE_THRESHOLD = 4;
 
 /**
- * 要不要先问用户一句，用户同意就返回 true。
- *
- * 现在只有提示词变量会问：普通批量和循环出图的张数是用户自己填的，不打扰。
- * 这里也是之后接花费上限检查的地方（按张数估价、超过上限再问一句）。
+ * 要不要先问用户一句，用户同意就返回 true。两种情况会问：
+ *  - 提示词变量展开后超过 4 张（普通批量和循环出图的张数是用户自己填的，不打扰）；
+ *  - 预计花费超过单次上限或当天上限（没填单价、没设上限就不算）。
+ * 两件事都要问时并成一个确认框。换渠道重试的花费按那个渠道的单价算。
  */
-export async function confirmPlannedRun(input: SubmitInput, imageCount: number): Promise<boolean> {
+export async function confirmPlannedRun(
+  input: SubmitInput,
+  imageCount: number,
+  options: { profileOverride?: UpstreamProfile | null } = {},
+): Promise<boolean> {
   const plan = parsePromptVariants(input.prompt);
-  if (!plan.hasVariants || imageCount <= RUN_CONFIRM_IMAGE_THRESHOLD) return true;
+  const batchCount = normalizeBatchCount(input.batchCount);
+  const askVariants = plan.hasVariants && imageCount > RUN_CONFIRM_IMAGE_THRESHOLD;
+  const spend = await runSpendHit(input, { images: imageCount, profileOverride: options.profileOverride });
+  if (spend) {
+    return requestUIConfirm({
+      title: spend.title,
+      message: askVariants ? `${promptVariantPlanSentence(plan, batchCount)}${spend.message}` : spend.message,
+      confirmLabel: spend.confirmLabel,
+    });
+  }
+  if (!askVariants) return true;
   return requestUIConfirm({
-    title: promptVariantConfirmTitle(plan, normalizeBatchCount(input.batchCount)),
+    title: promptVariantConfirmTitle(plan, batchCount),
     confirmLabel: "继续",
   });
 }

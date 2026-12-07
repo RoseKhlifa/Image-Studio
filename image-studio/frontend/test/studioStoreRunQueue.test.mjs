@@ -15,7 +15,8 @@ await build({
       export { emitLocalEvent } from "./src/platform/runtime/hostEvents.ts";
       export * as storage from "./src/lib/storage.ts";
       export * as runStore from "./src/lib/upstreamRunStore.ts";
-      export { registerUIConfirm } from "./src/state/uiConfirm.ts";`,
+      export { registerUIConfirm } from "./src/state/uiConfirm.ts";
+      export { plannedRunImageCount } from "./src/state/submitInput.ts";`,
     resolveDir: fileURLToPath(new URL("..", import.meta.url)),
   },
   outfile: `${output}/store.mjs`, bundle: true, format: "esm", platform: "node",
@@ -75,7 +76,7 @@ globalThis.window = { runtime: {}, go: { backend: { Service: {
 } } } };
 
 const bundle = await import(pathToFileURL(`${output}/store.mjs`));
-const { useStudioStore: store, storage, runStore, registerUIConfirm } = bundle;
+const { useStudioStore: store, storage, runStore, registerUIConfirm, plannedRunImageCount } = bundle;
 emitLocalEvent = bundle.emitLocalEvent;
 const baseline = store.getState();
 
@@ -123,6 +124,29 @@ async function waitFor(check) {
 }
 const toastTexts = () => store.getState().toasts.map((toast) => toast.text);
 const queueOf = () => store.getState().runQueue.filter((item) => item.workspaceId === store.getState().activeWorkspaceId);
+
+test("这次一共出几张：和真正发出去的一样，批量目录一张图出一张", () => {
+  const loop = { enabled: false, totalCount: 7, concurrency: 2, autoSave: false, autoSaveDir: "", livePreview: false };
+  const batch = { enabled: false, inputDir: "", discoveredSources: [], outputMode: "same_dir", outputDir: "", fileNamePrefix: "", concurrency: 2, retryOnFailure: false, autoAspectResolution: "" };
+  const base = {
+    ...store.getState(), mode: "generate", editSourceMode: "manual", batchCount: 3, prompt: "一只猫",
+    loopGeneration: loop, batchProcess: batch, compareEnabled: false,
+  };
+  assert.equal(plannedRunImageCount(base), 3);
+  // 变量：2 种组合各出 3 张。
+  assert.equal(plannedRunImageCount({ ...base, prompt: "{红|蓝}色的猫" }), 6);
+  assert.equal(plannedRunImageCount({ ...base, loopGeneration: { ...loop, enabled: true } }), 7);
+  // 批量目录处理：每张输入图出一张，不乘「张数」（submit 里 totalJobs 就是图片数）。
+  const three = [
+    { path: "/in/a.png", name: "a.png" },
+    { path: "/in/b.png", name: "b.png" },
+    { path: "/in/c.png", name: "c.png" },
+  ];
+  const batchOn = { ...base, mode: "edit", editSourceMode: "batch", batchProcess: { ...batch, enabled: true, discoveredSources: three } };
+  assert.equal(plannedRunImageCount(batchOn), 3);
+  // 批量处理压过循环出图（submit 里也是这个优先级）。
+  assert.equal(plannedRunImageCount({ ...batchOn, loopGeneration: { ...loop, enabled: true } }), 3);
+});
 
 // ---- 提示词变量 ----
 
