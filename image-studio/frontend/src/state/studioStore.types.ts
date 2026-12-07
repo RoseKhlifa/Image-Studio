@@ -43,6 +43,8 @@ import type {
 import type { RunningJobMeta } from "./workspaceRuntime";
 import type { RunSlotFailures } from "./runGridSlots";
 import type { RunSlotCompare } from "../lib/compareRun";
+import type { RunSlotVariants } from "../lib/promptVariants";
+import type { SubmitInput } from "./submitInput";
 import type { CompareState } from "./studioStore.compare";
 import type { OutpaintState } from "./studioStore.outpaint";
 import type { WorkflowState } from "./studioStore.workflow";
@@ -55,6 +57,15 @@ export interface RunSlotState {
   failures: RunSlotFailures;
   // 对比出图时每个格子是哪个渠道；普通出图没有这一项。
   compare?: RunSlotCompare;
+  // 提示词变量出图时每个格子是哪种组合；没用变量时没有这一项。
+  variants?: RunSlotVariants;
+}
+
+// submit 的可选参数。队列轮到某一项时用它的快照出图，并且不再问确认
+// （入队时已经问过了）。
+export interface SubmitRunOptions {
+  input?: SubmitInput;
+  skipConfirm?: boolean;
 }
 
 export interface ModeConfig {
@@ -246,7 +257,7 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState 
   setSourceRole: (index: number, role: import("../lib/sourceRoles").SourceRoleId | null) => void;
   // 把输入框里的图拼成一张参考板；确认框由界面先弹。
   buildReferenceBoard: () => Promise<boolean>;
-  submit: () => Promise<void>;
+  submit: (options?: SubmitRunOptions) => Promise<void>;
   cancel: () => Promise<void>;
   reuseAsSource: (item: HistoryItem) => Promise<void>;
   applyHistoryParams: (item: HistoryItem) => void;

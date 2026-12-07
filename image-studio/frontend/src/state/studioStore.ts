@@ -234,6 +234,23 @@ import { createWorkflowActions, initialWorkflowState } from "./studioStore.workf
 import { createEditInputActions, prepareAnnotationGuide } from "./studioStore.editInputs";
 import { applyAnnotationGuidePrompt, countDrawableAnnotations } from "../lib/annotationGuide";
 import { applySourceRoles } from "../lib/sourceRoles";
+import {
+  buildRunSlotVariants,
+  expandPromptVariants,
+  parsePromptVariants,
+  promptVariantConflictReason,
+  promptVariantLimitReason,
+  variantSlotIndex,
+  type PromptVariant,
+  type RunSlotVariants,
+} from "../lib/promptVariants";
+import {
+  batchProcessEnabledFor,
+  captureSubmitInput,
+  confirmPlannedRun,
+  loopEnabledFor,
+  plannedRunImageCount,
+} from "./submitInput";
 import { applyEditKeep } from "../lib/editKeep";
 import {
   buildRunSlotCompare,
@@ -319,12 +336,14 @@ function stopLoopRun(workspaceId: string): void {
 }
 
 // 对比出图要发的渠道和各自的 Key。当前渠道的 Key 已经在内存里，其余的从凭据管理器读。
-async function loadCompareTargets(s: StudioState): Promise<Array<{ profile: UpstreamProfile; apiKey: string }>> {
-  const profiles = resolveCompareProfiles(s.profiles, s.compareProfileIds);
+async function loadCompareTargets(
+  input: Pick<StudioState, "profiles" | "compareProfileIds" | "activeProfileId" | "apiKey">,
+): Promise<Array<{ profile: UpstreamProfile; apiKey: string }>> {
+  const profiles = resolveCompareProfiles(input.profiles, input.compareProfileIds);
   return Promise.all(profiles.map(async (profile) => ({
     profile,
-    apiKey: profile.id === s.activeProfileId
-      ? s.apiKey.trim()
+    apiKey: profile.id === input.activeProfileId
+      ? input.apiKey.trim()
       : String(await GetStoredAPIKey(keyringUserFor(profile.id)).catch(() => "")).trim(),
   })));
 }
@@ -337,14 +356,20 @@ function beginRunSlots(
   state: StudioState,
   workspaceId: string,
   count: number,
-  compare?: RunSlotCompare,
+  // 这一轮每个格子要标什么：对比出图标渠道，提示词变量标组合。普通出图都没有。
+  labels?: { compare?: RunSlotCompare; variants?: RunSlotVariants },
 ): Record<string, RunSlotState> {
   const next: Record<string, RunSlotState> = {};
   for (const workspace of state.workspaces) {
     const existing = state.runSlots[workspace.id];
     if (existing && workspace.id !== workspaceId) next[workspace.id] = existing;
   }
-  next[workspaceId] = { count: Math.max(1, Math.floor(count) || 1), failures: {}, ...(compare ? { compare } : {}) };
+  next[workspaceId] = {
+    count: Math.max(1, Math.floor(count) || 1),
+    failures: {},
+    ...(labels?.compare ? { compare: labels.compare } : {}),
+    ...(labels?.variants ? { variants: labels.variants } : {}),
+  };
   return next;
 }
 
@@ -1406,31 +1431,33 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setSourceRole: (index, role) => editInputActions.setSourceRole(index, role),
   buildReferenceBoard: async () => editInputActions.buildReferenceBoard(),
 
-  submit: async () => {
-    const s = get();
-    if (s.isRunning) return;
-    if (!s.apiKey.trim()) {
+  // 出图。读输入一律走 input（默认从输入框拍一份；队列里的项目轮到时传它
+  // 入队那一刻的快照），运行状态照旧实时从 get() 读。
+  submit: async (options = {}) => {
+    const live = get();
+    if (live.isRunning) return;
+    const input = options.input ?? captureSubmitInput(live);
+    if (!input.apiKey.trim()) {
       set({ errorMessage: "请填写 API Key", errorCanRetry: false, errorRawPath: null });
       return;
     }
-    if (!s.prompt.trim()) {
+    if (!input.prompt.trim()) {
       set({ errorMessage: "请填写提示词", errorCanRetry: false, errorRawPath: null });
       return;
     }
-    if (!s.baseURL.trim()) {
+    if (!input.baseURL.trim()) {
       set({ errorMessage: "请在右侧工作栏顶部的「上游配置」中填入你的中转站地址(必须兼容 OpenAI Responses API + image_generation 工具)", errorCanRetry: false, errorRawPath: null });
       return;
     }
-    const cleanedBaseURL = cleanBaseURL(s.baseURL);
-    const batchCount = normalizeBatchCount(s.batchCount);
-    const batchProcess = normalizeBatchProcessConfig(s.batchProcess);
-    const loopGeneration = normalizeLoopGenerationConfig(s.loopGeneration);
-    const batchProcessActive = batchProcess.enabled || !!batchProcess.inputDir.trim() || batchProcess.discoveredSources.length > 0;
-    const batchProcessEnabled = s.mode === "edit" && s.editSourceMode === "batch" && batchProcessActive;
-    const loopEnabled = !batchProcessEnabled && loopGeneration.enabled;
-    const hasMaskDraft = !!s.maskDataURL || s.strokes.some((stroke) => !stroke.erase);
+    const cleanedBaseURL = cleanBaseURL(input.baseURL);
+    const batchCount = normalizeBatchCount(input.batchCount);
+    const batchProcess = normalizeBatchProcessConfig(input.batchProcess);
+    const loopGeneration = normalizeLoopGenerationConfig(input.loopGeneration);
+    const batchProcessEnabled = batchProcessEnabledFor(input);
+    const loopEnabled = loopEnabledFor(input);
+    const hasMaskDraft = !!input.maskDataURL || input.strokes.some((stroke) => !stroke.erase);
     // 对比出图：同一个提示词发给勾选的几个渠道，每个渠道出 comparePer 张，不走备用上游。
-    const compareTargets = s.compareEnabled ? await loadCompareTargets(s) : null;
+    const compareTargets = input.compareEnabled ? await loadCompareTargets(input) : null;
     if (compareTargets) {
       const reason = compareBlockReason({ targets: compareTargets, loopEnabled, batchProcessEnabled, hasMask: hasMaskDraft });
       if (reason) {
@@ -1438,21 +1465,37 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         return;
       }
     }
+    // 提示词变量 {A|B|C}：展开成几条提示词，每条各出 batchCount 张。超限或者
+    // 和成倍出图的几个功能撞上就不发，用 toast 说明（输入框里的字没问题，
+    // 不该把它当成参数填错那样的错误条）。
+    const variantPlan = parsePromptVariants(input.prompt);
+    let variants: PromptVariant[] | null = null;
+    if (variantPlan.hasVariants) {
+      const blocked = promptVariantLimitReason(variantPlan, batchCount)
+        ?? promptVariantConflictReason({
+          compare: !!compareTargets,
+          loop: loopEnabled,
+          batchProcess: batchProcessEnabled,
+        });
+      if (blocked) {
+        live.pushToast(blocked, "warn", 8000);
+        return;
+      }
+      variants = expandPromptVariants(input.prompt, variantPlan);
+    }
     const comparePer = comparePerProfile(batchCount);
+    // 对比出图的张数按真正发得出去的渠道算（Key 在上面读过了），其余都和
+    // 界面上显示的张数走同一套算法。
     const requestedJobCount = compareTargets
       ? compareTargets.length * comparePer
-      : loopEnabled
-        ? normalizeLoopGenerationCount(loopGeneration.totalCount)
-        : batchProcessEnabled
-          ? batchProcess.discoveredSources.length
-          : batchCount;
+      : plannedRunImageCount(input);
     const requestedConcurrency = compareTargets
       ? requestedJobCount
       : loopEnabled
         ? Math.min(requestedJobCount, normalizeLoopGenerationConcurrency(loopGeneration.concurrency))
         : batchProcessEnabled
           ? Math.min(requestedJobCount, normalizeBatchProcessConcurrency(batchProcess.concurrency))
-          : batchCount;
+          : requestedJobCount;
     const runtimePlatform = readRuntimePlatformState();
     if (loopEnabled && loopGeneration.autoSave && !loopGeneration.autoSaveDir.trim()) {
       set({ errorMessage: "请先为循环出图配置自动另存为路径", errorCanRetry: false, errorRawPath: null });
@@ -1472,15 +1515,15 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         return;
       }
     }
-    const activeProfile = s.profiles.find((p) => p.id === s.activeProfileId);
-    const provider = activeProfile?.provider ?? s.provider;
-    const responsesTransport = activeProfile?.responsesTransport ?? s.responsesTransport;
+    const activeProfile = input.profiles.find((p) => p.id === input.activeProfileId);
+    const provider = activeProfile?.provider ?? input.provider;
+    const responsesTransport = activeProfile?.responsesTransport ?? input.responsesTransport;
     // 对比出图时这几项按参与对比的渠道查，和当前渠道无关。
     const requestProfiles = compareTargets
       ? compareTargets.map((target) => target.profile)
       : activeProfile ? [activeProfile] : [];
     const insecureProfile = requestProfiles.find((profile) => profile.allowInsecureConnection);
-    if (insecureProfile && s.kernelRuntimeMode === "remote" && !runtimePlatform.isAndroid) {
+    if (insecureProfile && input.kernelRuntimeMode === "remote" && !runtimePlatform.isAndroid) {
       set({
         errorMessage: compareTargets
           ? `生图渠道「${insecureProfile.name}」开了允许不安全连接，这需要桌面本地内核；浏览器/远程内核不能绕过 HTTPS 证书校验。`
@@ -1492,8 +1535,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }
     const usesWebSocket = compareTargets
       ? compareTargets.some((target) => target.profile.apiMode === "responses" && target.profile.responsesTransport === "websocket")
-      : s.apiMode === "responses" && responsesTransport === "websocket";
-    if (usesWebSocket && s.kernelRuntimeMode === "remote" && !runtimePlatform.isAndroid) {
+      : input.apiMode === "responses" && responsesTransport === "websocket";
+    if (usesWebSocket && input.kernelRuntimeMode === "remote" && !runtimePlatform.isAndroid) {
       set({
         errorMessage: "当前远程内核模式暂不支持 Responses WebSocket mode，请切回本地内核或关闭该开关。",
         errorCanRetry: false,
@@ -1503,7 +1546,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }
     const concurrencyLimit = normalizeConcurrencyLimit(activeProfile?.concurrencyLimit ?? 0);
     const fallbackProfile = !compareTargets && activeProfile?.fallbackProfileId
-      ? s.profiles.find((profile) => profile.id === activeProfile.fallbackProfileId) ?? null
+      ? input.profiles.find((profile) => profile.id === activeProfile.fallbackProfileId) ?? null
       : null;
     const fallbackProfileKey = fallbackProfile
       ? await GetStoredAPIKey(keyringUserFor(fallbackProfile.id)).catch(() => "")
@@ -1513,7 +1556,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       for (const { profile } of compareTargets) {
         const limit = normalizeConcurrencyLimit(profile.concurrencyLimit ?? 0);
         if (limit <= 0) continue;
-        const available = limit - workspaceRunningCount(s, profile.apiMode);
+        const available = limit - workspaceRunningCount(get(), profile.apiMode);
         if (available < comparePer) {
           set({
             errorMessage: `生图渠道「${profile.name}」并发限制 ${limit},当前还可提交 ${Math.max(0, available)} 个,这次对比要给它发 ${comparePer} 个。`,
@@ -1524,29 +1567,29 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         }
       }
     } else if (concurrencyLimit > 0) {
-      const activeCount = workspaceRunningCount(s, s.apiMode);
+      const activeCount = workspaceRunningCount(get(), input.apiMode);
       const available = concurrencyLimit - activeCount;
       const requiredConcurrency = requestedConcurrency;
       if (available < requiredConcurrency) {
-        const apiLabel = s.apiMode === "responses" ? "Responses API" : "Images API";
+        const apiLabel = input.apiMode === "responses" ? "Responses API" : "Images API";
         set({
           errorMessage: batchProcessEnabled
             ? `${apiLabel} 并发限制 ${concurrencyLimit},当前还可提交 ${Math.max(0, available)} 个,批处理并发需要 ${requiredConcurrency} 个。`
             : loopEnabled
             ? `${apiLabel} 并发限制 ${concurrencyLimit},当前还可提交 ${Math.max(0, available)} 个,循环模式并发需要 ${requiredConcurrency} 个。`
-            : `${apiLabel} 并发限制 ${concurrencyLimit},当前还可提交 ${Math.max(0, available)} 个,本次需要 ${batchCount} 个。`,
+            : `${apiLabel} 并发限制 ${concurrencyLimit},当前还可提交 ${Math.max(0, available)} 个,本次需要 ${requiredConcurrency} 个。`,
           errorCanRetry: false,
           errorRawPath: null,
         });
         return;
       }
     }
-    let effectiveSources = s.sources;
+    let effectiveSources = input.sources;
     let annotationDimensions: { w: number; h: number } | null = null;
     // 标注说明图生成成功时为 true：提示词换成说明图的说法，否则退回纯文字方位。
     let annotationGuided = false;
-    if (s.mode === "edit" && !batchProcessEnabled && s.annotations.length > 0 && s.currentImage) {
-      let annotationTarget = await materializeHistoryItem(s.currentImage).catch(() => null);
+    if (input.mode === "edit" && !batchProcessEnabled && input.annotations.length > 0 && input.currentImage) {
+      let annotationTarget = await materializeHistoryItem(input.currentImage).catch(() => null);
       annotationTarget = await ensureFullHistoryItem(annotationTarget).catch(() => annotationTarget);
       const targetPath = annotationTarget?.savedPath?.trim() ?? "";
       if (!annotationTarget || !targetPath) {
@@ -1557,7 +1600,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         });
         return;
       }
-      const existingTarget = s.sources.find((source) => source.path === targetPath);
+      const existingTarget = input.sources.find((source) => source.path === targetPath);
       const targetSource: SourceImage = existingTarget ?? {
         path: targetPath,
         name: targetPath.split(/[\\/]/).pop() ?? "annotation-source.png",
@@ -1568,7 +1611,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         previewWidth: annotationTarget.previewWidth,
         previewHeight: annotationTarget.previewHeight,
       };
-      effectiveSources = prioritizeImageSource(s.sources, targetSource);
+      effectiveSources = prioritizeImageSource(input.sources, targetSource);
 
       const targetB64 = annotationTarget.imageB64 || await ReadImageAsBase64(targetPath).catch(() => "");
       annotationDimensions = await loadImageDims(targetB64);
@@ -1576,9 +1619,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         annotationDimensions = await loadImageDimensionsFromSource(annotationTarget.fullUrl || annotationTarget.previewUrl || "");
       }
       // 原图 + 全部标注画一张说明图，作为第 2 张插在原图后面。
-      if (countDrawableAnnotations(s.annotations) > 0) {
+      if (countDrawableAnnotations(input.annotations) > 0) {
         const guide = await prepareAnnotationGuide({
-          annotations: s.annotations,
+          annotations: input.annotations,
           dimensions: annotationDimensions,
           sourceB64: targetB64,
           fallbackURL: annotationTarget.fullUrl || annotationTarget.previewUrl || "",
@@ -1593,10 +1636,10 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }
 
     let editSourcePaths: string[] = [];
-    if (s.mode === "edit" && !batchProcessEnabled) {
+    if (input.mode === "edit" && !batchProcessEnabled) {
       editSourcePaths = effectiveSources.map((src) => src.path).filter(Boolean);
-      if (editSourcePaths.length === 0 && s.currentImage) {
-        const materialized = await materializeHistoryItem(s.currentImage).catch(() => null);
+      if (editSourcePaths.length === 0 && input.currentImage) {
+        const materialized = await materializeHistoryItem(input.currentImage).catch(() => null);
         if (materialized?.savedPath) {
           editSourcePaths = [materialized.savedPath];
         }
@@ -1613,9 +1656,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       }
     }
 
-    const workspaceId = s.activeWorkspaceId;
-    const clearCurrentForNewRun = s.mode === "generate";
-    stopLoopRun(workspaceId);
+    // 出图始终落在当前工作区（队列只会在它自己的工作区当前时才起下一项）。
+    const workspaceId = get().activeWorkspaceId;
+    const clearCurrentForNewRun = input.mode === "generate";
     const runPatch = {
       errorMessage: null,
       errorCanRetry: false,
@@ -1630,15 +1673,15 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       runningJobs: [],
     };
     // 对比出图的渠道在前面按各自的协议查过了。
-    if (!compareTargets && hasMaskDraft && (s.provider === "google" || s.provider === "grok")) {
+    if (!compareTargets && hasMaskDraft && (input.provider === "google" || input.provider === "grok")) {
       set({
-        errorMessage: `${s.provider === "google" ? "Google Interactions" : "Grok Imagine"} 不支持 OpenAI 蒙版参数，请清空蒙版或切换上游`,
+        errorMessage: `${input.provider === "google" ? "Google Interactions" : "Grok Imagine"} 不支持 OpenAI 蒙版参数，请清空蒙版或切换上游`,
         errorCanRetry: false,
         errorRawPath: null,
       });
       return;
     }
-    if (hasMaskDraft && s.mode !== "edit") {
+    if (hasMaskDraft && input.mode !== "edit") {
       set({
         errorMessage: "蒙版只能用于图生图。请重新进入蒙版工具，让当前画布图成为主参考图。",
         errorCanRetry: false,
@@ -1657,7 +1700,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
     let maskDataURL: string | null = null;
     if (hasMaskDraft) {
-      const maskTargetPath = s.maskTargetPath || editSourcePaths[0] || "";
+      const maskTargetPath = input.maskTargetPath || editSourcePaths[0] || "";
       if (!maskTargetPath || maskTargetPath !== editSourcePaths[0]) {
         set({
           errorMessage: "蒙版目标已不是第一张参考图。请重新进入蒙版工具确认目标后再提交。",
@@ -1678,8 +1721,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       }
       maskDataURL = await renderMaskPNGDataURL({
         dimensions: maskTargetDims,
-        baseMaskDataURL: s.maskDataURL,
-        strokes: s.strokes,
+        baseMaskDataURL: input.maskDataURL,
+        strokes: input.strokes,
       }).catch(() => null);
       if (!maskDataURL) {
         set({
@@ -1691,77 +1734,90 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       }
     }
     const maskB64 = maskDataURL ? stripDataURLPrefix(maskDataURL) : "";
+    // 张数多就先问一句（现在只有提示词变量会问）。队列里的项目在入队时问过了，
+    // 轮到它时不再打扰——用户可能已经走开。
+    if (!options.skipConfirm && !await confirmPlannedRun(input, requestedJobCount)) return;
+    // 问话期间别的地方可能已经起跑了（比如队列），那就让它跑完再说。
+    if (get().isRunning) return;
+    stopLoopRun(workspaceId);
     // 对比格子上标的渠道：名字，和输入框模型切换里显示的那个模型。
     const compareLabels = compareTargets?.map(({ profile }) => ({
       profileId: profile.id,
       name: profile.name.trim() || upstreamHost(profile.baseURL),
       model: requestModelSlot(profile).effective,
     })) ?? [];
+    // 画布上的当前图按实时状态清，不按快照：排队那一项出图时，画布上是用户
+    // 这会儿看着的那张。
+    const canvasImage = get().currentImage;
     set({
       ...runPatch,
       batchCount,
       batchResults: [],
       // 网格的格子数 = 并发路数:普通批量一路一张,循环出图 / 批处理会复用格子。
-      runSlots: beginRunSlots(
-        get(),
-        workspaceId,
-        requestedConcurrency,
-        compareTargets ? buildRunSlotCompare(compareLabels, comparePer) : undefined,
-      ),
+      runSlots: beginRunSlots(get(), workspaceId, requestedConcurrency, {
+        ...(compareTargets ? { compare: buildRunSlotCompare(compareLabels, comparePer) } : {}),
+        ...(variants ? { variants: buildRunSlotVariants(variants, batchCount) } : {}),
+      }),
       resultGridOpen: requestedJobCount > 1,
       compareB: null,
-      currentImage: clearCurrentForNewRun ? null : s.currentImage,
+      currentImage: clearCurrentForNewRun ? null : canvasImage,
       annotations: [],
-      workspaces: patchWorkspaceRuntime(s.workspaces, workspaceId, {
+      workspaces: patchWorkspaceRuntime(get().workspaces, workspaceId, {
         ...runPatch,
-        currentImageId: clearCurrentForNewRun ? null : s.currentImage?.id ?? null,
+        currentImageId: clearCurrentForNewRun ? null : canvasImage?.id ?? null,
         batchResultIds: [],
         resultGridOpen: requestedJobCount > 1,
       }),
     });
+    // 一条提示词要加工的东西：标注说明、风格后缀、「保持不变」、参考图分工。
+    // 提示词变量展开出来的每一条都各自走一遍，所以写成函数。
     const annotationPromptDimensions = annotationDimensions
-      ?? (s.currentImage?.imageB64 ? imageDims(s.currentImage.imageB64) : null);
-    // 画出说明图了就说清楚两张图各是什么；画不出来退回原来那句粗略方位。
-    let augmentedPrompt = annotationGuided
-      ? applyAnnotationGuidePrompt(s.prompt, s.annotations, annotationPromptDimensions)
-      : augmentPromptWithAnnotations(s.prompt, s.annotations, annotationPromptDimensions);
-    // Append style chip suffix if the user picked one (other than "全部").
-    const styleSuffix = STYLE_SUFFIXES[s.styleTag];
-    if (styleSuffix) {
-      augmentedPrompt = `${augmentedPrompt}, ${styleSuffix}`;
-    }
-    // 图生图勾了「保持不变」的部分，约束写在提示词末尾。
-    augmentedPrompt = applyEditKeep(augmentedPrompt, s.editKeep, s.mode);
-    // 参考图分工按最终发出去的顺序编号：说明图插进来后，后面的图都往后挪一位。
-    augmentedPrompt = applySourceRoles(augmentedPrompt, effectiveSources, s.mode);
+      ?? (input.currentImage?.imageB64 ? imageDims(input.currentImage.imageB64) : null);
+    const sentSources = effectiveSources;
+    const augmentPrompt = (text: string): string => {
+      // 画出说明图了就说清楚两张图各是什么；画不出来退回原来那句粗略方位。
+      let out = annotationGuided
+        ? applyAnnotationGuidePrompt(text, input.annotations, annotationPromptDimensions)
+        : augmentPromptWithAnnotations(text, input.annotations, annotationPromptDimensions);
+      // Append style chip suffix if the user picked one (other than "全部").
+      const styleSuffix = STYLE_SUFFIXES[input.styleTag];
+      if (styleSuffix) out = `${out}, ${styleSuffix}`;
+      // 图生图勾了「保持不变」的部分，约束写在提示词末尾。
+      out = applyEditKeep(out, input.editKeep, input.mode);
+      // 参考图分工按最终发出去的顺序编号：说明图插进来后，后面的图都往后挪一位。
+      return applySourceRoles(out, sentSources, input.mode);
+    };
+    // 有变量时 basePayload 带的是第一种组合，每个 job 再换成自己那条；
+    // 「重试上一次」也就重试第一种组合。
+    const augmentedPrompt = augmentPrompt(variants ? variants[0].prompt : input.prompt);
 
     const editReferenceDimensions = effectiveSources[0]?.previewWidth && effectiveSources[0]?.previewHeight
       ? { width: effectiveSources[0].previewWidth, height: effectiveSources[0].previewHeight }
-      : s.currentImage?.previewWidth && s.currentImage?.previewHeight
-        ? { width: s.currentImage.previewWidth, height: s.currentImage.previewHeight }
+      : input.currentImage?.previewWidth && input.currentImage?.previewHeight
+        ? { width: input.currentImage.previewWidth, height: input.currentImage.previewHeight }
         : null;
     // 按某个渠道的能力换算这次的尺寸。图生图跟随参考图比例时，按第一张参考图的比例算。
     // 对比出图每个渠道各算一次，所以写成函数。
     const resolveSizeFor = (capability: { apiMode: APIMode; requestPolicy: RequestPolicy; imageModelID?: string }): SizeValue => {
-      if (s.mode === "edit" && !batchProcessEnabled && s.editAutoAspectResolution !== "") {
-        const resolution = normalizeResolutionSelection(s.editAutoAspectResolution || "1k", capability);
+      if (input.mode === "edit" && !batchProcessEnabled && input.editAutoAspectResolution !== "") {
+        const resolution = normalizeResolutionSelection(input.editAutoAspectResolution || "1k", capability);
         return buildReferenceResolutionSizeSelection(
           resolution === "auto" ? "1k" : resolution,
           editReferenceDimensions,
           capability,
-          s.customAspectRatios,
+          input.customAspectRatios,
         );
       }
-      return normalizeSizeSelection(s.size, capability, s.customAspectRatios);
+      return normalizeSizeSelection(input.size, capability, input.customAspectRatios);
     };
     const resolvedSize = resolveSizeFor({
-      apiMode: s.apiMode,
-      requestPolicy: s.requestPolicy,
-      imageModelID: s.imageModelID,
+      apiMode: input.apiMode,
+      requestPolicy: input.requestPolicy,
+      imageModelID: input.imageModelID,
     });
-    const resolvedQuality = normalizeQualitySelection(s.quality, s.imageModelID);
+    const resolvedQuality = normalizeQualitySelection(input.quality, input.imageModelID);
     const streamPreviewDisableReason = getStreamPreviewDisableReason({
-      enabled: s.protectStreamPreview,
+      enabled: input.protectStreamPreview,
       isAndroid: runtimePlatform.isAndroid,
       requestedConcurrency,
       resolvedSize,
@@ -1769,42 +1825,42 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const forceDisableStreamPreview = streamPreviewDisableReason !== null;
 
     const basePayload: GenerateOptionsLike = {
-      apiKey: s.apiKey,
-      mode: s.mode,
+      apiKey: input.apiKey,
+      mode: input.mode,
       requestedJobId: "",
       prompt: augmentedPrompt,
       size: resolvedSize,
       quality: resolvedQuality,
-      outputFormat: s.outputFormat,
-      frameCount: normalizeGIFFrameCount(s.frameCount),
-      frameDurationMs: normalizeGIFFrameDurationMs(s.frameDurationMs),
+      outputFormat: input.outputFormat,
+      frameCount: normalizeGIFFrameCount(input.frameCount),
+      frameDurationMs: normalizeGIFFrameDurationMs(input.frameDurationMs),
       imagePaths: editSourcePaths,
       imagePath: "",
       maskB64: maskB64,
-      seed: s.seed,
-      negativePrompt: s.negativePrompt,
-      background: s.background,
-      outputCompression: s.outputCompression,
-      inputFidelity: s.inputFidelity,
-      imageStyle: s.imageStyle,
-      moderation: s.moderation,
-      userIdentifier: s.userIdentifier,
+      seed: input.seed,
+      negativePrompt: input.negativePrompt,
+      background: input.background,
+      outputCompression: input.outputCompression,
+      inputFidelity: input.inputFidelity,
+      imageStyle: input.imageStyle,
+      moderation: input.moderation,
+      userIdentifier: input.userIdentifier,
       baseURL: cleanedBaseURL,
-      textModelID: s.textModelID,
-      imageModelID: s.imageModelID,
-      reasoningEffort: s.reasoningEffort,
+      textModelID: input.textModelID,
+      imageModelID: input.imageModelID,
+      reasoningEffort: input.reasoningEffort,
       provider,
-      proxyMode: s.proxyMode,
-      proxyURL: s.proxyURL,
-      responsesTransport: s.responsesTransport,
-      requestPolicy: s.requestPolicy,
-      imagesNewAPICompat: s.imagesNewAPICompat,
+      proxyMode: input.proxyMode,
+      proxyURL: input.proxyURL,
+      responsesTransport: input.responsesTransport,
+      requestPolicy: input.requestPolicy,
+      imagesNewAPICompat: input.imagesNewAPICompat,
       allowInsecureConnection: activeProfile?.allowInsecureConnection === true,
-      apiMode: s.apiMode,
+      apiMode: input.apiMode,
       noPromptRevision: true,
       concurrencyLimit,
-      partialImages: s.partialImages,
-      autoRetryCount: s.autoRetryCount,
+      partialImages: input.partialImages,
+      autoRetryCount: input.autoRetryCount,
       fallbackProfile: fallbackProfile && fallbackProfileKey.trim() && fallbackProfile.baseURL.trim()
         ? {
             baseURL: cleanBaseURL(fallbackProfile.baseURL),
@@ -1820,19 +1876,19 @@ export const useStudioStore = create<StudioState>((set, get) => ({
             allowInsecureConnection: fallbackProfile.allowInsecureConnection === true,
           }
         : undefined,
-      autoRetryEnabled: batchProcessEnabled ? batchProcess.retryOnFailure : s.autoRetryEnabled,
+      autoRetryEnabled: batchProcessEnabled ? batchProcess.retryOnFailure : input.autoRetryEnabled,
       // Partial frames are not locally composited with the mask and would show
       // temporary drift in protected areas. Keep masked edits on final-only.
-      disablePreview: !!maskB64 || s.partialImages === 0 || (loopEnabled && !loopGeneration.livePreview) || forceDisableStreamPreview,
+      disablePreview: !!maskB64 || input.partialImages === 0 || (loopEnabled && !loopGeneration.livePreview) || forceDisableStreamPreview,
     };
     const remotePayload: RuntimeGenerateOptions = {
       ...basePayload,
-      sourceImages: s.mode === "edit" && !batchProcessEnabled ? effectiveSources : undefined,
+      sourceImages: input.mode === "edit" && !batchProcessEnabled ? effectiveSources : undefined,
     };
     const persistedPayload = basePayload;
 
-    if (s.prompt.trim()) {
-      const ph = [s.prompt, ...get().promptHistory.filter((p) => p !== s.prompt)].slice(0, 50);
+    if (input.prompt.trim()) {
+      const ph = [input.prompt, ...get().promptHistory.filter((p) => p !== input.prompt)].slice(0, 50);
       set({ promptHistory: ph });
       try { localStorage.setItem("gptcodex.promptHistory", JSON.stringify(ph)); } catch {}
     }
@@ -1840,7 +1896,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       lastPayload: persistedPayload,
       workspaces: patchWorkspaceRuntime(get().workspaces, workspaceId, { lastPayload: persistedPayload }),
     });
-    if (forceDisableStreamPreview && s.partialImages > 0 && (!loopEnabled || loopGeneration.livePreview)) {
+    if (forceDisableStreamPreview && input.partialImages > 0 && (!loopEnabled || loopGeneration.livePreview)) {
       get().pushToast(
         streamPreviewDisableReason === "android_large_size"
           ? `当前大尺寸任务已自动关闭流式预览，优先保证最终图完整。`
@@ -1855,15 +1911,15 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const snapshotBase = {
       failureAlert: createFailureAlertGate(),
       workspaceId,
-      apiMode: s.apiMode,
+      apiMode: input.apiMode,
       upstream: {
         primary: {
           profileId: activeProfile?.id ?? "",
           profileName: activeProfile?.name?.trim() || upstreamHost(cleanedBaseURL),
           host: upstreamHost(cleanedBaseURL),
           provider,
-          apiMode: s.apiMode,
-          model: s.imageModelID,
+          apiMode: input.apiMode,
+          model: input.imageModelID,
         },
         fallback: basePayload.fallbackProfile && fallbackProfile
           ? {
@@ -1872,22 +1928,22 @@ export const useStudioStore = create<StudioState>((set, get) => ({
               host: upstreamHost(fallbackProfile.baseURL),
               provider: fallbackProfile.provider ?? "openai",
               apiMode: fallbackProfile.apiMode,
-              model: fallbackProfile.imageModelID || s.imageModelID,
+              model: fallbackProfile.imageModelID || input.imageModelID,
             }
           : null,
       },
       upstreamModels: {
-        primary: activeProfile ? requestModelSlot(activeProfile).effective : s.imageModelID,
+        primary: activeProfile ? requestModelSlot(activeProfile).effective : input.imageModelID,
         fallback: basePayload.fallbackProfile && fallbackProfile ? requestModelSlot(fallbackProfile).effective : "",
       },
       size: resolvedSize,
       quality: resolvedQuality,
-      outputFormat: s.outputFormat,
+      outputFormat: input.outputFormat,
       sources: effectiveSources,
-      currentImage: s.currentImage,
-      styleTag: s.styleTag,
+      currentImage: input.currentImage,
+      styleTag: input.styleTag,
       loopGeneration,
-      editSourceMode: s.editSourceMode,
+      editSourceMode: input.editSourceMode,
     } as const;
 
     if (batchProcessEnabled) {
@@ -1897,7 +1953,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         maxConcurrent: requestedConcurrency,
         launchedJobs: 0,
         busySlots: new Set<number>(),
-        mode: s.mode,
+        mode: input.mode,
         payload: remotePayload,
         snapshotBase,
         batchSources: batchProcess.discoveredSources,
@@ -1905,11 +1961,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         batchOutputPrefix: batchProcess.fileNamePrefix,
         batchAutoAspectResolution: batchProcess.autoAspectResolution,
         batchCapabilityInput: {
-          apiMode: s.apiMode,
-          requestPolicy: s.requestPolicy,
-          imageModelID: s.imageModelID,
+          apiMode: input.apiMode,
+          requestPolicy: input.requestPolicy,
+          imageModelID: input.imageModelID,
         },
-        batchCustomAspectRatios: s.customAspectRatios,
+        batchCustomAspectRatios: input.customAspectRatios,
         stopped: false,
       };
       loopRunControllers.set(workspaceId, controller);
@@ -1924,7 +1980,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         maxConcurrent: requestedConcurrency,
         launchedJobs: 0,
         busySlots: new Set<number>(),
-        mode: s.mode,
+        mode: input.mode,
         payload: remotePayload,
         snapshotBase,
         stopped: false,
@@ -1940,7 +1996,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       compareTargets.forEach(({ profile, apiKey }, profileIndex) => {
         const capability = { apiMode: profile.apiMode, requestPolicy: profile.requestPolicy, imageModelID: profile.imageModelID };
         const size = resolveSizeFor(capability);
-        const quality = normalizeQualitySelection(s.quality, profile.imageModelID);
+        const quality = normalizeQualitySelection(input.quality, profile.imageModelID);
         const baseURL = cleanBaseURL(profile.baseURL);
         const profileProvider = profile.provider ?? "openai";
         const payload: RuntimeGenerateOptions = {
@@ -1971,7 +2027,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         };
         for (let round = 0; round < comparePer; round++) {
           const slot = compareSlotIndex(profileIndex, round, compareTargets.length);
-          void launchOneJob(s.mode, { ...payload, seed: s.seed ? s.seed + round : 0 }, {
+          void launchOneJob(input.mode, { ...payload, seed: input.seed ? input.seed + round : 0 }, {
             ...snapshotBase,
             apiMode: profile.apiMode,
             upstream: { primary, fallback: null },
@@ -1986,10 +2042,33 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       return;
     }
 
+    if (variants) {
+      // 提示词变量：每种组合各出 batchCount 张，每个 job 带自己那条展开后的
+      // 提示词（历史记录里存的就是它，所以「用这组参数重新生成」只重出这一种）。
+      // 同一轮的几种组合用同一个种子，差别才只在提示词上。
+      variants.forEach((variant, variantIndex) => {
+        const prompt = augmentPrompt(variant.prompt);
+        for (let round = 0; round < batchCount; round++) {
+          const slot = variantSlotIndex(variantIndex, round, batchCount);
+          const payload: RuntimeGenerateOptions = {
+            ...remotePayload,
+            prompt,
+            seed: input.seed ? input.seed + round : 0,
+          };
+          void launchOneJob(input.mode, payload, {
+            ...snapshotBase,
+            batchIndex: slot,
+            previewSlotIndex: slot,
+          });
+        }
+      });
+      return;
+    }
+
     for (let i = 0; i < batchCount; i++) {
-      const jobSeed = s.seed ? s.seed + i : 0;
+      const jobSeed = input.seed ? input.seed + i : 0;
       const p: RuntimeGenerateOptions = { ...remotePayload, seed: jobSeed };
-      void launchOneJob(s.mode, p, {
+      void launchOneJob(input.mode, p, {
         ...snapshotBase,
         batchIndex: i,
         previewSlotIndex: i,

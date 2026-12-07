@@ -1,0 +1,112 @@
+// submit 要用的全部输入拍成一份快照。
+//
+// 为什么要这一层：出图中「加入队列」时要把这一刻输入框里的东西整份留下来，
+// 轮到它时按这份出图，不能读输入框当时的内容（用户可能已经在写下一张了）。
+// 所以 submit 里读输入的地方全部走这个对象，只有运行状态（isRunning、
+// runningJobs、workspaces 这些）还是实时从 store 读。
+//
+// 字段表就是「submit 会读哪些输入」的清单：submit 里新读一个输入字段时，
+// 在这里补一行，队列里的快照才跟得上。
+
+import { resolveCompareProfiles, comparePerProfile } from "../lib/compareRun";
+import {
+  parsePromptVariants,
+  promptVariantConfirmTitle,
+  promptVariantImageCount,
+} from "../lib/promptVariants";
+import { requestUIConfirm } from "./uiConfirm";
+import {
+  normalizeBatchCount,
+  normalizeBatchProcessConfig,
+  normalizeLoopGenerationConfig,
+  normalizeLoopGenerationCount,
+} from "./workspaceRuntime";
+import type { StudioState } from "./studioStore.types";
+
+export const SUBMIT_INPUT_FIELDS = [
+  // 渠道和连接
+  "apiKey", "baseURL", "profiles", "activeProfileId", "provider", "apiMode",
+  "responsesTransport", "requestPolicy", "imagesNewAPICompat", "kernelRuntimeMode",
+  "proxyMode", "proxyURL", "textModelID", "imageModelID", "reasoningEffort",
+  // 提示词
+  "prompt", "negativePrompt", "styleTag", "editKeep", "annotations",
+  // 图、蒙版
+  "mode", "sources", "currentImage", "editSourceMode", "editAutoAspectResolution",
+  "maskDataURL", "maskTargetPath", "strokes",
+  // 参数
+  "size", "quality", "outputFormat", "frameCount", "frameDurationMs", "seed",
+  "background", "outputCompression", "inputFidelity", "imageStyle", "moderation",
+  "userIdentifier", "customAspectRatios", "batchCount", "partialImages",
+  "protectStreamPreview", "autoRetryEnabled", "autoRetryCount",
+  // 批量、循环、对比
+  "batchProcess", "loopGeneration", "compareEnabled", "compareProfileIds",
+] as const;
+
+export type SubmitInput = Pick<StudioState, (typeof SUBMIT_INPUT_FIELDS)[number]>;
+
+/**
+ * 把当前输入拍一份。浅拷贝：store 里这些数组和对象都是整体替换，不就地改，
+ * 所以快照拍完之后输入框怎么改都影响不到它。源图对象原样带走，安卓和浏览器
+ * 预览要的 imageB64 / imageBlob / memory:// 也就跟着一起留下了。
+ */
+export function captureSubmitInput(state: StudioState): SubmitInput {
+  const input: Record<string, unknown> = {};
+  for (const key of SUBMIT_INPUT_FIELDS) input[key] = state[key];
+  return input as SubmitInput;
+}
+
+// 批量目录处理、循环出图到底开没开。submit 和界面上算张数都用这里的判断，
+// 只有一处定义。
+export function batchProcessEnabledFor(input: SubmitInput): boolean {
+  const batchProcess = normalizeBatchProcessConfig(input.batchProcess);
+  const active = batchProcess.enabled
+    || !!batchProcess.inputDir.trim()
+    || batchProcess.discoveredSources.length > 0;
+  return input.mode === "edit" && input.editSourceMode === "batch" && active;
+}
+
+export function loopEnabledFor(input: SubmitInput): boolean {
+  if (batchProcessEnabledFor(input)) return false;
+  return normalizeLoopGenerationConfig(input.loopGeneration).enabled;
+}
+
+/**
+ * 这次提交会出几张图。输入框上的张数、队列里每项的张数、要不要先问一句，
+ * 以及（之后接上的）费用预估都从这里拿。
+ *
+ * submit 里除了多渠道对比都直接用它：对比那一路要先去凭据管理器把各渠道的
+ * Key 读出来，张数按真正发得出去的渠道算，所以留在 submit 里。
+ */
+export function plannedRunImageCount(input: SubmitInput): number {
+  const batchCount = normalizeBatchCount(input.batchCount);
+  if (input.compareEnabled) {
+    const targets = resolveCompareProfiles(input.profiles, input.compareProfileIds);
+    return targets.length * comparePerProfile(batchCount);
+  }
+  if (batchProcessEnabledFor(input)) {
+    return normalizeBatchProcessConfig(input.batchProcess).discoveredSources.length;
+  }
+  if (loopEnabledFor(input)) {
+    return normalizeLoopGenerationCount(normalizeLoopGenerationConfig(input.loopGeneration).totalCount);
+  }
+  // 普通出图：提示词变量展开成几种组合，每种各出「张数」张。
+  return promptVariantImageCount(parsePromptVariants(input.prompt), batchCount);
+}
+
+// 张数多的时候发之前先问一句的门槛。
+export const RUN_CONFIRM_IMAGE_THRESHOLD = 4;
+
+/**
+ * 要不要先问用户一句，用户同意就返回 true。
+ *
+ * 现在只有提示词变量会问：普通批量和循环出图的张数是用户自己填的，不打扰。
+ * 这里也是之后接花费上限检查的地方（按张数估价、超过上限再问一句）。
+ */
+export async function confirmPlannedRun(input: SubmitInput, imageCount: number): Promise<boolean> {
+  const plan = parsePromptVariants(input.prompt);
+  if (!plan.hasVariants || imageCount <= RUN_CONFIRM_IMAGE_THRESHOLD) return true;
+  return requestUIConfirm({
+    title: promptVariantConfirmTitle(plan, normalizeBatchCount(input.batchCount)),
+    confirmLabel: "继续",
+  });
+}
