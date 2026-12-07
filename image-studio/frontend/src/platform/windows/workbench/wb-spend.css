@@ -1,0 +1,34 @@
+/* 和钱有关的三处界面：单价设置里的花费上限、生成按钮旁的「N 张 · 约 ¥X」、
+   出错提示条上的「换渠道重试」面板。
+   颜色、输入框、菜单项都来自 workbench.css，macOS 的外观由 mac-workbench.css 统一改，
+   这里只排版。 */
+
+/* ---------- 单价设置里的花费上限 ---------- */
+.wb-sl { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+.wb-sl-rows { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.wb-sl-row { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-2); }
+.wb-sl-t { white-space: nowrap; }
+.wb-sl-row .wb-st-price { width: 104px; }
+.wb-sl .wb-hint { margin: 0; }
+
+/* ---------- 生成按钮旁的花费估算 ---------- */
+/* 和左边的字数一样是行内的灰字；位置紧，窄的时候先把「N 张」藏掉，钱留着。 */
+.wb-cost {
+  display: inline-flex; align-items: baseline; gap: 4px; flex: none;
+  font-size: 11px; color: var(--fg-3); white-space: nowrap;
+}
+.wb-cost b { font-family: var(--font-num); font-weight: 600; color: var(--fg-2); }
+@container wb-cmp (max-width: 560px) { .wb-cost > span { display: none; } }
+
+/* ---------- 换渠道重试 ---------- */
+.wb-pop.wb-rty-fly { width: 268px; padding: 4px; }
+.wb-rty-head { padding: 6px 8px 7px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.wb-rty-head b { display: block; font-size: 12px; font-weight: 600; color: var(--fg); }
+.wb-rty-head span { display: block; margin-top: 2px; font-size: 11px; line-height: 1.5; color: var(--fg-3); }
+.wb-rty-empty { padding: 10px 8px; font-size: 11.5px; line-height: 1.5; color: var(--fg-3); }
+/* 菜单项里塞两行：渠道名在上，模型和单价在下。 */
+.wb-rty-i .wb-mi-label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wb-rty-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-rty-s { font-size: 10.5px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-rty-i .wb-mi-meta { align-self: center; font-size: 10.5px; }
+.wb-rty-i .wb-tag { margin: 0; }

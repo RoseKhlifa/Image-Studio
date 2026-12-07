@@ -14,6 +14,7 @@ import { useStudioFields } from "../../../state/useStudioFields";
 import { submitKeyCapLabel } from "../../index";
 import { useWorkbenchLayout, type InspectorTarget } from "./workbenchLayout";
 import { WbComposerCompare } from "./WbComposerCompare";
+import { WbComposerCost } from "./WbComposerCost";
 import { WbComposerModel } from "./WbComposerModel";
 import { WbComposerQueue, WbComposerQueueAdd } from "./WbComposerQueue";
 import { WbWorkflowChips } from "./WbWorkflowChips";
@@ -86,6 +87,7 @@ export function WbComposerBottom() {
         {/* 变量和对比是两套成倍出图，开了对比就不提变量（提交时也会拦）。 */}
         {comparing ? null : <WbComposerVariants batchCount={state.batchCount} />}
         <WbComposerQueue />
+        {noUpstream ? null : <WbComposerCost />}
         {noUpstream ? null : <WbComposerCompare />}
         {noUpstream || compareReady ? null : <WbComposerModel running={state.isRunning} />}
         {noUpstream ? (
