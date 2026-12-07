@@ -134,9 +134,14 @@ function WbSourceTile({
       tabIndex={0}
       aria-label={`${label}：${source.name}`}
       data-tip={`${label}|点击在画布查看，Shift 点击对比`}
-      onClick={(event) => open(event.shiftKey)}
+      onClick={(event) => {
+        // 分工菜单是浮层，React 会把里面的点击冒泡到这里；只认缩略图自己身上的点击。
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        open(event.shiftKey);
+      }}
       onKeyDown={(event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
+        if (!event.currentTarget.contains(event.target as Node)) return;
         event.preventDefault();
         open(event.shiftKey);
       }}
