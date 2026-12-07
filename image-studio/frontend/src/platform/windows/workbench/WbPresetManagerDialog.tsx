@@ -13,9 +13,10 @@ import {
 import { wbConfirm } from "./WbConfirm";
 import { WbDialog } from "./WbDialog";
 import { qualityTierLabel } from "./WbInspectorFields";
-import { PresetRowList, presetExtraRows, presetSummaryLine } from "./WbPresetSaveDialog";
+import { PresetProfileField, PresetRowList, presetExtraRows, presetSummaryLine } from "./WbPresetSaveDialog";
 import { cx } from "./wbPrimitives";
 import "./wb-preset-dialogs.css";
+import "./wb-preset-bind.css";
 
 // 管理器里能改的字段，和旧的预设管理弹窗一样；其余参数原样保留。
 type Draft = {
@@ -24,6 +25,8 @@ type Draft = {
   outputFormat: OutputFormatValue;
   batchCount: number;
   styleTag: string;
+  // 绑定的出图渠道，"" = 不绑定。
+  profileId: string;
 };
 
 type Option = { value: string; label: string };
@@ -44,6 +47,7 @@ function draftOf(preset: Preset): Draft {
     outputFormat: preset.outputFormat ?? "png",
     batchCount: preset.batchCount,
     styleTag: preset.styleTag ?? "",
+    profileId: preset.profileId ?? "",
   };
 }
 
@@ -52,13 +56,17 @@ function sameDraft(a: Draft, b: Draft): boolean {
     && a.quality === b.quality
     && a.outputFormat === b.outputFormat
     && a.batchCount === b.batchCount
-    && a.styleTag === b.styleTag;
+    && a.styleTag === b.styleTag
+    && a.profileId === b.profileId;
 }
 
 export type WbPresetManagerDialogProps = {
   presets: Preset[];
   // store 里当前生效的预设。
   selectedPresetId: string | null;
+  // 能绑定的出图渠道，和当前选中的那个。
+  profiles: ReadonlyArray<{ id: string; name: string }>;
+  activeProfileId: string;
   onClose: () => void;
   onApply: (id: string) => void;
   onUpdate: (id: string, patch: Partial<Omit<Preset, "id">>) => boolean;
@@ -72,6 +80,8 @@ export type WbPresetManagerDialogProps = {
 export function WbPresetManagerDialog({
   presets,
   selectedPresetId,
+  profiles,
+  activeProfileId,
   onClose,
   onApply,
   onUpdate,
@@ -173,6 +183,7 @@ export function WbPresetManagerDialog({
       outputFormat: draft.outputFormat ?? "png",
       batchCount: draft.batchCount,
       styleTag: draft.styleTag,
+      profileId: draft.profileId,
     });
     if (ok) dropDraft(current.id);
   }
@@ -376,6 +387,15 @@ export function WbPresetManagerDialog({
                     value={String(view.batchCount)}
                     options={batchOptions}
                     onChange={(next) => patchDraft({ batchCount: Number(next) })}
+                  />
+                </div>
+
+                <div className="wb-pm-bind">
+                  <PresetProfileField
+                    profiles={profiles}
+                    activeProfileId={activeProfileId}
+                    value={view.profileId}
+                    onChange={(next) => patchDraft({ profileId: next })}
                   />
                 </div>
 

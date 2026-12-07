@@ -5,12 +5,14 @@ import {
   nextDefaultPresetName,
   normalizeSelectedPresetId,
   pickPresetStateSnapshot,
+  presetProfileLabel,
 } from "../../../lib/presets";
 import { formatSizeValue } from "../../../components/panel/sizeCapabilities";
 import type { StudioState } from "../../../state/studioStore.types";
 import { useStudioFields } from "../../../state/useStudioFields";
 import type { Preset } from "../../../types/domain";
 import { qualityTierLabel } from "./WbInspectorFields";
+import "./wb-preset-bind.css";
 
 // 两个弹窗都只在打开时才加载，别压进参数面板的首屏。
 const WbPresetSaveDialog = lazy(() => import("./WbPresetSaveDialog").then((module) => ({ default: module.WbPresetSaveDialog })));
@@ -22,6 +24,7 @@ const PRESET_FIELDS = [
   "size", "quality", "outputFormat", "frameCount", "frameDurationMs",
   "negativePrompt", "background", "outputCompression", "inputFidelity",
   "imageStyle", "moderation", "batchCount", "styleTag", "editAutoAspectResolution",
+  "profiles", "activeProfileId",
   "setField", "savePreset", "overwritePreset", "updatePreset", "applyPreset", "deletePreset",
 ] as const satisfies ReadonlyArray<keyof StudioState>;
 
@@ -36,7 +39,10 @@ function describePreset(preset: Preset): string {
 // empty corner.
 export function WbPresets() {
   const state = useStudioFields(PRESET_FIELDS);
-  const { presets, selectedPresetId, setField, savePreset, overwritePreset, updatePreset, applyPreset, deletePreset } = state;
+  const {
+    presets, selectedPresetId, profiles, activeProfileId,
+    setField, savePreset, overwritePreset, updatePreset, applyPreset, deletePreset,
+  } = state;
   const [managerOpen, setManagerOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const snapshot = pickPresetStateSnapshot(state);
@@ -76,18 +82,22 @@ export function WbPresets() {
       </div>
       {presets.length > 0 ? (
         <div className="wb-presets-list">
-          {presets.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              className="wb-chip"
-              aria-pressed={preset.id === normalizedSelectedPresetId || preset.id === matchedPresetId}
-              data-tip={`${preset.name}|${describePreset(preset)}`}
-              onClick={() => applySelectedPreset(preset.id)}
-            >
-              {preset.name}
-            </button>
-          ))}
+          {presets.map((preset) => {
+            const channel = presetProfileLabel(preset, profiles);
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                className="wb-chip"
+                aria-pressed={preset.id === normalizedSelectedPresetId || preset.id === matchedPresetId}
+                data-tip={`${preset.name}|${describePreset(preset)}${channel ? ` · 渠道 ${channel}` : ""}`}
+                onClick={() => applySelectedPreset(preset.id)}
+              >
+                {preset.name}
+                {channel ? <span className="wb-preset-ch">{channel}</span> : null}
+              </button>
+            );
+          })}
           {saveChip}
         </div>
       ) : (
@@ -104,10 +114,12 @@ export function WbPresets() {
             presets={presets}
             currentPreset={currentPreset ? { id: currentPreset.id, name: currentPreset.name } : null}
             suggestedName={suggestedName}
+            profiles={profiles}
+            activeProfileId={activeProfileId}
             onClose={() => setSaveOpen(false)}
-            onOverwrite={(id) => overwritePreset(id)}
-            onSaveAsNew={(name) => {
-              const id = savePreset(name);
+            onOverwrite={(id, profileId) => overwritePreset(id, profileId)}
+            onSaveAsNew={(name, profileId) => {
+              const id = savePreset(name, profileId);
               if (id) setField("selectedPresetId", id);
               return id;
             }}
@@ -120,6 +132,8 @@ export function WbPresets() {
           <WbPresetManagerDialog
             presets={presets}
             selectedPresetId={normalizedSelectedPresetId}
+            profiles={profiles}
+            activeProfileId={activeProfileId}
             onClose={() => setManagerOpen(false)}
             onApply={applySelectedPreset}
             onUpdate={(id, patch) => updatePreset(id, patch)}

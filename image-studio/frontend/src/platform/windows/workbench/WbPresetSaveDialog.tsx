@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Save } from "lucide-react";
+import { ChevronDown, Save } from "lucide-react";
 import { STYLE_CHIPS } from "../../../components/panel/panelOptions";
 import { formatSizeValue } from "../../../components/panel/sizeCapabilities";
 import type {
@@ -129,10 +129,13 @@ export type WbPresetSaveDialogProps = {
   // 当前参数对应的预设（选中的或正好匹配的），可以直接覆盖。
   currentPreset: { id: string; name: string } | null;
   suggestedName: string;
+  // 能绑定的出图渠道，和当前选中的那个。
+  profiles: ReadonlyArray<{ id: string; name: string }>;
+  activeProfileId: string;
   onClose: () => void;
-  // 都返回成功与否：成功才关弹窗，和旧的保存弹窗一致。
-  onOverwrite: (id: string) => boolean;
-  onSaveAsNew: (name: string) => string | null;
+  // 都返回成功与否：成功才关弹窗，和旧的保存弹窗一致。profileId 为 "" = 不绑定渠道。
+  onOverwrite: (id: string, profileId: string) => boolean;
+  onSaveAsNew: (name: string, profileId: string) => string | null;
 };
 
 // 把当前参数存成预设：有可覆盖的预设时先选覆盖还是新建，否则直接填名字。
@@ -142,12 +145,18 @@ export function WbPresetSaveDialog({
   presets,
   currentPreset,
   suggestedName,
+  profiles,
+  activeProfileId,
   onClose,
   onOverwrite,
   onSaveAsNew,
 }: WbPresetSaveDialogProps) {
   const [target, setTarget] = useState<"current" | "new">(currentPreset ? "current" : "new");
   const [name, setName] = useState(suggestedName);
+  // 覆盖时沿用那条预设原来的绑定，新建默认不绑定。
+  const [profileId, setProfileId] = useState(
+    () => presets.find((preset) => preset.id === currentPreset?.id)?.profileId ?? "",
+  );
   const nameRef = useRef<HTMLInputElement | null>(null);
   const trimmed = name.trim();
   const duplicate = trimmed ? presets.find((preset) => preset.name.trim() === trimmed) ?? null : null;
@@ -156,11 +165,11 @@ export function WbPresetSaveDialog({
 
   function submit() {
     if (target === "current" && currentPreset) {
-      if (onOverwrite(currentPreset.id)) onClose();
+      if (onOverwrite(currentPreset.id, profileId)) onClose();
       return;
     }
     if (!trimmed) return;
-    if (onSaveAsNew(trimmed)) onClose();
+    if (onSaveAsNew(trimmed, profileId)) onClose();
   }
 
   function pickNew() {
@@ -243,6 +252,13 @@ export function WbPresetSaveDialog({
           </label>
         ) : null}
 
+        <PresetProfileField
+          profiles={profiles}
+          activeProfileId={activeProfileId}
+          value={profileId}
+          onChange={setProfileId}
+        />
+
         <div className="wb-ps-sum">
           <span className="wb-lbl">会记下这些参数</span>
           <PresetRowList rows={rows} />
@@ -250,5 +266,49 @@ export function WbPresetSaveDialog({
         </div>
       </div>
     </WbDialog>
+  );
+}
+
+// 「绑定渠道」下拉：选了渠道以后，应用这条预设时顺便把出图渠道切过去。
+// 存为预设和预设管理两个弹窗共用。
+export function PresetProfileField({
+  profiles,
+  activeProfileId,
+  value,
+  onChange,
+}: {
+  profiles: ReadonlyArray<{ id: string; name: string }>;
+  activeProfileId: string;
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  // 绑的渠道已经被删掉了：留一个选项，不然下拉会显示成「不绑定」，看起来像自己改了。
+  const missing = !!value && !profiles.some((profile) => profile.id === value);
+  return (
+    <label className="wb-field">
+      <span className="wb-lbl">绑定渠道</span>
+      <span className="wb-sel">
+        <select
+          className="wb-select"
+          aria-label="绑定渠道"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          <option value="">不绑定</option>
+          {profiles.map((profile) => (
+            <option key={profile.id} value={profile.id}>
+              {(profile.name.trim() || "未命名渠道") + (profile.id === activeProfileId ? "（当前）" : "")}
+            </option>
+          ))}
+          {missing ? <option value={value}>绑定的渠道已删除</option> : null}
+        </select>
+        <ChevronDown className="wb-xs" aria-hidden="true" />
+      </span>
+      <span className="wb-hint">
+        {value && !missing
+          ? "应用这条预设时会同时切到这个渠道。"
+          : "不绑定时只应用参数，出图渠道保持不变。"}
+      </span>
+    </label>
   );
 }
