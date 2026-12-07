@@ -4,6 +4,7 @@ import { describeUpstreamError, upstreamErrorHeadline } from "../../../lib/upstr
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
 import { WbRawResponseDialog } from "./WbRawResponseDialog";
+import { WbRetryProfiles } from "./WbRetryProfiles";
 import { openWbSettingsPage } from "./wbSettingsPages";
 
 // Bars between the options row and the canvas: missing upstream config first,
@@ -59,6 +60,7 @@ export function WbCanvasNotices() {
               重试
             </button>
           ) : null}
+          {canRetry ? <WbRetryProfiles /> : null}
           {info?.fix === "upstream" && !needsUpstream ? (
             <button type="button" className="wb-btn is-sm" onClick={() => openUpstreamConfig("app")}>
               <Settings2 className="wb-sm" />
