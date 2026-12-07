@@ -87,6 +87,11 @@
   height: 13px;
 }
 
+/* 勾选框占了左上角，「图生图」角标往右让一格。 */
+.wb-tile:has(.wb-tile-pick) .wb-b-mode {
+  left: 30px;
+}
+
 .wb-tile-pick.is-on {
   border-color: var(--accent);
   background: var(--accent);
