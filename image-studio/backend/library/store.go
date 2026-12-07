@@ -26,9 +26,10 @@ import (
 
 const (
 	// SchemaVersion is written to PRAGMA user_version. Version 2 added the
-	// upstream_runs table; older versions still open the file because they
-	// never touch that table.
-	SchemaVersion = 2
+	// upstream_runs table; version 3 added two indexes read out of the stored
+	// doc. Older versions still open the file: they never touch the new table,
+	// and SQLite keeps the new indexes up to date behind their writes.
+	SchemaVersion = 3
 
 	// DirName and FileName place the database at <data root>/library/library.db.
 	DirName  = "library"
@@ -111,6 +112,18 @@ var schemaV2 = []string{
 	`CREATE INDEX IF NOT EXISTS upstream_runs_by_at ON upstream_runs (at DESC)`,
 }
 
+// schemaV3 只加索引，没有改动已有的表，min_reader_version 仍然是 1。
+//
+// 两个索引都从 doc 里算出来，不是单独的列：旧版本不认识新列，它整条覆盖写回来时
+// 会把列清空，而从 doc 算出来的索引由 SQLite 自己维护，谁写都不会错。
+var schemaV3 = []string{
+	// 只看星标：加过星的记录很少，用部分索引，没加星的记录不占地方。
+	`CREATE INDEX IF NOT EXISTS history_starred ON history (created_at DESC, id DESC)
+		WHERE json_extract(doc, '$.starred') = 1`,
+	// 按出图文件找记录（修改链顺着源图往上找）。
+	`CREATE INDEX IF NOT EXISTS history_by_saved_path ON history (json_extract(doc, '$.savedPath'))`,
+}
+
 // Open opens the library at path, creating the file and its folder if needed.
 func Open(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -162,7 +175,7 @@ func (s *Store) migrate(ctx context.Context) error {
 	defer func() { _ = tx.Rollback() }()
 	// Every statement is idempotent, so a version 1 file just gains the new
 	// tables.
-	for _, stmts := range [][]string{schemaV1, schemaV2} {
+	for _, stmts := range [][]string{schemaV1, schemaV2, schemaV3} {
 		for _, stmt := range stmts {
 			if _, err := tx.ExecContext(ctx, stmt); err != nil {
 				return fmt.Errorf("library: create schema: %w", err)
@@ -326,6 +339,50 @@ func (s *Store) AllHistory(ctx context.Context, limit int) ([]json.RawMessage, e
 		out = append(out, json.RawMessage(doc))
 	}
 	return out, rows.Err()
+}
+
+// StarredHistory 返回加过星的记录，新的在前；limit 为正时只取最新的那些。
+// 筛选在数据库里做，所以还没翻到的旧记录也找得到。
+func (s *Store) StarredHistory(ctx context.Context, limit int) ([]json.RawMessage, error) {
+	query := `SELECT doc FROM history WHERE json_extract(doc, '$.starred') = 1 ORDER BY created_at DESC, id DESC`
+	args := []any{}
+	if limit > 0 {
+		query += ` LIMIT ?`
+		args = append(args, limit)
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []json.RawMessage{}
+	for rows.Next() {
+		var doc string
+		if err := rows.Scan(&doc); err != nil {
+			return nil, err
+		}
+		out = append(out, json.RawMessage(doc))
+	}
+	return out, rows.Err()
+}
+
+// HistoryBySavedPath 找出图文件正好是这个路径的记录。同一个路径理论上只有一条，
+// 真有多条时返回最新的那条。
+func (s *Store) HistoryBySavedPath(ctx context.Context, path string) (json.RawMessage, bool, error) {
+	if strings.TrimSpace(path) == "" {
+		return nil, false, nil
+	}
+	var doc string
+	err := s.db.QueryRowContext(ctx, `SELECT doc FROM history
+		WHERE json_extract(doc, '$.savedPath') = ?
+		ORDER BY created_at DESC, id DESC LIMIT 1`, path).Scan(&doc)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return json.RawMessage(doc), true, nil
 }
 
 // MissingHistory returns the ids that are not stored.

@@ -139,6 +139,30 @@ func (s *Service) LibraryHistoryMissing(ids []string) ([]string, error) {
 	return store.MissingHistory(context.Background(), ids)
 }
 
+// LibraryHistoryStarred 返回加过星的记录，新的在前。筛选在数据库里做，所以界面上
+// 还没翻到的旧记录也找得到。limit 为正时只取最新的那些。
+func (s *Service) LibraryHistoryStarred(limit int) ([]json.RawMessage, error) {
+	store, err := s.libraryStore()
+	if err != nil {
+		return nil, err
+	}
+	return store.StarredHistory(context.Background(), limit)
+}
+
+// LibraryHistoryBySavedPath 找出图文件正好是这个路径的那条记录，用来顺着源图往上
+// 找修改链。没有这条记录时返回 nil。
+func (s *Service) LibraryHistoryBySavedPath(path string) (json.RawMessage, error) {
+	store, err := s.libraryStore()
+	if err != nil {
+		return nil, err
+	}
+	doc, ok, err := store.HistoryBySavedPath(context.Background(), path)
+	if err != nil || !ok {
+		return nil, err
+	}
+	return doc, nil
+}
+
 func (s *Service) LibraryHistoryDelete(ids []string) error {
 	store, err := s.libraryStore()
 	if err != nil {
