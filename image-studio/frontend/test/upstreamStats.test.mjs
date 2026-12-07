@@ -80,7 +80,7 @@ test("price inputs accept plain and symbol-prefixed numbers", () => {
 
 test("pricing survives a round trip and drops what does not make sense", () => {
   const storage = new FakeStorage();
-  assert.deepEqual(loadUpstreamPricing(storage), { currency: "CNY", prices: {} });
+  assert.deepEqual(loadUpstreamPricing(storage), { currency: "CNY", prices: {}, limits: {} });
   saveUpstreamPricing({
     currency: "USD",
     prices: { "profile:a": { "1K": 0.02, "2K": 0.04 }, "profile:b": {}, "host:x": { "4K": 0.2 } },
@@ -88,6 +88,7 @@ test("pricing survives a round trip and drops what does not make sense", () => {
   assert.deepEqual(JSON.parse(storage.getItem(UPSTREAM_PRICING_KEY)), {
     currency: "USD",
     prices: { "profile:a": { "1K": 0.02, "2K": 0.04 }, "host:x": { "4K": 0.2 } },
+    limits: {},
   });
   const loaded = loadUpstreamPricing(storage);
   assert.equal(priceOf(loaded, "profile:a", "2K"), 0.04);
@@ -95,9 +96,10 @@ test("pricing survives a round trip and drops what does not make sense", () => {
   assert.deepEqual(normalizeUpstreamPricing({ currency: "EUR", prices: { a: { "1K": -1, "2K": "0.5", "8K": 3 } } }), {
     currency: "CNY",
     prices: { a: { "2K": 0.5 } },
+    limits: {},
   });
   storage.setItem(UPSTREAM_PRICING_KEY, "{broken");
-  assert.deepEqual(loadUpstreamPricing(storage), { currency: "CNY", prices: {} });
+  assert.deepEqual(loadUpstreamPricing(storage), { currency: "CNY", prices: {}, limits: {} });
   saveUpstreamPricing({ currency: "CNY", prices: {} }, storage);
   assert.equal(storage.getItem(UPSTREAM_PRICING_KEY), null, "nothing to keep, nothing stored");
 });
