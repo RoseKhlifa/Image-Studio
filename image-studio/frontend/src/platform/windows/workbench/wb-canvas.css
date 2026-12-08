@@ -120,6 +120,13 @@
 .wb-sugg { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; margin-top: 4px; }
 .wb-sugg .wb-hint { margin-right: 2px; }
 .wb-quote { flex: none; font-size: 12px; color: var(--fg-3); }
+/* 卡片收起后还放不下：先收名句（要 280px 左右），再收图标（要 250px 左右）。 */
+@container wb-empty (max-height: 284px) {
+  .wb-quote { display: none; }
+}
+@container wb-empty (max-height: 252px) {
+  .wb-empty-ic { display: none; }
+}
 .wb-quote-btn { color: inherit; font: inherit; }
 .wb-quote-btn:hover { color: var(--fg-2); }
 
