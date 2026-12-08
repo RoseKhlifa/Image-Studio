@@ -1,12 +1,14 @@
-import { BookOpenText, Copy, Download, ExternalLink, Github, MessageCircle, MessageSquare, RefreshCw, Star } from "lucide-react";
+import { useState } from "react";
+import { BookOpenText, Copy, Download, ExternalLink, Github, History, MessageCircle, MessageSquare, RefreshCw, Star } from "lucide-react";
 import logo from "../../../assets/logo.svg";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
 import { appUpdateProgressPercent } from "../../../lib/appUpdate";
 import { appVersion } from "../../../lib/version";
 import { openExternalURLForPlatform } from "../../../platform/android/bridge";
-import { canCheckForAppUpdates, OpenExternalURL } from "../../../platform/runtime/host";
+import { canCheckForAppUpdates, canReadAppReleaseHistory, OpenExternalURL } from "../../../platform/runtime/host";
 import type { AppUpdateInfo, AppUpdateStatus } from "../../../types/domain";
+import { WbReleaseHistoryDialog } from "./WbReleaseHistoryDialog";
 import { SettingCard, SettingsGroup, SettingsPage, SettingsSub, SettingSwitch } from "./WbSettingsKit";
 import { cx } from "./wbPrimitives";
 
@@ -39,6 +41,8 @@ export function WbSettingsAbout({ hidden }: { hidden?: boolean }) {
     "appUpdate", "appUpdateStatus", "appUpdateChecking", "autoCheckAppUpdates",
   ]);
   const canCheck = canCheckForAppUpdates();
+  const canReadHistory = canReadAppReleaseHistory();
+  const [historyOpen, setHistoryOpen] = useState(false);
   const summary = appUpdateSummary(appUpdate, appUpdateStatus);
   // 和旧设置面板一样：没发现新版本时只显示版本号（检查结果由提示条告知），
   // 下载 / 安装失败时把错误接在后面，免得看起来像一切正常。
@@ -68,25 +72,34 @@ export function WbSettingsAbout({ hidden }: { hidden?: boolean }) {
           <span className="wb-about-name">Image Studio</span>
           <span className="wb-sc-d wb-num">v{appVersion}{status ? ` · ${status}` : ""}</span>
         </span>
-        {canCheck ? (
+        {canCheck || canReadHistory ? (
+          // 检查更新放最右：检查完冒出“查看更新”时，刚点过的按钮不会挪位置。
           <div className="wb-sc-ctl">
-            {appUpdate?.hasUpdate ? (
+            {canCheck && appUpdate?.hasUpdate ? (
               <button type="button" className="wb-btn is-sm" onClick={() => useStudioStore.getState().openAppUpdateModal()}>
                 <Download className="wb-sm" /> 查看更新
               </button>
             ) : null}
-            <button
-              type="button"
-              className="wb-btn is-sm"
-              disabled={appUpdateChecking}
-              onClick={() => void useStudioStore.getState().checkForAppUpdatesManually()}
-            >
-              <RefreshCw className={cx("wb-sm", appUpdateChecking && "wb-spin")} />
-              {appUpdateChecking ? "正在检查…" : "检查更新"}
-            </button>
+            {canReadHistory ? (
+              <button type="button" className="wb-btn is-sm" onClick={() => setHistoryOpen(true)}>
+                <History className="wb-sm" /> 版本历史
+              </button>
+            ) : null}
+            {canCheck ? (
+              <button
+                type="button"
+                className="wb-btn is-sm"
+                disabled={appUpdateChecking}
+                onClick={() => void useStudioStore.getState().checkForAppUpdatesManually()}
+              >
+                <RefreshCw className={cx("wb-sm", appUpdateChecking && "wb-spin")} />
+                {appUpdateChecking ? "正在检查…" : "检查更新"}
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>
+      {historyOpen ? <WbReleaseHistoryDialog open onClose={() => setHistoryOpen(false)} /> : null}
 
       {canCheck ? (
         <SettingsGroup>
