@@ -4,6 +4,7 @@ import { submitShortcutLabel } from "../../platform";
 import { usePlatform } from "../../platform/context";
 import { useStudioStore } from "../../state/studioStore";
 import { ParameterPresetsSection } from "./ParameterPresetsSection";
+import { PromptClearButton } from "./PromptClearButton";
 import { appendPromptTemplateText } from "../../lib/promptTemplateInsert";
 
 const PromptPopover = lazy(() => import("./PromptPopover").then((m) => ({ default: m.PromptPopover })));
@@ -39,6 +40,7 @@ export function PromptEditorSection({
   const { isMac, usesFluentUI } = usePlatform();
   const promptTemplates = useStudioStore((s) => s.promptTemplates);
   const promptPopoverAnchorRef = useRef<HTMLButtonElement | null>(null);
+  const promptFieldRef = useRef<HTMLTextAreaElement | null>(null);
   const [templateManagerOpen, setTemplateManagerOpen] = useState(false);
 
   function appendTemplate(text: string) {
@@ -55,7 +57,10 @@ export function PromptEditorSection({
         <label className="windows-prompt-label text-[10px] uppercase tracking-[0.12em] text-zinc-400 dark:text-zinc-500">
           {mode === "edit" ? "修改要求" : "提示词"}
         </label>
-        <span className={`font-mono-token tabular-nums ${isMac ? "rounded-full bg-black/[0.04] px-2 py-0.5 text-[11px] dark:bg-white/[0.06]" : ""} text-zinc-400 dark:text-zinc-500`}>{promptLen}</span>
+        <span className="prompt-head-end">
+          <span className={`font-mono-token tabular-nums ${isMac ? "rounded-full bg-black/[0.04] px-2 py-0.5 text-[11px] dark:bg-white/[0.06]" : ""} text-zinc-400 dark:text-zinc-500`}>{promptLen}</span>
+          <PromptClearButton fieldRef={promptFieldRef} />
+        </span>
       </div>
       {isMac && (
         <p className="mb-3 text-[12px] leading-6 text-zinc-500 dark:text-zinc-400">
@@ -63,6 +68,7 @@ export function PromptEditorSection({
         </p>
       )}
       <textarea
+        ref={promptFieldRef}
         value={prompt}
         placeholder={mode === "edit"
           ? "主体保持不变\n把背景换成夜空，补一圈冷色边缘光，保留原有构图"

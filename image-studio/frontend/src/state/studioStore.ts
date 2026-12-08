@@ -156,6 +156,11 @@ import {
   translateTargetLabel,
 } from "../lib/promptTranslate.ts";
 import {
+  clearedPromptRestoreText,
+  promptToKeepOnClear,
+  shouldForgetClearedPrompt,
+} from "../lib/promptClear.ts";
+import {
   aiChannelUnavailableReason,
   describeAIChannel,
   duplicateProfile as cloneProfile,
@@ -1084,6 +1089,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   isInferringPrompt: false,
   isTranslatingPrompt: false,
   promptTranslation: null,
+  promptBeforeClear: null,
   upstreamModalOpen: false,
   upstreamReturnTarget: "app",
   openUpstreamConfig: (returnTarget = "app") => set({
@@ -2281,6 +2287,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         isInferringPrompt: false,
         isTranslatingPrompt: false,
         promptTranslation: null,
+        promptBeforeClear: null,
         customAspectRatioModalOpen: false,
         customSizeModalOpen: false,
         upstreamModalOpen: false,
@@ -3204,6 +3211,20 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     set({ prompt: original, promptTranslation: null });
   },
 
+  // 一键清空。原文记在 promptBeforeClear，输入框还空着时 restoreClearedPrompt
+  // 能放回去；之后一有新内容，底下的 subscribe 就把它作废。
+  clearPrompt: (before) => {
+    const original = before ?? get().prompt;
+    set({ prompt: "", promptBeforeClear: promptToKeepOnClear(original) });
+  },
+
+  restoreClearedPrompt: () => {
+    const s = get();
+    const original = clearedPromptRestoreText(s.prompt, s.promptBeforeClear);
+    if (original === null) return;
+    set({ prompt: original, promptBeforeClear: null });
+  },
+
   inferPromptFromCanvas: async () => {
     const s = get();
     if (s.isRunning || s.isOptimizingPrompt || s.isInferringPrompt || s.isTranslatingPrompt) return;
@@ -3839,6 +3860,10 @@ async function runStartupAppUpdateCheck() {
 useStudioStore.subscribe((state, previous) => {
   // 一轮出图跑完就接着跑队列里的下一项（失败 / 被停止时队列会停住）。
   runQueue.watchRunState(state, previous);
+  // 清空后输入框又写进了新内容（不管从哪写进来的），「撤销清空」就不再给了。
+  if (shouldForgetClearedPrompt(state.prompt, previous.prompt, state.promptBeforeClear)) {
+    useStudioStore.setState({ promptBeforeClear: null });
+  }
   if (state.frameCount !== previous.frameCount || state.frameDurationMs !== previous.frameDurationMs) {
     try {
       localStorage.setItem("gptcodex.frameCount", String(normalizeGIFFrameCount(state.frameCount)));

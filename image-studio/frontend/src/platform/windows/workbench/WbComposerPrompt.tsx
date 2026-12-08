@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
-import { Undo2 } from "lucide-react";
+import { Undo2, X } from "lucide-react";
+import { usePromptClear } from "../../../components/panel/usePromptClear";
 import { promptTranslationRevertText } from "../../../lib/promptTranslate";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
@@ -22,6 +23,7 @@ export function WbComposerPrompt() {
   const canRevertTranslation = useStudioStore(
     (state) => promptTranslationRevertText(state.prompt, state.promptTranslation) !== null,
   );
+  const clearer = usePromptClear(ref);
 
   // Grow with the text. CSS clamps the box between 3 and 8 lines, so the
   // measured scrollHeight can be set as-is. Runs on external edits too
@@ -35,15 +37,40 @@ export function WbComposerPrompt() {
 
   return (
     <>
-      <textarea
-        ref={ref}
-        className="wb-bare wb-prompt"
-        aria-label="提示词"
-        rows={3}
-        value={prompt}
-        placeholder={PLACEHOLDER[mode]}
-        onChange={(event) => setField("prompt", event.target.value)}
-      />
+      {/* 右上角一个小按钮：有字时是「清空」，刚清空、输入框还空着时换成「撤销」。 */}
+      <div className="wb-prompt-box">
+        <textarea
+          ref={ref}
+          className="wb-bare wb-prompt"
+          aria-label="提示词"
+          rows={3}
+          value={prompt}
+          placeholder={PLACEHOLDER[mode]}
+          onChange={(event) => setField("prompt", event.target.value)}
+        />
+        {clearer.hasPrompt ? (
+          <button
+            type="button"
+            className="wb-prompt-x"
+            aria-label="清空提示词"
+            data-tip="清空提示词|清空后还能撤销"
+            disabled={clearer.busy}
+            onClick={clearer.clear}
+          >
+            <X />
+          </button>
+        ) : clearer.canRestore ? (
+          <button
+            type="button"
+            className="wb-btn-ghost wb-prompt-undo"
+            data-tip="撤销清空|放回刚才清空的提示词"
+            onClick={clearer.restore}
+          >
+            <Undo2 />
+            <span>撤销</span>
+          </button>
+        ) : null}
+      </div>
       {canRevertTranslation ? (
         <div className="wb-tr-revert">
           <button
