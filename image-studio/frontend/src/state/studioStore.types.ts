@@ -325,6 +325,8 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState,
   appUpdateStatus: AppUpdateStatus;
   // 用户手动检查更新时为 true，用于按钮的加载状态。
   appUpdateChecking: boolean;
+  // 点了“立即更新 / 立即安装”后先确认一次最新版本，确认期间为 true，用于按钮的加载状态。
+  appUpdatePreparing: boolean;
   // 启动时和运行期间是否自动检查更新；关闭后只能在设置里手动检查。
   autoCheckAppUpdates: boolean;
   // Android 的配置备份（Documents/ImageStudio），卸载重装后可以从这里恢复。

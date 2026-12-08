@@ -190,7 +190,8 @@ IMAGE_STUDIO_ANDROID_DEVICE_SMOKE=1 node scripts/verify-local-android-shell.mjs
    - macOS、Linux 压缩包：安装后应用自动重启。
    - Android：交给系统安装界面确认；第一次更新需要允许 Image Studio 安装应用，装完后手动重新打开。
 3. 重新打开后确认版本号已经更新，并看到更新成功的提示。
-4. Android 配置备份：保存几条上游配置后，确认 `Documents/ImageStudio/image-studio-config.json` 已经生成；卸载重装，在首页或 **设置 → 配置备份** 点「从备份恢复」并选中这个文件。
+4. 跨版本更新：更新窗口开着（或者安装包已经下好）的时候又发布了更新的版本，再点「立即更新」或「立即安装」。按钮先显示「正在确认最新版本…」，然后窗口换成最新版本，下载并安装的也是最新版本，装完不会再提示更新。
+5. Android 配置备份：保存几条上游配置后，确认 `Documents/ImageStudio/image-studio-config.json` 已经生成；卸载重装，在首页或 **设置 → 配置备份** 点「从备份恢复」并选中这个文件。
 
 ### 通过标准
 

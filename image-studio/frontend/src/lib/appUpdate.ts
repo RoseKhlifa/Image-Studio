@@ -16,6 +16,17 @@ export function hasRealAppUpdate(currentVersion: string, latestVersion: string, 
   return true;
 }
 
+// 比较两个版本号，只看 x.y.z：a 更新返回 1，更旧返回 -1，一样或认不出来返回 0。
+export function compareAppVersions(a: string, b: string): number {
+  const left = semverCore(a).split(".").map(Number);
+  const right = semverCore(b).split(".").map(Number);
+  if (left.length !== 3 || right.length !== 3) return 0;
+  for (let index = 0; index < 3; index += 1) {
+    if (left[index] !== right[index]) return left[index] > right[index] ? 1 : -1;
+  }
+  return 0;
+}
+
 export function normalizeAppUpdateInfo(raw: unknown): AppUpdateInfo | null {
   if (!raw || typeof raw !== "object") return null;
   const fields = raw as Record<string, unknown>;

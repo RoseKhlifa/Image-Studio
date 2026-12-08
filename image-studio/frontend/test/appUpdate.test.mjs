@@ -27,6 +27,18 @@ test("newer patch release still counts as update", () => {
   assert.equal(normalized.hasUpdate, true);
 });
 
+test("versions compare by number, not as text", () => {
+  assert.equal(appUpdate.compareAppVersions("1.9.1", "1.9.0"), 1);
+  assert.equal(appUpdate.compareAppVersions("1.9.0", "1.10.0"), -1);
+  assert.equal(appUpdate.compareAppVersions("v2.0.0", "1.99.99"), 1);
+  assert.equal(appUpdate.compareAppVersions("1.9.1", "v1.9.1"), 0);
+  // 只看 x.y.z：同一版本的 CI 构建算一样。
+  assert.equal(appUpdate.compareAppVersions("1.9.1-ci.3.1+abc", "1.9.1"), 0);
+  // 认不出来的不算新也不算旧。
+  assert.equal(appUpdate.compareAppVersions("", "1.9.1"), 0);
+  assert.equal(appUpdate.compareAppVersions("latest", "1.9.1"), 0);
+});
+
 test("manifest updates keep the in-app install fields", () => {
   const normalized = appUpdate.normalizeAppUpdateInfo({
     currentVersion: "1.3.6",

@@ -43,6 +43,8 @@ Windows 用户需要额外注意：Actions 里的 CI artifact 如果没有经过
 
 从 v1.4.0 起，下面这些安装方式可以在应用内下载并安装新版本。安装前会校验更新清单的签名和安装包的 SHA-256，校验不通过不会安装。
 
+点「立即更新」或「立即安装」时会先再确认一次最新版本：弹窗打开以后又发了新版本，或者下好的安装包已经不是最新的，会直接换成最新版本，不用先装旧的再更新一次。
+
 - Windows 安装器版(`windows-installer.exe`)
 - Windows 裸 `exe`，以及便携 Fixed WebView2 包里的 `exe`(更新时只替换 `exe`，`WebView2FixedRuntime/` 保持不变)
 - macOS `.app`
