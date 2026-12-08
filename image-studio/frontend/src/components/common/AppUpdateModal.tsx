@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { CircleCheck, Download, ExternalLink, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
 import { Modal } from "./Modal";
-import { RELEASE_NOTE_LANGUAGE_OPTIONS, ReleaseNotes, useReleaseNotesLanguage } from "./ReleaseNotes";
+import { ReleaseNotes, ReleaseNotesLanguageToggle, useReleaseNotesLanguage } from "./ReleaseNotes";
 import { useReleaseHistory } from "./useReleaseHistory";
 import { OpenExternalURL, canReadAppReleaseHistory } from "../../platform/runtime/host";
 import { useStudioStore } from "../../state/studioStore";
@@ -162,29 +162,7 @@ export function AppUpdateModal() {
               {entries.length > 1 && <span className="font-normal text-zinc-400 dark:text-zinc-500"> · 包含 {entries.length} 个版本</span>}
             </div>
             <div className="flex items-center gap-3">
-              {bilingual && (
-                <div role="group" aria-label="更新内容的语言" className="flex items-center gap-0.5 rounded-full bg-black/[0.05] p-0.5 dark:bg-white/[0.08]">
-                  {RELEASE_NOTE_LANGUAGE_OPTIONS.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      aria-pressed={shownLang === option.value}
-                      onClick={() => setNotesLang(option.value)}
-                      className="focus-ring rounded-full"
-                    >
-                      <span
-                        className={`block rounded-full px-2.5 py-0.5 text-[11.5px] ${
-                          shownLang === option.value
-                            ? "bg-[var(--surface)] font-medium text-zinc-900 shadow-sm dark:text-zinc-100"
-                            : "text-zinc-500 dark:text-zinc-400"
-                        }`}
-                      >
-                        {option.label}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
+              {bilingual && <ReleaseNotesLanguageToggle value={shownLang} onChange={setNotesLang} />}
               {update.releaseURL && (
                 <a
                   href={update.releaseURL}

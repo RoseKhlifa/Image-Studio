@@ -58,6 +58,40 @@ export const RELEASE_NOTE_LANGUAGE_OPTIONS: Array<{ value: ReleaseNoteLanguage; 
   { value: "en", label: "English" },
 ];
 
+// 旧界面和 Android 的中文 / English 切换，更新窗口和版本历史窗口共用。
+// 全局样式会重置按钮的内边距和背景，所以这些写在内层 span 上。
+export function ReleaseNotesLanguageToggle({
+  value,
+  onChange,
+}: {
+  value: ReleaseNoteLanguage;
+  onChange: (next: ReleaseNoteLanguage) => void;
+}) {
+  return (
+    <div role="group" aria-label="更新内容的语言" className="flex items-center gap-0.5 rounded-full bg-black/[0.05] p-0.5 dark:bg-white/[0.08]">
+      {RELEASE_NOTE_LANGUAGE_OPTIONS.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={value === option.value}
+          onClick={() => onChange(option.value)}
+          className="focus-ring rounded-full"
+        >
+          <span
+            className={`block rounded-full px-2.5 py-0.5 text-[11.5px] ${
+              value === option.value
+                ? "bg-[var(--surface)] font-medium text-zinc-900 shadow-sm dark:text-zinc-100"
+                : "text-zinc-500 dark:text-zinc-400"
+            }`}
+          >
+            {option.label}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 const HEADING_CLASS_NAMES = {
   1: "text-[14px] text-zinc-900 dark:text-zinc-100",
   2: "text-[13px] text-zinc-900 dark:text-zinc-100",
