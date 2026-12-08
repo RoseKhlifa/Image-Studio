@@ -91,3 +91,17 @@ test("update notes start with the latest release and add the skipped versions fr
   const behind = normalizeAppReleaseHistory({ releases: ["1.9.0", "1.8.1"].map((v) => entry(v)) }).releases;
   assert.deepEqual(updateNotesEntries(latest, "1.8.0", behind).map((item) => item.version), ["1.9.1", "1.9.0", "1.8.1"]);
 });
+
+test("the history window opens the installed version, or the newest when it is not listed", async () => {
+  const { defaultOpenRelease, isInstalledRelease } = await import("../src/lib/releaseHistory.ts");
+  const { releases } = normalizeAppReleaseHistory({ releases: ["1.9.1", "1.9.0", "1.8.1"].map((v) => entry(v)) });
+  assert.equal(defaultOpenRelease(releases, "1.9.0"), "1.9.0");
+  // CI 构建算作它的正式版本。
+  assert.equal(defaultOpenRelease(releases, "1.9.0-ci.3.1+abc"), "1.9.0");
+  assert.equal(defaultOpenRelease(releases, "2.0.0-dev"), "1.9.1");
+  assert.equal(defaultOpenRelease(releases, ""), "1.9.1");
+  assert.equal(defaultOpenRelease([], "1.9.0"), "");
+  assert.equal(isInstalledRelease("1.9.1", "v1.9.1"), true);
+  assert.equal(isInstalledRelease("1.9.1", "1.9.0"), false);
+  assert.equal(isInstalledRelease("1.9.1", "dev"), false);
+});

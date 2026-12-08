@@ -42,6 +42,21 @@ export function releasesBetween(releases: readonly AppReleaseEntry[], currentVer
   );
 }
 
+// 读不到版本历史时让用户去这里看。
+export const RELEASES_PAGE_URL = "https://github.com/RoseKhlifa/Image-Studio/releases";
+
+// 是不是装着的这个版本；CI 构建（1.9.1-ci.3+abc）算作它的正式版本。
+export function isInstalledRelease(version: string, currentVersion: string): boolean {
+  const current = semverCore(currentVersion);
+  return current !== "" && semverCore(version) === current;
+}
+
+// 版本历史窗口打开时展开的版本：装着的那个；它不在列表里（比如开发版）就展开最新的。
+export function defaultOpenRelease(releases: readonly AppReleaseEntry[], currentVersion: string): string {
+  const installed = releases.find((release) => isInstalledRelease(release.version, currentVersion));
+  return (installed ?? releases[0])?.version ?? "";
+}
+
 export type UpdateNotesEntry = {
   version: string;
   publishedAt: string;
