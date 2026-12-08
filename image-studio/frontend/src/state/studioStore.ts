@@ -991,6 +991,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   appUpdateModalOpen: false,
   appUpdateStatus: { ...IDLE_APP_UPDATE_STATUS },
   appUpdateChecking: false,
+  appUpdatePreparing: false,
   autoCheckAppUpdates: readAutoCheckAppUpdates(),
   configBackup: { ...INITIAL_CONFIG_BACKUP_STATE },
   autoBackupConfig: readAutoBackupConfig(),
