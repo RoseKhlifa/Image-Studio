@@ -31,6 +31,7 @@ import { AndroidPhoneSourceSection } from "./AndroidPhoneSourceSection";
 import { AndroidPromptTemplateModal } from "./AndroidPromptTemplateModal";
 import { PromptTemplateManagerModal } from "../../components/panel/PromptTemplateManagerModal";
 import { ParameterPresetsSection } from "../../components/panel/ParameterPresetsSection";
+import { PromptClearButton } from "../../components/panel/PromptClearButton";
 import {
   buildAndroidAspectSizeSelection,
   buildAndroidResolutionSizeSelection,
@@ -331,7 +332,10 @@ export function AndroidPhoneComposePanel({
         </div>
         <div className="android-phone-prompt-head">
           <label className="android-phone-kicker">{mode === "edit" ? "修改要求" : "提示词"}</label>
-          <span className="font-mono-token text-[11px] text-zinc-400 dark:text-zinc-500">{promptLen}</span>
+          <span className="prompt-head-end">
+            <span className="font-mono-token text-[11px] text-zinc-400 dark:text-zinc-500">{promptLen}</span>
+            <PromptClearButton />
+          </span>
         </div>
         <textarea
           value={prompt}
