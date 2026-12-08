@@ -42,6 +42,7 @@ image-studio/
 - `paths.go`:输出目录、imports 目录、文件名。
 - `credentials.go`:系统安全存储。
 - `app_update*.go`:应用内更新：检查更新、下载并校验安装包，按安装方式(Windows 安装版 / 便携版、macOS、Linux)安装并重启；带平台后缀的文件是各平台实现。
+- `app_release_history.go`:读签名的版本历史(全部正式版本的更新说明)，给更新窗口和「版本历史」窗口用，结果留 10 分钟。
 - `library.go`、`library/`:本地数据库(SQLite)，保存历史记录和设置，格式见[本地数据格式](./local-data.md)。
 - `storage.go`:数据目录和输出目录所在磁盘的剩余空间。
 
@@ -120,7 +121,7 @@ shared/
 
 - `kernel/`:请求模型相关的 JavaScript 与 TypeScript 类型，供前端远程内核、Cloudflare Worker 和测试复用。
 - `compat-go/`:Wails 桌面端与 Gio 客户端共用的状态格式(设置、上游配置、历史)，保存在数据根目录的 `compat/state.json`。`image-studio/go.mod` 和 `gio-client/go.mod` 都通过 `replace` 引用它。
-- `updater-go/`:应用内更新的公共逻辑：拉取更新清单、校验签名、比较版本、下载安装包，由 `image-studio/backend/app_update*.go` 使用。`cmd/update-manifest/` 是发版时生成、签名和校验更新清单的命令行工具，由 `mirror-release-r2.yml` 调用。
+- `updater-go/`:应用内更新的公共逻辑：拉取更新清单和版本历史、校验签名、比较版本、下载安装包，由 `image-studio/backend/app_update*.go` 和 `app_release_history.go` 使用。`cmd/update-manifest/` 是发版时生成、签名和校验更新清单与版本历史的命令行工具，由 `mirror-release-r2.yml` 调用。
 
 ## `cloudflare-worker/`
 
@@ -151,7 +152,7 @@ android-shell/
 Gradle 构建时执行前端 `build:android`，把 `image-studio/frontend/dist/` 拷贝进 APK assets。运行时:
 
 - WebView 承载 React 前端。
-- `AndroidImageStudioBridge` 向 JS 暴露图片选择、MediaStore 保存、历史导入导出、native HTTP、应用内更新、配置备份、震动、全屏等能力。应用内更新由 `AppUpdate*.kt` 和 `UpdateDownloader.kt` 实现，配置备份由 `ConfigBackupStore.kt` 实现。
+- `AndroidImageStudioBridge` 向 JS 暴露图片选择、MediaStore 保存、历史导入导出、native HTTP、应用内更新、配置备份、震动、全屏等能力。应用内更新由 `AppUpdate*.kt` 和 `UpdateDownloader.kt` 实现，版本历史由 `AppReleaseHistory.kt` 解析，配置备份由 `ConfigBackupStore.kt` 实现。
 - 前端根据窗口尺寸切换 phone / pad 壳层。
 - 不使用 Wails Go backend；生成链路走前端远程内核和 Android native HTTP。
 
@@ -189,7 +190,7 @@ Gradle 构建时执行前端 `build:android`，把 `image-studio/frontend/dist/`
 - `.github/workflows/verify-platform-kernel.yml`:自动化验证本地可证明部分。
 - `.github/workflows/verify-issue-close-tooling.yml`:手动触发 issue 关单工具链验证。
 - `.github/workflows/live-verify-platform-kernel.yml`:手动触发真实上游验证。
-- `.github/workflows/mirror-release-r2.yml`:Release 发布后把安装包镜像到 Cloudflare R2，并生成、签名、发布应用内更新清单。
+- `.github/workflows/mirror-release-r2.yml`:Release 发布后把安装包镜像到 Cloudflare R2，并生成、签名、发布应用内更新清单和版本历史。
 - `.github/workflows/windows-portable-fixed-webview.yml`:手动触发，构建内置 Fixed WebView2 的 Windows 便携包。
 
 ## 维护约束
