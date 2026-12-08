@@ -25,6 +25,8 @@ export function AppUpdateModal() {
   const startUpdate = useStudioStore((state) => state.startAppUpdate);
   const cancelUpdate = useStudioStore((state) => state.cancelAppUpdate);
   const installUpdate = useStudioStore((state) => state.installAppUpdate);
+  // 点了更新 / 安装以后先确认一次最新版本，确认期间主按钮转圈。
+  const preparing = useStudioStore((state) => state.appUpdatePreparing);
   const pushToast = useStudioStore((state) => state.pushToast);
   const { usesFluentUI } = usePlatform();
   // 双语的更新说明一次只显示一种语言，选过的语言记在本机。
@@ -53,6 +55,11 @@ export function AppUpdateModal() {
   const details = [releaseDate && `发布于 ${releaseDate}`, packageSize && `安装包 ${packageSize}`].filter(Boolean).join(" · ");
   const shownLang = notes.bilingual ? notesLang : "zh";
   const hasNotes = notes.zh.length > 0;
+  const confirming = (
+    <>
+      <LoaderCircle className="h-4 w-4 animate-spin" /> 正在确认最新版本…
+    </>
+  );
 
   // 安装中不再提供按钮，进度区已经说明应用即将关闭。
   let actions: ReactNode = null;
@@ -77,9 +84,13 @@ export function AppUpdateModal() {
     actions = (
       <>
         <DialogButton onClick={dismiss}>稍后</DialogButton>
-        <DialogButton primary onClick={() => void installUpdate()}>
-          {progress.error ? <RotateCw className="h-4 w-4" /> : <CircleCheck className="h-4 w-4" />}
-          {progress.error ? "重试安装" : android ? "立即安装" : "立即安装并重启"}
+        <DialogButton primary disabled={preparing} onClick={() => void installUpdate()}>
+          {preparing ? confirming : (
+            <>
+              {progress.error ? <RotateCw className="h-4 w-4" /> : <CircleCheck className="h-4 w-4" />}
+              {progress.error ? "重试安装" : android ? "立即安装" : "立即安装并重启"}
+            </>
+          )}
         </DialogButton>
       </>
     );
@@ -88,8 +99,8 @@ export function AppUpdateModal() {
       <>
         <DialogButton onClick={dismiss}>取消</DialogButton>
         <DialogButton onClick={() => openURL(update.releaseURL)}>前往下载</DialogButton>
-        <DialogButton primary onClick={() => void startUpdate()}>
-          <RotateCw className="h-4 w-4" /> 重试
+        <DialogButton primary disabled={preparing} onClick={() => void startUpdate()}>
+          {preparing ? confirming : <><RotateCw className="h-4 w-4" /> 重试</>}
         </DialogButton>
       </>
     );
@@ -101,8 +112,8 @@ export function AppUpdateModal() {
       <>
         <DialogButton onClick={dismiss}>取消</DialogButton>
         {!update.required && <DialogButton onClick={skipVersion}>跳过此版本</DialogButton>}
-        <DialogButton primary onClick={() => void startUpdate()}>
-          <Download className="h-4 w-4" /> 立即更新
+        <DialogButton primary disabled={preparing} onClick={() => void startUpdate()}>
+          {preparing ? confirming : <><Download className="h-4 w-4" /> 立即更新</>}
         </DialogButton>
       </>
     );
@@ -200,10 +211,12 @@ export function AppUpdateModal() {
 // 背景和圆角交给平台按钮类，内边距、字号和颜色写在内层 span 上。
 function DialogButton({
   primary = false,
+  disabled = false,
   onClick,
   children,
 }: {
   primary?: boolean;
+  disabled?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -212,7 +225,8 @@ function DialogButton({
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex min-h-[34px] items-center justify-center ${
+      disabled={disabled}
+      className={`inline-flex min-h-[34px] items-center justify-center disabled:cursor-default disabled:opacity-60 ${
         usesFluentUI ? "rounded-[8px]" : "rounded-full"
       } ${primary ? "liquid-primary-button" : "platform-action-btn ring-1 ring-inset ring-black/[0.1] dark:ring-white/[0.12]"}`}
     >
