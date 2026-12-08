@@ -28,6 +28,7 @@ export function WbAppUpdateDialog() {
     appUpdate: update,
     appUpdateModalOpen: open,
     appUpdateStatus: status,
+    appUpdatePreparing: preparing,
     dismissAppUpdateModal: dismiss,
     ignoreAppUpdate: ignore,
     startAppUpdate: startUpdate,
@@ -38,6 +39,7 @@ export function WbAppUpdateDialog() {
     "appUpdate",
     "appUpdateModalOpen",
     "appUpdateStatus",
+    "appUpdatePreparing",
     "dismissAppUpdateModal",
     "ignoreAppUpdate",
     "startAppUpdate",
@@ -70,6 +72,12 @@ export function WbAppUpdateDialog() {
   const packageSize = formatUpdateSize(update.downloadSize);
   const shownLang = notes.bilingual ? notesLang : "zh";
   const shownNotes = notes[shownLang];
+  // 点了更新 / 安装以后先确认一次最新版本，确认期间主按钮转圈。
+  const confirming = (
+    <>
+      <LoaderCircle className="wb-sm wb-spin" />正在确认最新版本…
+    </>
+  );
 
   // 安装中不再提供按钮，进度区已经说明应用即将关闭。
   let actions: ReactNode = null;
@@ -93,9 +101,13 @@ export function WbAppUpdateDialog() {
   } else if (phase === "ready") {
     actions = (
       <>
-        <button type="button" className="wb-btn-primary is-plain" onClick={() => void installUpdate()}>
-          {progress.error ? <RotateCw className="wb-sm" /> : <CircleCheck className="wb-sm" />}
-          {progress.error ? "重试安装" : android ? "立即安装" : "立即安装并重启"}
+        <button type="button" className="wb-btn-primary is-plain" disabled={preparing} onClick={() => void installUpdate()}>
+          {preparing ? confirming : (
+            <>
+              {progress.error ? <RotateCw className="wb-sm" /> : <CircleCheck className="wb-sm" />}
+              {progress.error ? "重试安装" : android ? "立即安装" : "立即安装并重启"}
+            </>
+          )}
         </button>
         <button type="button" className="wb-btn" onClick={dismiss}>稍后</button>
       </>
@@ -103,8 +115,8 @@ export function WbAppUpdateDialog() {
   } else if (phase === "error") {
     actions = (
       <>
-        <button type="button" className="wb-btn-primary is-plain" onClick={() => void startUpdate()}>
-          <RotateCw className="wb-sm" />重试
+        <button type="button" className="wb-btn-primary is-plain" disabled={preparing} onClick={() => void startUpdate()}>
+          {preparing ? confirming : <><RotateCw className="wb-sm" />重试</>}
         </button>
         <button type="button" className="wb-btn" onClick={() => openURL(update.releaseURL)}>前往下载</button>
         <button type="button" className="wb-btn" onClick={dismiss}>取消</button>
@@ -116,8 +128,8 @@ export function WbAppUpdateDialog() {
   } else {
     actions = (
       <>
-        <button type="button" className="wb-btn-primary is-plain" onClick={() => void startUpdate()}>
-          <Download className="wb-sm" />立即更新
+        <button type="button" className="wb-btn-primary is-plain" disabled={preparing} onClick={() => void startUpdate()}>
+          {preparing ? confirming : <><Download className="wb-sm" />立即更新</>}
         </button>
         {!update.required && <button type="button" className="wb-btn" onClick={skipVersion}>跳过此版本</button>}
         <button type="button" className="wb-btn" onClick={dismiss}>取消</button>
