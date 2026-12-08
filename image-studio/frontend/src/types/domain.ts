@@ -397,6 +397,22 @@ export interface AppUpdateInfo {
 
 export type AppUpdateSource = "manifest" | "github" | "";
 
+// 版本历史里的一个版本（签名的 changelog.json，新的在前）。
+export interface AppReleaseEntry {
+  version: string;
+  tag: string;
+  // 发布标题，例如“v1.9.1 — 一键清空提示词 / Clear the prompt in one click”。
+  title: string;
+  publishedAt: string;
+  body: string;
+  releaseURL: string;
+}
+
+export interface AppReleaseHistory {
+  currentVersion: string;
+  releases: AppReleaseEntry[];
+}
+
 export type AppUpdatePhase = "idle" | "downloading" | "ready" | "installing" | "error";
 
 // 应用内更新的下载 / 安装进度，由后端 app-update:status 事件推送。

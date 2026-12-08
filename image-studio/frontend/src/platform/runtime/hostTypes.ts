@@ -202,6 +202,20 @@ export type AppUpdateOutcomeLike = {
   renamedTo?: string;
 };
 
+export type AppReleaseEntryLike = {
+  version?: string;
+  tag?: string;
+  title?: string;
+  publishedAt?: string;
+  body?: string;
+  releaseURL?: string;
+};
+
+export type AppReleaseHistoryLike = {
+  currentVersion?: string;
+  releases?: AppReleaseEntryLike[];
+};
+
 export type ConfigBackupInfoLike = {
   // 现在能不能写备份（Android 9 要先选择备份保存的位置）。
   supported?: boolean;
