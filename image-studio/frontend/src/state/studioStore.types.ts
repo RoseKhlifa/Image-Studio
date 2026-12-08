@@ -411,6 +411,13 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState,
   promptTranslation: PromptTranslation | null;
   translatePrompt: () => Promise<void>;
   restorePromptTranslation: () => void;
+  // 一键清空提示词：清掉前的原文。输入框还空着时能撤销，一有新内容就作废
+  // （见 lib/promptClear.ts）。只在这次运行里有效，不存盘。
+  promptBeforeClear: string | null;
+  // before 是清空前的提示词。桌面上输入框先用浏览器的删除命令清掉（这样 Ctrl+Z
+  // 还能撤回），那时 store 里已经是空的，原文要由调用方传进来；不传就取当前的。
+  clearPrompt: (before?: string) => void;
+  restoreClearedPrompt: () => void;
   upstreamModalOpen: boolean;
   upstreamReturnTarget: "app" | "settings";
   openUpstreamConfig: (returnTarget?: "app" | "settings") => void;
