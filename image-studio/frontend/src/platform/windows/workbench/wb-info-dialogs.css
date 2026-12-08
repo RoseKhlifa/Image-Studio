@@ -21,6 +21,20 @@
   border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
 }
 .wb-upd-blank { margin: 0; font-size: 12.5px; line-height: 1.7; color: var(--fg-3); }
+.wb-upd-span { font-weight: 400; color: var(--fg-3); }
+
+/* 跨了几个版本：每个版本一段，版本号那一行滚动时贴在顶上，看得出正在读哪个版本。
+   负的外边距让标题行铺满说明框的内边距，背景盖住滚过去的内容。 */
+.wb-upd-rel + .wb-upd-rel { margin-top: 18px; }
+.wb-upd-rel-h {
+  position: sticky; top: -14px; z-index: 1; display: flex; align-items: center; gap: 8px;
+  margin: -14px -16px 12px; padding: 14px 16px 8px; min-height: 28px;
+  background: var(--win); border-bottom: 1px solid var(--line);
+  font-size: 13px; font-weight: 600; color: var(--fg);
+}
+.wb-upd-rel + .wb-upd-rel > .wb-upd-rel-h { margin-top: 0; padding-top: 8px; top: -14px; }
+.wb-upd-rel-date { font-size: 11.5px; font-weight: 400; color: var(--fg-3); }
+.wb-upd-rel-link.wb-icon-btn { width: 24px; height: 24px; margin: -2px 0 -2px auto; color: var(--fg-3); }
 
 /* WbReleaseNotes：引言、带图标的分节、圆点列表和缩进的子项。
    行内的 code / strong / a 来自共用的 renderReleaseNoteInlines，带着 Tailwind 类；
