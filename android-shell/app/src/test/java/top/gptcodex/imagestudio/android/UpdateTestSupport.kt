@@ -66,6 +66,32 @@ internal fun testManifestJson(
     return manifest.toString()
 }
 
+/** A valid changelog entry for version, with every optional field filled in. */
+internal fun testChangelogRelease(version: String): JSONObject = JSONObject()
+    .put("version", version)
+    .put("tag", "v$version")
+    .put("title", "v$version — 更新 / Update")
+    .put("pubDate", "2026-12-03T08:00:00Z")
+    .put("notes", "## v$version\n\n- notes")
+    .put("releasePage", "https://github.com/RoseKhlifa/Image-Studio/releases/tag/v$version")
+
+/** A changelog listing releases, as JSON text. An entry that is not a JSONObject is written as it is. */
+internal fun testChangelogJson(
+    releases: List<Any>,
+    channel: String = UPDATE_CHANNEL_STABLE,
+    product: String = UPDATE_PRODUCT,
+    schema: Int = 1,
+): String = JSONObject()
+    .put("schema", schema)
+    .put("product", product)
+    .put("channel", channel)
+    .put("releases", JSONArray(releases))
+    .toString()
+
+/** A valid changelog for these versions, newest first or not. */
+internal fun testChangelogJson(vararg versions: String): String =
+    testChangelogJson(versions.map(::testChangelogRelease))
+
 /** Serves fixed bodies by path; anything else is a 404. Range requests are honoured. */
 internal class TestUpdateServer {
     private val server = MockWebServer()
@@ -119,6 +145,9 @@ internal class TestUpdateServer {
         put(path, data)
         put("$path.sig", signer.sign(data))
     }
+
+    /** Publishes a signed changelog the same way. */
+    fun putChangelog(path: String, json: String, signer: TestManifestSigner) = putManifest(path, json, signer)
 
     fun source(name: String, path: String) = ManifestSource(name, url(path), url("$path.sig"))
 

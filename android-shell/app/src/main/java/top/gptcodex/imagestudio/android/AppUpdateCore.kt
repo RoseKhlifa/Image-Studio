@@ -21,7 +21,7 @@ internal const val UPDATE_KIND_ANDROID = "android"
 internal const val MAX_MANIFEST_BYTES = 1 shl 20
 internal const val MAX_SIGNATURE_BYTES = 4 shl 10
 private const val MAX_FILE_SIZE = 2L shl 30
-private const val MAX_NOTES_BYTES = 256 shl 10
+internal const val MAX_NOTES_BYTES = 256 shl 10
 
 // The same public keys as shared/updater-go/keys.go; a unit test checks that
 // they match. The private halves never enter the repository.
