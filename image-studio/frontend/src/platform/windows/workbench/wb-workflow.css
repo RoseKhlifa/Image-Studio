@@ -172,9 +172,9 @@
 @media (max-width: 1040px) {
   .wb-scn-card:nth-child(3) { display: none; }
 }
-/* 窗口矮的时候空状态本来就紧张（一言是贴着底边绝对定位的），
-   卡片让位给上面的说明，场景入口还在输入框的模板里。 */
-@media (max-height: 760px) {
+/* 空状态矮的时候（窗口矮，或者输入框拉高了）卡片先让位给上面的说明，场景入口还在
+   输入框的模板里。量的是空状态自己的内容高度：整套连名句要 425px 左右。 */
+@container wb-empty (max-height: 430px) {
   .wb-scn-cards, .wb-scn-more { display: none; }
 }
 @media (max-width: 520px) {
