@@ -1,6 +1,7 @@
 package top.gptcodex.imagestudio.android
 
 import okhttp3.OkHttpClient
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -35,6 +36,7 @@ internal const val APP_UPDATE_INSTALLER_MESSAGE = "无法打开系统安装界�
 
 private const val CANCEL_WAIT_MS = 5_000L
 private const val OUTCOME_MAX_AGE_MS = 14L * 24 * 60 * 60 * 1000
+private const val RELEASE_HISTORY_MAX_AGE_MS = 10L * 60 * 1000
 
 /** The update state shown by the update dialog. */
 internal data class AppUpdateStatus(
@@ -171,6 +173,7 @@ internal class AppUpdateManager(
     private val client: OkHttpClient,
     private val sources: List<ManifestSource> = defaultManifestSources(),
     private val keys: List<PublicKey> = trustedUpdateKeys,
+    private val changelogSources: List<ManifestSource> = defaultChangelogSources(),
 ) {
     private class Offer(val currentVersion: String, val version: String, val file: UpdateFile, val urls: List<String>)
 
@@ -181,6 +184,12 @@ internal class AppUpdateManager(
     private var downloader: UpdateDownloader? = null
     private var downloadThread: Thread? = null
     private var awaitingInstallPermission = false
+
+    // The release history is only read by the user, so a short-lived copy
+    // spares the sources when the page is opened again.
+    private val historyLock = Any()
+    private var history: List<ChangelogRelease>? = null
+    private var historyFetchedAt = 0L
 
     /** Receives every status change; the page that is showing sets it. */
     @Volatile
@@ -260,6 +269,45 @@ internal class AppUpdateManager(
         }
         changed?.let(::emit)
     }
+
+    /**
+     * Every release published on the channel, newest first, for the release
+     * notes between two versions and the version history page. The list is
+     * kept for a few minutes so reopening the page costs nothing.
+     */
+    fun releaseHistory(): JSONObject {
+        val cached = synchronized(historyLock) {
+            history?.takeIf { platform.now() - historyFetchedAt in 0 until RELEASE_HISTORY_MAX_AGE_MS }
+        }
+        if (cached != null) return releaseHistoryJson(cached)
+        val fetched = ChangelogFetcher(client, appUpdateUserAgent(currentVersionText()), keys).fetch(changelogSources)
+        synchronized(historyLock) {
+            history = fetched.releases
+            historyFetchedAt = platform.now()
+        }
+        return releaseHistoryJson(fetched.releases)
+    }
+
+    // The field names are the ones a check already reports, so the same code
+    // renders a release from either.
+    private fun releaseHistoryJson(releases: List<ChangelogRelease>): JSONObject {
+        val array = JSONArray()
+        for (release in releases) {
+            val entry = JSONObject()
+                .put("version", release.versionText)
+                .put("tag", release.tag)
+                .put("releaseURL", release.releasePage)
+            if (release.title.isNotEmpty()) entry.put("title", release.title)
+            if (release.pubDate.isNotEmpty()) entry.put("publishedAt", release.pubDate)
+            if (release.notes.isNotEmpty()) entry.put("body", release.notes)
+            array.put(entry)
+        }
+        return JSONObject().put("currentVersion", currentVersionText()).put("releases", array)
+    }
+
+    // A version the client cannot parse is still worth showing as it is.
+    private fun currentVersionText(): String =
+        SemVer.parse(platform.currentVersion)?.toString() ?: platform.currentVersion
 
     /**
      * Downloads the update offered by the last check in the background;

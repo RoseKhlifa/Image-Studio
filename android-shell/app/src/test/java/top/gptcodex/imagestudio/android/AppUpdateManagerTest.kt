@@ -1,6 +1,7 @@
 package top.gptcodex.imagestudio.android
 
 import okhttp3.OkHttpClient
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -14,6 +15,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import java.util.Collections
 
 private const val RELEASE_CERT = "d89cc157892f21d2710964f94af73f64452db81bdb7624949eef3ebdb8706af7"
@@ -81,6 +83,7 @@ class AppUpdateManagerTest {
         OkHttpClient(),
         listOf(server.source("r2", "/stable/manifest.json")),
         listOf(signer.publicKey),
+        listOf(server.source("r2", "/stable/changelog.json")),
     ).also { it.statusListener = { status -> statuses += status } }
 
     private fun apkPath(version: String) = "/releases/v$version/image-studio-$version-android-release.apk"
@@ -92,6 +95,8 @@ class AppUpdateManagerTest {
         server.putManifest("/stable/manifest.json", manifest, signer)
         server.put(apkPath(version), body)
     }
+
+    private fun publishChangelog(json: String) = server.putChangelog("/stable/changelog.json", json, signer)
 
     private fun waitFor(description: String, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 10_000
@@ -344,6 +349,66 @@ class AppUpdateManagerTest {
         awaitPhase(AppUpdatePhase.READY)
         assertTrue(packageFile("1.4.2").isFile)
         assertFalse("packages of other versions are removed", packageFile("1.4.1").parentFile!!.exists())
+    }
+
+    @Test
+    fun releaseHistoryReportsEveryReleaseWithTheFieldsACheckUses() {
+        publishChangelog(
+            testChangelogJson(
+                listOf(
+                    testChangelogRelease("1.4.1"),
+                    testChangelogRelease("1.5.0"),
+                    // Only a version, so the empty fields are left out.
+                    JSONObject().put("version", "1.4.0").put("tag", "v1.4.0"),
+                ),
+            ),
+        )
+        val history = manager.releaseHistory()
+        assertEquals("1.4.0", history.getString("currentVersion"))
+        val releases = history.getJSONArray("releases")
+        assertEquals(3, releases.length())
+        assertEquals(
+            listOf("1.5.0", "1.4.1", "1.4.0"),
+            (0 until releases.length()).map { releases.getJSONObject(it).getString("version") },
+        )
+
+        val newest = releases.getJSONObject(0)
+        assertEquals("v1.5.0", newest.getString("tag"))
+        assertEquals("v1.5.0 — 更新 / Update", newest.getString("title"))
+        assertEquals("2026-12-03T08:00:00Z", newest.getString("publishedAt"))
+        assertEquals("## v1.5.0\n\n- notes", newest.getString("body"))
+        assertEquals("https://github.com/RoseKhlifa/Image-Studio/releases/tag/v1.5.0", newest.getString("releaseURL"))
+
+        val bare = releases.getJSONObject(2)
+        assertEquals("v1.4.0", bare.getString("tag"))
+        assertFalse(bare.has("title"))
+        assertFalse(bare.has("publishedAt"))
+        assertFalse(bare.has("body"))
+        assertEquals(RELEASES_PAGE_URL, bare.getString("releaseURL"))
+    }
+
+    @Test
+    fun releaseHistoryIsKeptForAWhileAndReportsWhyItFailed() {
+        publishChangelog(testChangelogJson("1.4.1", "1.4.0"))
+        assertEquals(2, manager.releaseHistory().getJSONArray("releases").length())
+        val fetched = server.requests.size
+
+        // The sources are left alone while the list is fresh.
+        server.remove("/stable/changelog.json")
+        server.remove("/stable/changelog.json.sig")
+        assertEquals(2, manager.releaseHistory().getJSONArray("releases").length())
+        assertEquals(fetched, server.requests.size)
+
+        // Ten minutes on it is fetched again, and now there is nothing to fetch.
+        platform.clock += 10L * 60 * 1000
+        try {
+            manager.releaseHistory()
+            fail("reported a history nobody published")
+        } catch (error: IOException) {
+            val message = error.message.orEmpty()
+            assertTrue(message, message.startsWith(APP_RELEASE_HISTORY_FAILURE))
+            assertTrue(message, message.contains("HTTP 404"))
+        }
     }
 
     @Test
