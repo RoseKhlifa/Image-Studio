@@ -42,6 +42,26 @@ export function releasesBetween(releases: readonly AppReleaseEntry[], currentVer
   );
 }
 
+export type UpdateNotesEntry = {
+  version: string;
+  publishedAt: string;
+  body: string;
+  releaseURL: string;
+};
+
+// 更新窗口按版本列出的更新说明。最新版本用这次检查拿到的说明（版本历史可能还没跟上），
+// 后面接上版本历史里装上的版本之后的那些。版本历史没读到时只有最新版本这一条。
+export function updateNotesEntries(
+  latest: UpdateNotesEntry,
+  currentVersion: string,
+  releases: readonly AppReleaseEntry[] | null,
+): UpdateNotesEntry[] {
+  const older = (releases ? releasesBetween(releases, currentVersion, latest.version) : [])
+    .filter((release) => compareAppVersions(release.version, latest.version) < 0)
+    .map(({ version, publishedAt, body, releaseURL }) => ({ version, publishedAt, body, releaseURL }));
+  return [latest, ...older];
+}
+
 // 标题里版本号后面的那句话，例如“一键清空提示词”。“中文 / English”拆成两半；
 // 只有中文的英文那边留空，只有英文的两边都用它。只写了版本号的标题两边都是空的。
 export function releaseTitleSummary(title: string, version: string): { zh: string; en: string } {

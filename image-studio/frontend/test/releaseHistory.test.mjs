@@ -6,6 +6,7 @@ const {
   normalizeAppReleaseHistory,
   releaseTitleSummary,
   releasesBetween,
+  updateNotesEntries,
 } = await import("../src/lib/releaseHistory.ts");
 
 function entry(version, extra = {}) {
@@ -75,4 +76,18 @@ test("a failed or empty history read is reported and retried next time", async (
   await assert.rejects(cache.get(), /没有读到版本历史/);
   answer = async () => ({ releases: [entry("1.9.1")] });
   assert.equal((await cache.get()).releases.length, 1);
+});
+
+test("update notes start with the latest release and add the skipped versions from the history", () => {
+  const latest = { version: "1.9.1", publishedAt: "2026-12-08T02:56:12Z", body: "from the manifest", releaseURL: "https://example.com/v1.9.1" };
+  const { releases } = normalizeAppReleaseHistory({ releases: ["1.9.1", "1.9.0", "1.8.1", "1.8.0", "1.7.1"].map((v) => entry(v)) });
+  const entries = updateNotesEntries(latest, "1.8.0", releases);
+  assert.deepEqual(entries.map((item) => item.version), ["1.9.1", "1.9.0", "1.8.1"]);
+  // 最新版本用这次检查拿到的说明。
+  assert.equal(entries[0].body, "from the manifest");
+  assert.equal(entries[1].body, "notes 1.9.0");
+  // 没读到版本历史，或者版本历史还没有最新版本时，照样有最新版本这一条。
+  assert.deepEqual(updateNotesEntries(latest, "1.8.0", null).map((item) => item.version), ["1.9.1"]);
+  const behind = normalizeAppReleaseHistory({ releases: ["1.9.0", "1.8.1"].map((v) => entry(v)) }).releases;
+  assert.deepEqual(updateNotesEntries(latest, "1.8.0", behind).map((item) => item.version), ["1.9.1", "1.9.0", "1.8.1"]);
 });
