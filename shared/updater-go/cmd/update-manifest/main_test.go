@@ -5,6 +5,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"os"
 	"path/filepath"
@@ -138,5 +139,143 @@ func TestCompareDecision(t *testing.T) {
 	}
 	if _, err := compareDecision("dev", manifestPath, sigPath, keys); err == nil {
 		t.Fatal("an invalid version must be an error")
+	}
+}
+
+func writeReleasesFile(t *testing.T, dir, name string, releases []updater.GitHubRelease) string {
+	t.Helper()
+	data, err := json.Marshal(releases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestChangelogBuildSignVerify(t *testing.T) {
+	dir := t.TempDir()
+	keyPath, _ := writeKey(t, dir)
+	pub := filepath.Join(dir, "key.pub.pem")
+	releasesPath := writeReleasesFile(t, dir, "releases.json", []updater.GitHubRelease{
+		{
+			TagName:     "v1.9.0",
+			Name:        "v1.9.0 — 快捷操作",
+			Body:        "## 更新内容\r\n\r\n- 队列\r\n",
+			PublishedAt: "2026-12-07T10:00:00+08:00",
+			HTMLURL:     "https://github.com/RoseKhlifa/Image-Studio/releases/tag/v1.9.0",
+		},
+		{
+			TagName:     "v1.9.1",
+			Name:        "v1.9.1 — 一键清空提示词",
+			Body:        "## 更新内容\r\n\r\n- 清空提示词\r\n",
+			PublishedAt: "2026-12-08T02:56:12Z",
+			HTMLURL:     "https://github.com/RoseKhlifa/Image-Studio/releases/tag/v1.9.1",
+		},
+		{TagName: "v2.0.0", Name: "draft", Draft: true},
+		{TagName: "v2.1.0", Name: "beta", Prerelease: true},
+		{TagName: "nightly", Name: "nightly"},
+	})
+
+	out := filepath.Join(dir, "update-changelog.json")
+	if err := runChangelog([]string{"--releases", releasesPath, "--out", out}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := updater.ParseChangelog(data, updater.ChannelStable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Releases) != 2 || c.Releases[0].Version != "1.9.1" || c.Releases[1].Version != "1.9.0" {
+		t.Fatalf("want 1.9.1 and 1.9.0 newest first, got %+v", c.Releases)
+	}
+	if c.Releases[0].Tag != "v1.9.1" || c.Releases[0].Title != "v1.9.1 — 一键清空提示词" {
+		t.Fatalf("unexpected newest release: %+v", c.Releases[0])
+	}
+	if c.Releases[0].Notes != "## 更新内容\n\n- 清空提示词" {
+		t.Fatalf("notes must use LF line endings, got %q", c.Releases[0].Notes)
+	}
+	if c.Releases[1].PubDate != "2026-12-07T02:00:00Z" {
+		t.Fatalf("pubDate must be normalised to UTC, got %q", c.Releases[1].PubDate)
+	}
+
+	sig := out + ".sig"
+	if err := runSign([]string{"--in", out, "--out", sig, "--key-file", keyPath, "--kind", "changelog"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runVerify([]string{"--in", out, "--sig", sig, "--pubkey", pub, "--kind", "changelog"}); err != nil {
+		t.Fatalf("verify the changelog: %v", err)
+	}
+	if err := runVerify([]string{"--in", out, "--sig", sig, "--kind", "changelog"}); err == nil {
+		t.Fatal("a test key must not pass verification against the built-in keys")
+	}
+	// --kind defaults to manifest, so the changelog must not parse.
+	if err := runVerify([]string{"--in", out, "--sig", sig, "--pubkey", pub}); err == nil {
+		t.Fatal("a changelog must not verify as a manifest")
+	}
+	if err := runSign([]string{"--in", out, "--out", filepath.Join(dir, "wrong.sig"), "--key-file", keyPath}); err == nil {
+		t.Fatal("signing a changelog as a manifest must fail")
+	}
+	if err := runSign([]string{"--in", out, "--out", filepath.Join(dir, "wrong.sig"), "--key-file", keyPath, "--kind", "other"}); err == nil {
+		t.Fatal("an unknown --kind must fail")
+	}
+
+	manifestPath, manifestSig := buildSigned(t, dir, "1.9.1", keyPath)
+	if err := runVerify([]string{"--in", manifestPath, "--sig", manifestSig, "--pubkey", pub, "--kind", "changelog"}); err == nil {
+		t.Fatal("a manifest must not verify as a changelog")
+	}
+	if err := runVerify([]string{"--in", manifestPath, "--sig", manifestSig, "--pubkey", pub}); err != nil {
+		t.Fatalf("the manifest path must keep working: %v", err)
+	}
+}
+
+func TestChangelogHonoursChannelAndRejectsBadInput(t *testing.T) {
+	dir := t.TempDir()
+	releasesPath := writeReleasesFile(t, dir, "releases.json", []updater.GitHubRelease{
+		{TagName: "v1.9.1", Name: "v1.9.1", HTMLURL: "https://github.com/RoseKhlifa/Image-Studio/releases/tag/v1.9.1"},
+	})
+	out := filepath.Join(dir, "changelog.json")
+	if err := runChangelog([]string{"--releases", releasesPath, "--channel", "beta", "--out", out}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := updater.ParseChangelog(data, "beta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Channel != "beta" {
+		t.Fatalf("channel = %q", c.Channel)
+	}
+	if _, err := updater.ParseChangelog(data, updater.ChannelStable); err == nil {
+		t.Fatal("a beta changelog must not parse as stable")
+	}
+
+	if err := runChangelog([]string{"--out", out}); err == nil {
+		t.Fatal("changelog needs --releases")
+	}
+	if err := runChangelog([]string{"--releases", releasesPath}); err == nil {
+		t.Fatal("changelog needs --out")
+	}
+	if err := runChangelog([]string{"--releases", filepath.Join(dir, "missing.json"), "--out", out}); err == nil {
+		t.Fatal("a missing releases file must be an error")
+	}
+	broken := filepath.Join(dir, "broken.json")
+	if err := os.WriteFile(broken, []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runChangelog([]string{"--releases", broken, "--out", out}); err == nil {
+		t.Fatal("broken JSON must be an error")
+	}
+	empty := writeReleasesFile(t, dir, "empty.json", nil)
+	if err := runChangelog([]string{"--releases", empty, "--out", out}); err == nil {
+		t.Fatal("a release list without a usable release must be an error")
 	}
 }

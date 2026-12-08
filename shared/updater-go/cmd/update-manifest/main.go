@@ -1,14 +1,17 @@
 // Command update-manifest builds, signs and verifies Image Studio update
-// manifests. CI runs it when a release is published; see docs/release.md.
+// manifests and the release history (changelog). CI runs it when a release is
+// published; see docs/release.md.
 //
-//	update-manifest build   --assets DIR --version 1.4.0 --pub-date ... --release-page URL --notes-file F --mirror URL... --out manifest.json
-//	update-manifest sign    --in manifest.json --out manifest.json.sig --key-env IMAGE_STUDIO_UPDATE_SIGNING_KEY
-//	update-manifest verify  --in manifest.json --sig manifest.json.sig
-//	update-manifest compare --version 1.4.0 --manifest current.json --sig current.json.sig
+//	update-manifest build     --assets DIR --version 1.4.0 --pub-date ... --release-page URL --notes-file F --mirror URL... --out manifest.json
+//	update-manifest changelog --releases github-releases.json [--channel stable] --out changelog.json
+//	update-manifest sign      --in manifest.json --out manifest.json.sig --key-env IMAGE_STUDIO_UPDATE_SIGNING_KEY [--kind manifest|changelog]
+//	update-manifest verify    --in manifest.json --sig manifest.json.sig [--kind manifest|changelog]
+//	update-manifest compare   --version 1.4.0 --manifest current.json --sig current.json.sig
 package main
 
 import (
 	"crypto/ecdsa"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -21,6 +24,12 @@ import (
 	"image-studio/shared/updater"
 )
 
+// Kinds of signed file this tool handles; --kind picks the one to parse.
+const (
+	kindManifest  = "manifest"
+	kindChangelog = "changelog"
+)
+
 func main() {
 	if len(os.Args) < 2 {
 		usage()
@@ -30,6 +39,8 @@ func main() {
 	switch os.Args[1] {
 	case "build":
 		err = runBuild(os.Args[2:])
+	case "changelog":
+		err = runChangelog(os.Args[2:])
 	case "sign":
 		err = runSign(os.Args[2:])
 	case "verify":
@@ -47,7 +58,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: update-manifest build|sign|verify|compare [flags]")
+	fmt.Fprintln(os.Stderr, "usage: update-manifest build|changelog|sign|verify|compare [flags]")
 }
 
 type stringList []string
@@ -147,12 +158,46 @@ func runBuild(args []string) error {
 	return os.WriteFile(*out, data, 0o644)
 }
 
+// runChangelog builds the signed release history from the GitHub releases
+// list CI dumps (an array of release objects, newest first or not).
+func runChangelog(args []string) error {
+	fs := flag.NewFlagSet("changelog", flag.ContinueOnError)
+	releasesPath := fs.String("releases", "", "JSON array of GitHub release objects")
+	channel := fs.String("channel", updater.ChannelStable, "release channel")
+	out := fs.String("out", "", "output changelog path")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *releasesPath == "" || *out == "" {
+		return errors.New("changelog needs --releases and --out")
+	}
+	raw, err := os.ReadFile(*releasesPath)
+	if err != nil {
+		return err
+	}
+	var releases []updater.GitHubRelease
+	if err := json.Unmarshal(raw, &releases); err != nil {
+		return fmt.Errorf("--releases: %w", err)
+	}
+	c, err := updater.BuildChangelog(releases, *channel)
+	if err != nil {
+		return err
+	}
+	data, err := c.Marshal()
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "changelog %s: %d releases, newest %s (%d bytes)\n", c.Channel, len(c.Releases), c.Newest().Version, len(data))
+	return os.WriteFile(*out, data, 0o644)
+}
+
 func runSign(args []string) error {
 	fs := flag.NewFlagSet("sign", flag.ContinueOnError)
 	in := fs.String("in", "", "manifest to sign")
 	out := fs.String("out", "", "signature output path")
 	keyEnv := fs.String("key-env", "", "environment variable holding the PEM private key")
 	keyFile := fs.String("key-file", "", "file holding the PEM private key")
+	kind := fs.String("kind", kindManifest, "file to sign: manifest or changelog")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -180,7 +225,8 @@ func runSign(args []string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := updater.ParseManifest(data); err != nil {
+	// Only sign a file that parses, so a broken manifest never ships.
+	if err := parseSigned(data, *kind); err != nil {
 		return err
 	}
 	sig, err := updater.SignManifest(data, key)
@@ -194,6 +240,7 @@ func runVerify(args []string) error {
 	fs := flag.NewFlagSet("verify", flag.ContinueOnError)
 	in := fs.String("in", "", "manifest path")
 	sigPath := fs.String("sig", "", "signature path")
+	kind := fs.String("kind", kindManifest, "file to verify: manifest or changelog")
 	var pubKeys stringList
 	fs.Var(&pubKeys, "pubkey", "PEM public key file (repeatable; default: keys built into the client)")
 	if err := fs.Parse(args); err != nil {
@@ -217,12 +264,35 @@ func runVerify(args []string) error {
 	if err := updater.VerifyManifest(data, sig, keys); err != nil {
 		return err
 	}
-	m, err := updater.ParseManifest(data)
-	if err != nil {
-		return err
+	switch *kind {
+	case kindChangelog:
+		c, err := updater.ParseChangelog(data, "")
+		if err != nil {
+			return err
+		}
+		fmt.Printf("verified changelog %s, %d releases, newest %s\n", c.Channel, len(c.Releases), c.Newest().Version)
+	default:
+		m, err := updater.ParseManifest(data)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("verified %s %s (%s), %d files, %d mirrors\n", m.Product, m.Version, m.Channel, len(m.Files), len(m.Mirrors))
 	}
-	fmt.Printf("verified %s %s (%s), %d files, %d mirrors\n", m.Product, m.Version, m.Channel, len(m.Files), len(m.Mirrors))
 	return nil
+}
+
+// parseSigned checks that data is the kind of file it claims to be.
+func parseSigned(data []byte, kind string) error {
+	switch kind {
+	case kindManifest, "":
+		_, err := updater.ParseManifest(data)
+		return err
+	case kindChangelog:
+		_, err := updater.ParseChangelog(data, "")
+		return err
+	default:
+		return fmt.Errorf("unknown --kind %q, want %s or %s", kind, kindManifest, kindChangelog)
+	}
 }
 
 // runCompare prints "publish" when --version should replace the currently
