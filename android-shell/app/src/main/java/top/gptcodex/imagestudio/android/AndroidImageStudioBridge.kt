@@ -283,6 +283,7 @@ class AndroidImageStudioBridge internal constructor(
                     null
                 }
                 "ConsumeAppUpdateOutcome" -> runAppUpdateTask(requestId) { appUpdates.consumeOutcome().toJson() }
+                "GetAppReleaseHistory" -> runAppUpdateTask(requestId) { appUpdates.releaseHistory() }
                 "GetConfigBackupInfo" -> runInBackground(requestId, "image-studio-config-backup") { configBackups.info() }
                 "WriteConfigBackup" -> {
                     val text = args.optString(0, "")

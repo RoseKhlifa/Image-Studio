@@ -120,15 +120,17 @@ release 发布后，`Mirror release to R2` 会在同步安装包之后：
 1. 根据这个 release 的安装包和更新说明生成 `update-manifest.json`，用 `IMAGE_STUDIO_UPDATE_SIGNING_KEY` 签名，并用客户端内置的公钥验签一遍。
 2. 上传到 `https://update.imagestudio.ink/image-studio/stable/manifest.json`（及 `.sig`），同时附加到 GitHub Release 作为兜底源。安装包先上传，清单最后替换。
 3. 已发布的清单版本更高时不会被覆盖，所以给旧版本重跑同步是安全的；预发布版（prerelease）不会发布清单。
+4. 按全部正式 release 重新生成版本历史 `update-changelog.json`（每个版本的标题、日期和更新说明，新的在前），同样签名并验签，上传到 `https://update.imagestudio.ink/image-studio/stable/changelog.json`（及 `.sig`），并附加到这个 release。它每次都按全部 release 重建，所以不比较新旧，直接覆盖；草稿、预发布版和不是 `X.Y.Z` 的 tag 不收录。
 
-手动运行 `Mirror release to R2` 时，勾选 **publish_manifest** 才会发布清单。
+手动运行 `Mirror release to R2` 时，勾选 **publish_manifest** 才会发布清单和版本历史。
 
-release 正文就是应用内“更新内容”的来源。支持标题、列表、粗体 / 斜体、行内代码、代码块和链接；HTML 会原样显示为文字，图片只显示为链接。
+release 正文就是应用内“更新内容”的来源，也是「版本历史」里每个版本的说明。改了旧 release 的正文后，下次发版，或者手动运行同步并勾选 **publish_manifest** 时，版本历史会跟着更新。正文支持标题、列表、粗体 / 斜体、行内代码、代码块和链接；HTML 会原样显示为文字，图片只显示为链接。
 
 ### 客户端的行为
 
 - 启动 1.5 秒后检查一次，之后每小时检查一次。用户可以在 **设置 → 关于与反馈 → 检查更新**（Android 为 **设置 → 应用更新**）里关闭自动检查，或手动检查。
 - 自动检查遵守分批推送和“跳过此版本”；手动检查不受这两项限制。
+- 一次跨了几个版本时，更新窗口按版本列出中间每个版本的说明；版本历史读不到时只显示最新版本的说明。设置里的「版本历史」列出全部正式版本。版本历史读一次在本机保留 10 分钟。
 - 清单不可用时回退到 GitHub API，只能引导用户去发布页下载。
 - 能在应用内安装的方式：Windows 安装版（弹出管理员权限确认后静默安装）、Windows 便携版、macOS `.app`、Linux 压缩包、Android APK。MSIX 等其他方式会引导用户去发布页下载。
 - Android 下载并校验安装包后交给系统安装界面，由用户确认安装；第一次更新需要允许 Image Studio 安装应用。安装包签名与正式版不同（例如自行构建的版本）时不能覆盖安装，会提示卸载后从发布页重新安装。
@@ -162,3 +164,10 @@ release 正文就是应用内“更新内容”的来源。支持标题、列表
    ```
 
 4. 设置环境变量 `IMAGE_STUDIO_UPDATE_MANIFEST_URL=http://127.0.0.1:8000/manifest.json` 后启动第 1 步的客户端（签名文件会从同一地址加 `.sig` 读取）。清单里的下载地址和发布页只允许 https，本机地址除外，所以 `--mirror` 可以用 `http://127.0.0.1`。
+5. 版本历史同理：先把 GitHub 上的 release 列表存成一个 JSON 数组，再生成并签名，然后设置 `IMAGE_STUDIO_UPDATE_CHANGELOG_URL=http://127.0.0.1:8000/changelog.json` 启动客户端：
+
+   ```bash
+   gh api --paginate "repos/RoseKhlifa/Image-Studio/releases?per_page=100" --jq '.[]' | jq -s '.' > releases.json
+   go run ./cmd/update-manifest changelog --releases releases.json --out <目录>/changelog.json
+   go run ./cmd/update-manifest sign --kind changelog --in <目录>/changelog.json --out <目录>/changelog.json.sig --key-file <主私钥>
+   ```

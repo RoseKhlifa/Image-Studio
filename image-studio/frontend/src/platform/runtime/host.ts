@@ -49,6 +49,7 @@ import type {
   HostCapabilities,
   HostKind,
   CompatibilityStateLike,
+  AppReleaseHistoryLike,
   AppUpdateInfoLike,
   AppUpdateOutcomeLike,
   AppUpdateProbeResultLike,
@@ -869,6 +870,22 @@ export function CheckForAppUpdateManually(): Promise<AppUpdateInfoLike | null> {
 // 宿主能检查更新（桌面端和 Android）。
 export function canCheckForAppUpdates(): boolean {
   return hasServiceMethod("CheckForAppUpdate") || canInvokeAndroidMethod("CheckForAppUpdate");
+}
+
+// 版本历史：签名的 changelog.json，新的版本在前。失败时把错误交给调用方显示。
+export function GetAppReleaseHistory(): Promise<AppReleaseHistoryLike | null> {
+  if (hasServiceMethod("GetAppReleaseHistory")) {
+    return invokeService<AppReleaseHistoryLike>(unsupportedMessage, "GetAppReleaseHistory");
+  }
+  if (canInvokeAndroidMethod("GetAppReleaseHistory")) {
+    return invokeAndroid<AppReleaseHistoryLike>(unsupportedMessage, "GetAppReleaseHistory");
+  }
+  return Promise.resolve(null);
+}
+
+// 宿主能读版本历史。前端和宿主一起打包发布，有检查更新的宿主就带着这个接口。
+export function canReadAppReleaseHistory(): boolean {
+  return hasServiceMethod("GetAppReleaseHistory") || canInvokeAndroidMethod("GetAppReleaseHistory");
 }
 
 // 宿主能在应用内下载并安装更新（桌面端和 Android）。

@@ -5,6 +5,9 @@ name: Mirror release to R2
 #      和国内用户下载提供快速源；GitHub Release 仍是兜底源。
 #   2. 生成并签名应用内更新清单，发布到 R2 的 image-studio/stable/manifest.json，
 #      同时作为 update-manifest.json 附加到 GitHub Release（兜底源）。
+#   3. 生成并签名版本历史（全部正式版本的更新说明），发布到 R2 的
+#      image-studio/stable/changelog.json，同时作为 update-changelog.json 附加到
+#      GitHub Release；它每次都按全部 release 重建，所以不比较新旧，直接覆盖。
 #
 # 需要的配置（缺哪项就跳过对应步骤，不让发版失败）：
 #   secrets.R2_ACCOUNT_ID / secrets.R2_ACCESS_KEY_ID / secrets.R2_SECRET_ACCESS_KEY
@@ -15,7 +18,8 @@ name: Mirror release to R2
 #   vars.R2_PUBLIC_BASE_URL   默认 https://update.imagestudio.ink
 #   vars.R2_KEEP_RELEASES     R2 里保留最近几个版本，默认 5，设为 0 表示不清理
 #
-# 对象路径：image-studio/releases/<tag>/<文件名>，image-studio/stable/manifest.json(.sig)
+# 对象路径：image-studio/releases/<tag>/<文件名>，image-studio/stable/manifest.json(.sig)，
+#           image-studio/stable/changelog.json(.sig)
 
 on:
   release:
@@ -93,8 +97,9 @@ jobs:
         run: |
           mkdir -p assets
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir assets
-          # 清单文件本身不再镜像，避免把旧清单当安装包上传
+          # 清单和版本历史本身不再镜像，避免把旧文件当安装包上传
           rm -f assets/update-manifest.json assets/update-manifest.json.sig
+          rm -f assets/update-changelog.json assets/update-changelog.json.sig
           ls -la assets
           if [ -z "$(ls -A assets)" ]; then
             echo "::error::Release ${RELEASE_TAG} has no assets."
@@ -263,6 +268,47 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Build and sign release history
+        id: changelog
+        if: steps.tool.outputs.available == 'true' && steps.manifest.outputs.publish == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_STUDIO_UPDATE_SIGNING_KEY: ${{ secrets.IMAGE_STUDIO_UPDATE_SIGNING_KEY }}
+        run: |
+          # 老检出的工具没有 changelog 子命令，跳过而不是让发版失败
+          usage="$("$RUNNER_TEMP/update-manifest" 2>&1 || true)"
+          if ! printf '%s' "$usage" | grep -q changelog; then
+            echo "::warning::The checked-out update-manifest has no changelog subcommand; skipping the release history."
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # 版本历史包含全部正式版本，所以要取全部 release，不只是这一个
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '.[] | {tag_name, name, body, draft, prerelease, published_at, html_url}' \
+            | jq -s '.' > "$RUNNER_TEMP/releases.json"
+
+          mkdir -p manifest
+          "$RUNNER_TEMP/update-manifest" changelog \
+            --releases "$RUNNER_TEMP/releases.json" \
+            --out manifest/update-changelog.json
+          "$RUNNER_TEMP/update-manifest" sign \
+            --kind changelog \
+            --in manifest/update-changelog.json \
+            --out manifest/update-changelog.json.sig \
+            --key-env IMAGE_STUDIO_UPDATE_SIGNING_KEY
+          # 用客户端内置的公钥验签，保证签名和客户端一致
+          "$RUNNER_TEMP/update-manifest" verify \
+            --kind changelog \
+            --in manifest/update-changelog.json \
+            --sig manifest/update-changelog.json.sig
+          echo "published=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Release history"
+            echo
+            jq -r '"\(.releases | length) releases, newest \(.releases[0].version), \(.releases[-1].version) oldest"' manifest/update-changelog.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload manifest artifact
         if: steps.manifest.outcome == 'success'
         uses: actions/upload-artifact@v4
@@ -310,6 +356,25 @@ jobs:
             --endpoint-url "$endpoint" --content-type "application/json; charset=utf-8" --cache-control "no-cache" --no-progress
           echo "Published ${R2_PUBLIC_BASE_URL%/}/${R2_MANIFEST_PREFIX}/manifest.json" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Publish release history to R2
+        if: steps.config.outputs.r2 == 'true' && steps.changelog.outputs.published == 'true'
+        shell: bash
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          # 版本历史按全部 release 重建，必然是最新的，不像清单那样要比较新旧
+          endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          aws s3 cp manifest/update-changelog.json.sig "s3://${R2_BUCKET}/${R2_MANIFEST_PREFIX}/changelog.json.sig" \
+            --endpoint-url "$endpoint" --content-type "text/plain; charset=utf-8" --cache-control "no-cache" --no-progress
+          aws s3 cp manifest/update-changelog.json "s3://${R2_BUCKET}/${R2_MANIFEST_PREFIX}/changelog.json" \
+            --endpoint-url "$endpoint" --content-type "application/json; charset=utf-8" --cache-control "no-cache" --no-progress
+          echo "Published ${R2_PUBLIC_BASE_URL%/}/${R2_MANIFEST_PREFIX}/changelog.json" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Attach manifest to GitHub release
         if: steps.manifest.outputs.publish == 'true'
         shell: bash
@@ -318,6 +383,16 @@ jobs:
         run: |
           gh release upload "$RELEASE_TAG" \
             manifest/update-manifest.json manifest/update-manifest.json.sig \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Attach release history to GitHub release
+        if: steps.changelog.outputs.published == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$RELEASE_TAG" \
+            manifest/update-changelog.json manifest/update-changelog.json.sig \
             --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Prune old releases

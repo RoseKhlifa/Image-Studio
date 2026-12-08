@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Bell, Download, Folder, FolderEdit, Github, Info, KeyRound,
+  Bell, Download, Folder, FolderEdit, Github, History, Info, KeyRound,
   MessageSquare, Monitor, Moon, Network, RotateCw, Save, Sun, Trash2, Upload,
 } from "lucide-react";
 import { useStudioStore } from "../../state/studioStore";
 import {
-  GetOutputDir, OpenOutputDir, OpenExternalURL, ChooseOutputDir, SetOutputDir, canCheckForAppUpdates,
+  GetOutputDir, OpenOutputDir, OpenExternalURL, ChooseOutputDir, SetOutputDir, canCheckForAppUpdates, canReadAppReleaseHistory,
 } from "../../platform/runtime/host";
 import type { KernelRuntimeMode, ProxyMode, SystemNotificationPermissionState } from "../../types/domain";
 import { DEFAULT_AUTO_RETRY_COUNT, MAX_AUTO_RETRY_COUNT } from "../../../../../shared/kernel/requestModel.js";
@@ -17,6 +17,7 @@ import { androidTarget, openExternalURLForPlatform, openOutputLocationForPlatfor
 import { AndroidSettingsPanel, type AndroidConfigBackupSettings } from "../../platform/android/settings/AndroidSettingsPanel";
 import { usePlatform } from "../../platform/context";
 import { AboutImageStudioModal } from "./AboutImageStudioModal";
+import { ReleaseHistoryModal } from "../common/ReleaseHistoryModal";
 import {
   SettingsAnchorNav,
   SettingsRow,
@@ -125,6 +126,7 @@ export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () =>
 
   const [outputDir, setOutputDir] = useState("");
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [releaseHistoryOpen, setReleaseHistoryOpen] = useState(false);
   const [activeDesktopSection, setActiveDesktopSection] = useState<DesktopSettingsSectionId>(DESKTOP_SETTINGS_SECTIONS[0].id);
   const desktopScrollBodyRef = useRef<HTMLDivElement | null>(null);
   const desktopSectionRefs = useRef<Record<DesktopSettingsSectionId, HTMLElement | null>>({
@@ -379,6 +381,7 @@ export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () =>
         autoCheck: autoCheckAppUpdates,
         onCheck: () => void checkForAppUpdatesManually(),
         onOpen: openAppUpdateModal,
+        onOpenHistory: canReadAppReleaseHistory() ? () => setReleaseHistoryOpen(true) : undefined,
         onSetAutoCheck: updateAutoCheckAppUpdates,
       } : null}
       clearAPIKey={() => void clearAPIKey()}
@@ -872,6 +875,11 @@ export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () =>
                     <Download className="w-3 h-3" /> 查看更新
                   </button>
                 )}
+                {canReadAppReleaseHistory() && (
+                  <button onClick={() => setReleaseHistoryOpen(true)} className={`flex-1 ${actionButtonSecondaryClassName}`}>
+                    <History className="w-3 h-3" /> 版本历史
+                  </button>
+                )}
               </div>
               <div className={`mt-2 ${segmentedControlClassName}`}>
                 <SettingsSegButton active={autoCheckAppUpdates} onClick={() => updateAutoCheckAppUpdates(true)}>
@@ -926,6 +934,7 @@ export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () =>
         onOpenRepo={() => openExternal(REPO_URL)}
         licenseLabel="GNU AGPL v3.0"
       />
+      {releaseHistoryOpen && <ReleaseHistoryModal open onClose={() => setReleaseHistoryOpen(false)} />}
     </>
   );
 }

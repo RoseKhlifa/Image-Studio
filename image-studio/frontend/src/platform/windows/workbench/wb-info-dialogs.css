@@ -1,4 +1,4 @@
-/* 两个说明类弹窗：应用内更新（WbAppUpdateDialog）和接口说明（WbFAQDialog）。
+/* 三个说明类弹窗：应用内更新（WbAppUpdateDialog）、版本历史（WbReleaseHistoryDialog）和接口说明（WbFAQDialog）。
    颜色、按钮都来自 workbench.css / wb-dialog.css，这里只排版。
    .wb-dlg-body 自带内边距和滚动，要盖掉它的规则就得带上 #wb-layer 提权。 */
 
@@ -21,6 +21,20 @@
   border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
 }
 .wb-upd-blank { margin: 0; font-size: 12.5px; line-height: 1.7; color: var(--fg-3); }
+.wb-upd-span { font-weight: 400; color: var(--fg-3); }
+
+/* 跨了几个版本：每个版本一段，版本号那一行滚动时贴在顶上，看得出正在读哪个版本。
+   负的外边距让标题行铺满说明框的内边距，背景盖住滚过去的内容。 */
+.wb-upd-rel + .wb-upd-rel { margin-top: 18px; }
+.wb-upd-rel-h {
+  position: sticky; top: -14px; z-index: 1; display: flex; align-items: center; gap: 8px;
+  margin: -14px -16px 12px; padding: 14px 16px 8px; min-height: 28px;
+  background: var(--win); border-bottom: 1px solid var(--line);
+  font-size: 13px; font-weight: 600; color: var(--fg);
+}
+.wb-upd-rel + .wb-upd-rel > .wb-upd-rel-h { margin-top: 0; padding-top: 8px; top: -14px; }
+.wb-upd-rel-date { font-size: 11.5px; font-weight: 400; color: var(--fg-3); }
+.wb-upd-rel-link.wb-icon-btn { width: 24px; height: 24px; margin: -2px 0 -2px auto; color: var(--fg-3); }
 
 /* WbReleaseNotes：引言、带图标的分节、圆点列表和缩进的子项。
    行内的 code / strong / a 来自共用的 renderReleaseNoteInlines，带着 Tailwind 类；
@@ -96,6 +110,44 @@
 .wb-upd-note-body { flex: 1; min-width: 0; }
 .wb-upd-note-t { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--fg); }
 .wb-upd-note-d { margin: 2px 0 0; overflow-wrap: anywhere; }
+
+/* ---------- 版本历史 ---------- */
+/* 一个版本一行，点开是更新说明。展开的那行滚动时贴在顶上，看得出正在读哪个版本；
+   贴住时下面的内容从它底下滚过，所以背景要不透明，悬停色叠在上面。 */
+#wb-layer .wb-rh { display: flex; flex-direction: column; gap: 10px; }
+.wb-rh-bar { flex: none; min-height: 28px; }
+.wb-rh-list {
+  flex: none; margin: 0; padding: 0; list-style: none;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win); overflow: clip;
+}
+.wb-rh-item + .wb-rh-item { border-top: 1px solid var(--line); }
+.wb-rh-row {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; padding: 8px 14px 8px 10px;
+  background-color: var(--win); color: var(--fg-2); font-size: 12.5px; line-height: 1.4; text-align: left;
+}
+.wb-rh-row:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
+/* -12px 是弹窗正文的上内边距：贴住时紧挨着标题栏，中间不露出滚过去的内容。 */
+.wb-rh-item.is-open > .wb-rh-row { position: sticky; top: -12px; z-index: 1; border-bottom: 1px solid var(--line); }
+.wb-rh-chev { flex: none; color: var(--fg-3); transition: transform 0.15s ease; }
+.wb-rh-item.is-open .wb-rh-chev { transform: rotate(90deg); }
+.wb-rh-ver { flex: none; font-weight: 600; color: var(--fg); }
+.wb-rh-row > .wb-tag { flex: none; }
+.wb-rh-sum { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-rh-date { flex: none; margin-left: auto; font-size: 11.5px; color: var(--fg-3); }
+.wb-rh-notes { display: flex; flex-direction: column; gap: 14px; padding: 12px 16px 16px 32px; }
+.wb-rh-page { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; }
+
+/* 读取中 / 读不到 */
+.wb-rh-state {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; flex: none;
+  padding: 40px 24px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--win);
+  text-align: center; color: var(--fg-2);
+}
+.wb-rh-state > .lucide { width: 22px; height: 22px; color: var(--fg-3); }
+.wb-rh-state.is-error > .lucide { color: var(--danger); }
+.wb-rh-state-t { margin: 0; font-size: 13px; font-weight: 500; color: var(--fg); }
+.wb-rh-state-d { margin: 0; max-width: 440px; font-size: 11.5px; line-height: 1.6; color: var(--fg-3); overflow-wrap: anywhere; }
+.wb-rh-state-acts { display: flex; gap: 8px; margin-top: 6px; }
 
 /* ---------- 接口说明 ---------- */
 /* 左边目录、右边正文；弹窗体自己不滚，两栏各自滚。 */

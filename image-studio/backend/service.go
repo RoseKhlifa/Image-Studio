@@ -55,7 +55,8 @@ type Service struct {
 	pendingPromptImportTokens       []string
 	pendingPromptImportInvalidCount int
 
-	appUpdates appUpdateManager
+	appUpdates     appUpdateManager
+	releaseHistory appReleaseHistoryCache
 
 	libraryMu sync.Mutex
 	library   *library.Store

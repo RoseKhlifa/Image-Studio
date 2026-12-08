@@ -1,8 +1,9 @@
 import { useMemo, type ReactNode } from "react";
 import { CircleCheck, Download, ExternalLink, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
 import { Modal } from "./Modal";
-import { RELEASE_NOTE_LANGUAGE_OPTIONS, ReleaseNotes, useReleaseNotesLanguage } from "./ReleaseNotes";
-import { OpenExternalURL } from "../../platform/runtime/host";
+import { ReleaseNotes, ReleaseNotesLanguageToggle, useReleaseNotesLanguage } from "./ReleaseNotes";
+import { useReleaseHistory } from "./useReleaseHistory";
+import { OpenExternalURL, canReadAppReleaseHistory } from "../../platform/runtime/host";
 import { useStudioStore } from "../../state/studioStore";
 import { usePlatform } from "../../platform/context";
 import { openExternalURLForPlatform } from "../../platform/android/bridge";
@@ -13,7 +14,8 @@ import {
   formatReleaseDate,
   formatUpdateSize,
 } from "../../lib/appUpdate";
-import { buildReleaseNotesView } from "../../lib/releaseNotes";
+import { buildReleaseNotesView, type ReleaseNoteLanguage } from "../../lib/releaseNotes";
+import { updateNotesEntries } from "../../lib/releaseHistory";
 import type { AppUpdateInfo, AppUpdateStatus } from "../../types/domain";
 
 export function AppUpdateModal() {
@@ -30,7 +32,21 @@ export function AppUpdateModal() {
   const pushToast = useStudioStore((state) => state.pushToast);
   const { usesFluentUI } = usePlatform();
   // 双语的更新说明一次只显示一种语言，选过的语言记在本机。
-  const notes = useMemo(() => buildReleaseNotesView(update?.body ?? ""), [update?.body]);
+  // 这个组件关着窗口时也挂着，只在窗口打开时才读版本历史。
+  const history = useReleaseHistory(open && update !== null && canReadAppReleaseHistory());
+  // 跨了好几个版本时，把装上的版本之后的每个版本的说明都列出来，新的在前。
+  const entries = useMemo(
+    () =>
+      update
+        ? updateNotesEntries(
+            { version: update.latestVersion, publishedAt: update.publishedAt ?? "", body: update.body ?? "", releaseURL: update.releaseURL },
+            update.currentVersion,
+            history.history?.releases ?? null,
+          )
+        : [],
+    [update, history.history],
+  );
+  const views = useMemo(() => entries.map((entry) => buildReleaseNotesView(entry.body)), [entries]);
   const [notesLang, setNotesLang] = useReleaseNotesLanguage();
 
   if (!open || !update) return null;
@@ -53,8 +69,8 @@ export function AppUpdateModal() {
   const releaseDate = formatReleaseDate(update.publishedAt);
   const packageSize = formatUpdateSize(update.downloadSize);
   const details = [releaseDate && `发布于 ${releaseDate}`, packageSize && `安装包 ${packageSize}`].filter(Boolean).join(" · ");
-  const shownLang = notes.bilingual ? notesLang : "zh";
-  const hasNotes = notes.zh.length > 0;
+  const bilingual = views.some((view) => view.bilingual);
+  const shownLang = bilingual ? notesLang : "zh";
   const confirming = (
     <>
       <LoaderCircle className="h-4 w-4 animate-spin" /> 正在确认最新版本…
@@ -141,31 +157,12 @@ export function AppUpdateModal() {
 
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-3">
-            <div className="text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">更新内容</div>
+            <div className="text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">
+              更新内容
+              {entries.length > 1 && <span className="font-normal text-zinc-400 dark:text-zinc-500"> · 包含 {entries.length} 个版本</span>}
+            </div>
             <div className="flex items-center gap-3">
-              {notes.bilingual && (
-                <div role="group" aria-label="更新内容的语言" className="flex items-center gap-0.5 rounded-full bg-black/[0.05] p-0.5 dark:bg-white/[0.08]">
-                  {RELEASE_NOTE_LANGUAGE_OPTIONS.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      aria-pressed={shownLang === option.value}
-                      onClick={() => setNotesLang(option.value)}
-                      className="focus-ring rounded-full"
-                    >
-                      <span
-                        className={`block rounded-full px-2.5 py-0.5 text-[11.5px] ${
-                          shownLang === option.value
-                            ? "bg-[var(--surface)] font-medium text-zinc-900 shadow-sm dark:text-zinc-100"
-                            : "text-zinc-500 dark:text-zinc-400"
-                        }`}
-                      >
-                        {option.label}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
+              {bilingual && <ReleaseNotesLanguageToggle value={shownLang} onChange={setNotesLang} />}
               {update.releaseURL && (
                 <a
                   href={update.releaseURL}
@@ -185,10 +182,42 @@ export function AppUpdateModal() {
             lang={shownLang === "zh" ? "zh-CN" : "en"}
             className={`max-h-[min(320px,45vh)] overflow-y-auto border border-black/[0.06] bg-black/[0.02] px-4 py-3 dark:border-white/[0.08] dark:bg-white/[0.04] ${usesFluentUI ? "rounded-[8px]" : "rounded-[14px]"}`}
           >
-            {hasNotes ? (
-              <ReleaseNotes markdown={update.body ?? ""} onOpenLink={openURL} lang={shownLang} />
+            {entries.length > 1 ? (
+              entries.map((entry, index) => (
+                <section key={entry.version} className={index > 0 ? "mt-4" : ""}>
+                  {/* 版本号那一行滚动时贴在顶上，看得出正在读哪个版本。 */}
+                  <div
+                    className={`sticky -top-3 z-[1] -mx-4 mb-2 flex items-center gap-2 border-b border-black/[0.06] bg-white px-4 pb-1.5 text-[13px] font-semibold text-zinc-900 dark:border-white/[0.08] dark:bg-zinc-900 dark:text-zinc-100 ${index === 0 ? "-mt-3 pt-3" : "pt-1.5"}`}
+                  >
+                    <span>v{entry.version}</span>
+                    {formatReleaseDate(entry.publishedAt) && (
+                      <span className="text-[11.5px] font-normal text-zinc-500 dark:text-zinc-400">{formatReleaseDate(entry.publishedAt)}</span>
+                    )}
+                    {entry.releaseURL && (
+                      <a
+                        href={entry.releaseURL}
+                        aria-label={`v${entry.version} 的发布页`}
+                        title={`v${entry.version} 的发布页`}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          openURL(entry.releaseURL);
+                        }}
+                        className="ml-auto inline-flex h-6 w-6 items-center justify-center text-zinc-400 hover:text-[var(--accent)]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
+                  <UpdateNotesBody
+                    markdown={entry.body}
+                    hasNotes={views[index].zh.length > 0}
+                    lang={views[index].bilingual ? shownLang : "zh"}
+                    onOpenLink={openURL}
+                  />
+                </section>
+              ))
             ) : (
-              <p className="m-0 text-[13px] text-zinc-500 dark:text-zinc-400">这个版本没有附带更新说明，可以在发布页查看详情。</p>
+              <UpdateNotesBody markdown={entries[0]?.body ?? ""} hasNotes={(views[0]?.zh.length ?? 0) > 0} lang={shownLang} onOpenLink={openURL} />
             )}
           </div>
         </div>
@@ -209,6 +238,21 @@ export function AppUpdateModal() {
 
 // 全局样式把按钮的内边距、边框、背景和文字颜色都重置掉了，Tailwind 写在 <button> 上的这些类不会生效：
 // 背景和圆角交给平台按钮类，内边距、字号和颜色写在内层 span 上。
+function UpdateNotesBody({
+  markdown,
+  hasNotes,
+  lang,
+  onOpenLink,
+}: {
+  markdown: string;
+  hasNotes: boolean;
+  lang: ReleaseNoteLanguage;
+  onOpenLink: (href: string) => void;
+}) {
+  if (!hasNotes) return <p className="m-0 text-[13px] text-zinc-500 dark:text-zinc-400">这个版本没有附带更新说明，可以在发布页查看详情。</p>;
+  return <ReleaseNotes markdown={markdown} onOpenLink={onOpenLink} lang={lang} />;
+}
+
 function DialogButton({
   primary = false,
   disabled = false,

@@ -55,7 +55,7 @@ Windows 裸 `exe` 更新后，文件名会改成新版本的名字，例如 `ima
 
 MSIX / Microsoft Store 版不在应用内替换，检查到新版本时会打开发布页。Gio 版目前不支持应用内更新。
 
-Release 附件里的 `SHA256SUMS.txt` 用来校验下载的文件；`update-manifest.json` 和 `update-manifest.json.sig` 是应用内更新用的签名清单，不需要手动下载。
+Release 附件里的 `SHA256SUMS.txt` 用来校验下载的文件；`update-manifest.json` 和 `update-manifest.json.sig` 是应用内更新用的签名清单，`update-changelog.json` 和 `update-changelog.json.sig` 是应用里「版本历史」用的签名版本历史，都不需要手动下载。
 
 ## 各平台选择建议
 

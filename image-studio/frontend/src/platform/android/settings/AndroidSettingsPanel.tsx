@@ -11,6 +11,7 @@ import {
   Download,
   Folder,
   Github,
+  History,
   Info,
   KeyRound,
   MessageSquare,
@@ -55,6 +56,8 @@ export type AndroidAppUpdateSettings = {
   autoCheck: boolean;
   onCheck: () => void;
   onOpen: () => void;
+  // 能读版本历史时打开版本历史窗口；读不了时为 undefined，不显示按钮。
+  onOpenHistory?: () => void;
   onSetAutoCheck: (value: boolean) => void;
 };
 
@@ -526,6 +529,8 @@ export function AndroidSettingsPanel({
     </section>
   );
 
+  // 两列的按钮格：只有“检查更新”时它占满一行；三个按钮时“版本历史”单独占满第二行。
+  const updateActionCount = appUpdate ? 1 + Number(appUpdate.available) + Number(!!appUpdate.onOpenHistory) : 0;
   const updateSection = appUpdate ? (
     <section className="android-settings-card android-settings-card-update">
       <div className="android-settings-section-title">应用更新</div>
@@ -539,7 +544,7 @@ export function AndroidSettingsPanel({
         <div className="android-settings-action-grid">
           <button
             type="button"
-            className={appUpdate.available ? "" : "android-settings-action-wide"}
+            className={updateActionCount === 1 ? "android-settings-action-wide" : ""}
             onClick={appUpdate.onCheck}
             disabled={appUpdate.checking}
           >
@@ -548,6 +553,15 @@ export function AndroidSettingsPanel({
           </button>
           {appUpdate.available ? (
             <button type="button" onClick={appUpdate.onOpen}><Download className="h-4 w-4" /> 查看更新</button>
+          ) : null}
+          {appUpdate.onOpenHistory ? (
+            <button
+              type="button"
+              className={updateActionCount === 3 ? "android-settings-action-wide" : ""}
+              onClick={appUpdate.onOpenHistory}
+            >
+              <History className="h-4 w-4" /> 版本历史
+            </button>
           ) : null}
         </div>
         <div className="android-settings-segmented" role="group" aria-label="自动检查更新">

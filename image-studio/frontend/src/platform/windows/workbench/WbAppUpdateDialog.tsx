@@ -1,7 +1,8 @@
 import { useMemo, type ReactNode } from "react";
 import { CircleCheck, Download, ExternalLink, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
 import { RELEASE_NOTE_LANGUAGE_OPTIONS, useReleaseNotesLanguage } from "../../../components/common/ReleaseNotes";
-import { OpenExternalURL } from "../../../platform/runtime/host";
+import { useReleaseHistory } from "../../../components/common/useReleaseHistory";
+import { OpenExternalURL, canReadAppReleaseHistory } from "../../../platform/runtime/host";
 import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
 import { openExternalURLForPlatform } from "../../../platform/android/bridge";
@@ -12,7 +13,8 @@ import {
   formatReleaseDate,
   formatUpdateSize,
 } from "../../../lib/appUpdate";
-import { buildReleaseNotesView } from "../../../lib/releaseNotes";
+import { buildReleaseNotesView, type ReleaseNoteBlock } from "../../../lib/releaseNotes";
+import { updateNotesEntries } from "../../../lib/releaseHistory";
 import type { AppUpdateInfo, AppUpdateStatus } from "../../../types/domain";
 import { WbDialog } from "./WbDialog";
 import { WbReleaseNotes } from "./WbReleaseNotes";
@@ -48,7 +50,20 @@ export function WbAppUpdateDialog() {
     "pushToast",
   ]);
   // Bilingual notes show one language at a time; the choice is remembered.
-  const notes = useMemo(() => buildReleaseNotesView(update?.body ?? ""), [update?.body]);
+  const history = useReleaseHistory(open && update !== null && canReadAppReleaseHistory());
+  // 跨了好几个版本时，把装上的版本之后的每个版本的说明都列出来，新的在前。
+  const entries = useMemo(
+    () =>
+      update
+        ? updateNotesEntries(
+            { version: update.latestVersion, publishedAt: update.publishedAt ?? "", body: update.body ?? "", releaseURL: update.releaseURL },
+            update.currentVersion,
+            history.history?.releases ?? null,
+          )
+        : [],
+    [update, history.history],
+  );
+  const views = useMemo(() => entries.map((entry) => buildReleaseNotesView(entry.body)), [entries]);
   const [notesLang, setNotesLang] = useReleaseNotesLanguage();
 
   if (!open || !update) return null;
@@ -70,8 +85,8 @@ export function WbAppUpdateDialog() {
 
   const releaseDate = formatReleaseDate(update.publishedAt);
   const packageSize = formatUpdateSize(update.downloadSize);
-  const shownLang = notes.bilingual ? notesLang : "zh";
-  const shownNotes = notes[shownLang];
+  const bilingual = views.some((view) => view.bilingual);
+  const shownLang = bilingual ? notesLang : "zh";
   // 点了更新 / 安装以后先确认一次最新版本，确认期间主按钮转圈。
   const confirming = (
     <>
@@ -161,9 +176,12 @@ export function WbAppUpdateDialog() {
 
       <section className="wb-upd-sec">
         <div className="wb-row wb-upd-sec-h">
-          <span className="wb-lbl">更新内容</span>
+          <span className="wb-lbl">
+            更新内容
+            {entries.length > 1 ? <span className="wb-upd-span"> · 包含 {entries.length} 个版本</span> : null}
+          </span>
           <span className="wb-upd-sec-tools">
-            {notes.bilingual ? (
+            {bilingual ? (
               <Seg
                 size="sm"
                 value={shownLang}
@@ -181,10 +199,31 @@ export function WbAppUpdateDialog() {
         </div>
         {/* Keyed by language so switching starts again at the top. */}
         <div key={shownLang} className="wb-upd-notes wb-scroll" lang={shownLang === "zh" ? "zh-CN" : "en"}>
-          {shownNotes.length > 0 ? (
-            <WbReleaseNotes blocks={shownNotes} onOpenLink={openURL} />
+          {entries.length > 1 ? (
+            entries.map((entry, index) => (
+              <section key={entry.version} className="wb-upd-rel">
+                <div className="wb-upd-rel-h">
+                  <span className="wb-num">v{entry.version}</span>
+                  {formatReleaseDate(entry.publishedAt) ? (
+                    <span className="wb-upd-rel-date wb-num">{formatReleaseDate(entry.publishedAt)}</span>
+                  ) : null}
+                  {entry.releaseURL ? (
+                    <button
+                      type="button"
+                      className="wb-icon-btn wb-upd-rel-link"
+                      data-tip={`v${entry.version} 的发布页`}
+                      aria-label={`v${entry.version} 的发布页`}
+                      onClick={() => openURL(entry.releaseURL)}
+                    >
+                      <ExternalLink className="wb-xs" />
+                    </button>
+                  ) : null}
+                </div>
+                <UpdateNotesBody blocks={views[index][views[index].bilingual ? shownLang : "zh"]} onOpenLink={openURL} />
+              </section>
+            ))
           ) : (
-            <p className="wb-upd-blank">这个版本没有附带更新说明，可以在发布页查看详情。</p>
+            <UpdateNotesBody blocks={views[0]?.[shownLang] ?? []} onOpenLink={openURL} />
           )}
         </div>
       </section>
@@ -196,6 +235,11 @@ export function WbAppUpdateDialog() {
       )}
     </WbDialog>
   );
+}
+
+function UpdateNotesBody({ blocks, onOpenLink }: { blocks: ReleaseNoteBlock[]; onOpenLink: (href: string) => void }) {
+  if (blocks.length === 0) return <p className="wb-upd-blank">这个版本没有附带更新说明，可以在发布页查看详情。</p>;
+  return <WbReleaseNotes blocks={blocks} onOpenLink={onOpenLink} />;
 }
 
 function UpdateProgress({ update, progress }: { update: AppUpdateInfo; progress: AppUpdateStatus }) {
