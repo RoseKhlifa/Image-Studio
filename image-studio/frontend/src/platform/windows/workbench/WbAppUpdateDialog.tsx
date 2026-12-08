@@ -50,7 +50,7 @@ export function WbAppUpdateDialog() {
     "pushToast",
   ]);
   // Bilingual notes show one language at a time; the choice is remembered.
-  const history = useReleaseHistory(canReadAppReleaseHistory());
+  const history = useReleaseHistory(open && update !== null && canReadAppReleaseHistory());
   // 跨了好几个版本时，把装上的版本之后的每个版本的说明都列出来，新的在前。
   const entries = useMemo(
     () =>
