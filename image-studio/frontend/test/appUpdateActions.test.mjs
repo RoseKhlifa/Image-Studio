@@ -301,7 +301,10 @@ test("reopening the dialog later shows the newest release and moves a running do
   const host = backendHost(() => latest);
   const actions = createAppUpdateActions(store, host, { now: () => time });
   await actions.checkForAppUpdates("periodic");
+  // 打开窗口点“立即更新”，再点“后台下载”收起。
+  store.setState({ appUpdateModalOpen: true });
   await actions.startAppUpdate();
+  store.setState({ appUpdateModalOpen: false });
   assert.equal(store.getState().appUpdateStatus.version, "1.4.0");
 
   latest = update({ latestVersion: "1.4.1", releaseTag: "v1.4.1" });
@@ -334,12 +337,14 @@ test("progress for a newer version than the dialog shows pulls in that version o
 });
 
 test("status events update progress and announce a finished download", async () => {
-  const store = createStore();
+  const store = createStore({ appUpdateModalOpen: true });
   const host = createHost();
   const actions = createAppUpdateActions(store, host);
   const off = actions.watchAppUpdateStatus();
   await actions.startAppUpdate();
   assert.equal(store.getState().appUpdateStatus.phase, "downloading");
+  // 点“后台下载”收起窗口。
+  store.setState({ appUpdateModalOpen: false });
   host.listener({ phase: "downloading", version: "1.4.0", received: 60, total: 100 });
   assert.equal(store.getState().appUpdateStatus.received, 60);
   host.listener({ phase: "ready", version: "1.4.0", received: 100, total: 100 });
@@ -364,9 +369,35 @@ test("a failed install shows the backend status and only toasts when the dialog 
   assert.equal(open.getState().appUpdateStatus.error, "已取消：安装更新需要管理员权限");
   assert.equal(open.toasts.length, 0);
 
-  const closed = createStore();
-  await createAppUpdateActions(closed, host).installAppUpdate();
+  // 安装途中窗口被收起来了。
+  const closed = createStore({ appUpdateModalOpen: true });
+  const closingHost = createHost({
+    installAppUpdate: async () => {
+      closed.setState({ appUpdateModalOpen: false });
+      throw "已取消：安装更新需要管理员权限";
+    },
+  });
+  closingHost.status = host.status;
+  await createAppUpdateActions(closed, closingHost).installAppUpdate();
   assert.deepEqual(closed.toasts.map(({ text, kind }) => [text, kind]), [["已取消：安装更新需要管理员权限", "error"]]);
+});
+
+test("closing the dialog while the newest release is being confirmed cancels the update", async () => {
+  for (const action of ["startAppUpdate", "installAppUpdate"]) {
+    const store = createStore({ appUpdate: update(), appUpdateModalOpen: true });
+    const host = createHost({
+      checkForAppUpdateManually: async () => {
+        host.calls.push("manual");
+        // 确认还没回来，用户点了取消 / 稍后。
+        store.setState({ appUpdateModalOpen: false });
+        return update();
+      },
+    });
+    host.status = { phase: action === "installAppUpdate" ? "ready" : "idle", version: "1.4.0", received: 100, total: 100 };
+    await createAppUpdateActions(store, host)[action]();
+    assert.deepEqual(host.calls, ["manual"], action);
+    assert.equal(store.getState().appUpdatePreparing, false);
+  }
 });
 
 test("the outcome of the last update is reported after a restart", async () => {

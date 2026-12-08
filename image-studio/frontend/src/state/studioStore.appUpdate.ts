@@ -229,6 +229,8 @@ export function createAppUpdateActions(store: StateAdapter, host: AppUpdateHost,
         // 弹窗里的版本可能是一会儿之前查到的：先确认最新版本，这期间又发了新版就直接下
         // 最新的，不用连着更新两次。确认不了就按手上的版本下载。
         const latest = checkedRecently() ? null : await fetchLatest();
+        // 确认期间把窗口关了（取消、跳过此版本）：当作这次不更新。
+        if (!store.getState().appUpdateModalOpen) return;
         if (latest && !(await adoptLatest(latest))) return;
         applyStatus(await host.startAppUpdate());
       } catch (error) {
@@ -250,6 +252,8 @@ export function createAppUpdateActions(store: StateAdapter, host: AppUpdateHost,
         // 装之前也确认一次：下好的包已经不是最新版本时后端会把它丢掉，这里改下最新的，
         // 下完再装。确认不了就装手上这个。
         const latest = checkedRecently() ? null : await fetchLatest();
+        // 确认期间点了“稍后”：不能再自己装上、重启应用。
+        if (!store.getState().appUpdateModalOpen) return;
         if (latest) {
           await refreshStatus();
           if (!(await adoptLatest(latest))) return;
