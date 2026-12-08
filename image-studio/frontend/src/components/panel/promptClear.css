@@ -1,0 +1,55 @@
+/* 提示词标题行里、字数旁边的「清空 / 撤销」（PromptClearButton）。
+   按钮比标题行高，上下用负外边距抵掉，标题行不会因为它变高。
+   全局对 button 的样式重置不分层，写在 button 上的 Tailwind 内边距、颜色不生效，
+   所以这里用普通类名写。 */
+.prompt-head-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.prompt-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 26px;
+  height: 26px;
+  margin: -6px -6px -6px 0;
+  padding: 0 6px;
+  border-radius: 999px;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.prompt-clear-btn > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.prompt-clear-btn.is-undo > svg {
+  width: 13px;
+  height: 13px;
+}
+
+.prompt-clear-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.prompt-clear-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* 手指点的范围大一点，看起来一样大。 */
+html[data-ui-family="android"] .prompt-clear-btn {
+  min-width: 32px;
+  height: 32px;
+  margin: -9px -8px -9px 0;
+  padding: 0 9px;
+}
