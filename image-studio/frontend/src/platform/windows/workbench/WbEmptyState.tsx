@@ -60,33 +60,36 @@ export function WbEmptyState() {
 
   return (
     <div className="wb-empty">
-      <div className="wb-empty-ic">
-        <ImagePlus />
-      </div>
-      <h3>从一句话开始</h3>
-      <p>在下面写提示词，按 {submitShortcutLabel} 生成。也可以把图片拖进来或按 {pasteShortcutLabel} 粘贴，直接改成图生图。</p>
-      <div className="wb-empty-acts">
-        <button type="button" className="wb-btn" onClick={() => fileRef.current?.click()}>
-          <FolderOpen className="wb-sm" />
-          选择本地图片
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          style={{ display: "none" }}
-          onChange={onFilePick}
-        />
-      </div>
-      {/* 常做的几件事：选一个就把参数和提示词骨架都设好。 */}
-      <WbScenarioCards />
-      <div className="wb-sugg">
-        <span className="wb-hint">试试</span>
-        {SUGGESTIONS.map((suggestion) => (
-          <button key={suggestion.label} type="button" className="wb-chip" onClick={() => applySuggestion(suggestion.text)}>
-            {suggestion.label}
+      {/* 主体和底下那句话分开排：名句跟在主体后面，地方不够时不会压住「试试」那一行。 */}
+      <div className="wb-empty-main">
+        <div className="wb-empty-ic">
+          <ImagePlus />
+        </div>
+        <h3>从一句话开始</h3>
+        <p>在下面写提示词，按 {submitShortcutLabel} 生成。也可以把图片拖进来或按 {pasteShortcutLabel} 粘贴，直接改成图生图。</p>
+        <div className="wb-empty-acts">
+          <button type="button" className="wb-btn" onClick={() => fileRef.current?.click()}>
+            <FolderOpen className="wb-sm" />
+            选择本地图片
           </button>
-        ))}
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            style={{ display: "none" }}
+            onChange={onFilePick}
+          />
+        </div>
+        {/* 常做的几件事：选一个就把参数和提示词骨架都设好。 */}
+        <WbScenarioCards />
+        <div className="wb-sugg">
+          <span className="wb-hint">试试</span>
+          {SUGGESTIONS.map((suggestion) => (
+            <button key={suggestion.label} type="button" className="wb-chip" onClick={() => applySuggestion(suggestion.text)}>
+              {suggestion.label}
+            </button>
+          ))}
+        </div>
       </div>
       <WbQuote />
     </div>
