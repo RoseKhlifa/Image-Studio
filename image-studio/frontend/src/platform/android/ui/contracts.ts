@@ -48,7 +48,7 @@ export function useChat(): Context {
   return value;
 }
 
-type Slot<P = void> = (props: P) => ReactElement | null;
+type Slot<P = void> = (...args: [P] extends [void] ? [] : [P]) => ReactElement | null;
 export type LayerHost = Slot<{ children: ReactNode }>;
 export type Composer = Slot<{ chips: ReactNode }>;
 export type ReferenceTray = Slot<{ previewIndex?: number }>;

@@ -1,0 +1,30 @@
+html[data-android-ui="chat"] {
+  --isc-surface: #f8faf9;
+  --isc-on-surface: #191d1c;
+  --isc-muted: #505e5b;
+  --isc-primary: #35675f;
+  --isc-on-primary: #fff;
+  --isc-container: #d2ebe5;
+  --isc-outline: #73817e;
+  --isc-divider: #dce5e2;
+  --isc-error: #ad2924;
+  --isc-scrim: rgba(9, 19, 17, .45);
+  --isc-radius-sm: 8px;
+  --isc-radius-md: 16px;
+  --isc-radius-lg: 28px;
+  --isc-space: 4px;
+  --isc-touch: 48px;
+}
+
+html[data-android-ui="chat"].dark {
+  --isc-surface: #111514;
+  --isc-on-surface: #e0e4e2;
+  --isc-muted: #b3c4c0;
+  --isc-primary: #9cd1c6;
+  --isc-on-primary: #003730;
+  --isc-container: #254e47;
+  --isc-outline: #94a49f;
+  --isc-divider: #303d39;
+  --isc-error: #ffb4aa;
+  --isc-scrim: rgba(0, 0, 0, .6);
+}
