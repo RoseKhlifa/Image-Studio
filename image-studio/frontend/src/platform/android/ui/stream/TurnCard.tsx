@@ -1,0 +1,181 @@
+import { useEffect, useRef, useState } from "react";
+import { Download, Ellipsis, Image, Pencil, RotateCcw, Sparkles, Square } from "lucide-react";
+import { qualityLabel, sizeLabel } from "../../../../components/history/historyLabels";
+import { historyPreviewSrc, useBlobURL, dataURLFromBase64 } from "../../../../lib/images";
+import { describeUpstreamError, upstreamErrorHeadline } from "../../../../lib/upstreamErrors";
+import { buildLiveRunSlots, buildFinishedRunSlots, type BatchGridSlot } from "../../../../state/runGridSlots";
+import { latestStreamPreview, streamPreviewItemsFromPreviews } from "../../../../state/studioStore.streamPreview";
+import { useStudioStore } from "../../../../state/studioStore";
+import { useStudioFields } from "../../../../state/useStudioFields";
+import type { HistoryItem, SourceImage } from "../../../../types/domain";
+import { useChat, type Turn } from "../contracts";
+import { historyReferencePaths } from "../../../../lib/historyReferences";
+import { ReadImageAsBase64 } from "../../../runtime/host";
+import logo from "../brand-icon.png";
+import { useResultActions } from "./Viewer";
+
+function Thumb({ item }: { item: HistoryItem | SourceImage }) {
+  const url = useBlobURL(("previewBlob" in item && item.previewBlob) || item.imageBlob);
+  return <img loading="lazy" alt="" src={historyPreviewSrc(item, url) || undefined}/>;
+}
+
+// Imported photos have no parent history item. Load only visible references.
+function PhotoReference({ path }: { path: string }) {
+  const image = useRef<HTMLImageElement>(null);
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    if (!image.current) return;
+    let request = 0;
+    const observer = new IntersectionObserver(([entry]) => {
+      const current = ++request;
+      if (!entry.isIntersecting) return setSrc("");
+      void ReadImageAsBase64(path).then(raw => {
+        if (request === current && raw) setSrc(dataURLFromBase64(raw));
+      }).catch(() => { /* The original file may have been removed. */ });
+    });
+    observer.observe(image.current);
+    return () => { request++; observer.disconnect(); };
+  }, [path]);
+  return <img ref={image} alt="原图" src={src || undefined}/>;
+}
+
+function Failure({ message, path }: { message: string, path?: string }) {
+  const info = describeUpstreamError(message);
+  return <div className="isc-failure">
+    {info ? upstreamErrorHeadline(info) : "这次没画出来，请稍后再试"}
+    <button onClick={() => useStudioStore.getState().showRawError({ text: message, path })}>看看原因</button>
+  </div>;
+}
+
+function Suggestions({ item }: { item: HistoryItem }) {
+  const { chat } = useChat();
+  async function suggest(prompt: string) {
+    const workspace = useStudioStore.getState().activeWorkspaceId;
+    if (!await chat.attach(item)) return;
+    const s = useStudioStore.getState();
+    if (workspace !== s.activeWorkspaceId || s.currentImage?.id !== item.id ||
+        !s.sources[0] || s.sources[0].path !== s.currentImage.savedPath) return;
+    s.setField("prompt", prompt);
+    await chat.send();
+  }
+  const prompts = [/秋/.test(item.prompt) ? "换成冬天" : "换成秋天",
+    /水彩/.test(item.prompt) ? "改成油画" : "改成水彩画",
+    /学校|小学/.test(item.prompt) ? "加几个小朋友" : "换成暖色调"];
+  return <div className="isc-tools isc-suggest">{prompts.map(prompt =>
+    <button key={prompt} disabled={chat.busy || chat.running.has(chat.current)} onClick={() => suggest(prompt)}>
+      <Sparkles size={16}/>{prompt}
+    </button>)}</div>;
+}
+
+function ResultGrid({ slots, path }: { slots: BatchGridSlot[], path?: string }) {
+  const { chat, nav } = useChat();
+  const actions = useResultActions();
+  const [selected, select] = useState("");
+  const [limit, setLimit] = useState(9);
+  const items = slots.slice(0, limit).flatMap(slot => slot.type === "result" ? [slot.item] : []);
+  const item = items.find(i => i.id === selected) ?? items[0];
+  const blocked = chat.busy || chat.running.has(chat.current);
+  return <>
+    {item && <div className="isc-spec">{[sizeLabel(item.size),
+      /^\d+x\d+$/.test(item.size) && !sizeLabel(item.size).includes("×") && item.size.replace("x", "×"),
+      qualityLabel(item.quality), item.elapsedSec != null && `用时 ${Math.round(item.elapsedSec)} 秒`].filter(Boolean).join(" · ")}</div>}
+    <div className="isc-results" data-single={slots.length === 1}
+      style={{ gridTemplateColumns: `repeat(${slots.length === 1 ? 1 : slots.length <= 4 ? 2 : 3}, minmax(0, 1fr))` }}>
+      {slots.slice(0, limit).map((slot, i) => {
+        if (slot.type === "failed") return <Failure key={slot.id} message={slot.message} path={path}/>;
+        if (slot.type === "pending") return <div className="isc-wait" key={slot.id}>等待中</div>;
+        if (slot.type === "preview") return <div className="isc-preview" key={slot.item.id}><Thumb item={slot.item}/></div>;
+        const target = slot.item;
+        return <div className="isc-tile" key={target.id}>
+          <button aria-label={`查看第 ${i + 1} 张`} onClick={() => actions.open(target)}><Thumb item={target}/></button>
+          {slots.length > 1 && <button className="isc-pick" aria-label={`选择第 ${i + 1} 张`}
+            aria-pressed={target.id === item?.id} onClick={() => select(target.id)}>{i + 1}</button>}
+        </div>;
+      })}
+    </div>
+    {limit < slots.length && <button className="isc-btn" onClick={() => setLimit(limit + 9)}>查看更多</button>}
+    {item && <>
+      <div className="isc-tools isc-result-actions">
+        <button data-primary disabled={blocked} onClick={() => actions.edit(item, false)}><Pencil size={16}/>接着改</button>
+        <button disabled={blocked} onClick={() => chat.rerun(item)}><RotateCcw size={16}/>再画一次</button>
+        <button aria-label="保存" onClick={() => actions.save(item)}><Download size={20}/></button>
+        <button aria-label="更多" onClick={() => nav.show({ kind: "actions", item })}><Ellipsis size={20}/></button>
+      </div>
+      <Suggestions item={item}/>
+    </>}
+  </>;
+}
+
+function Running({ turn }: { turn: Turn }) {
+  const { chat } = useChat();
+  const s = useStudioFields(["activeWorkspaceId", "runSlots", "runningJobs", "streamPreviews", "jobsTotal",
+    "jobsCompleted", "lastLogLine", "recentDurations", "progress", "mode", "quality", "size", "outputFormat"]);
+  const [now, tick] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => tick(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const elapsed = Math.max(0, Math.floor(Math.max((now - turn.at) / 1000, s.progress?.elapsed ?? 0)));
+  const remaining = Math.round(s.recentDurations.reduce((a, b) => a + b, 0) / s.recentDurations.length - elapsed);
+  const run = s.runSlots[s.activeWorkspaceId];
+  const count = run?.count || Math.max(s.runningJobs.length, 1);
+  const active = Object.fromEntries(Object.entries(s.streamPreviews).filter(([, p]) => s.runningJobs.includes(p.jobId)));
+  const frame = latestStreamPreview(active)?.partialImageIndex ?? -1;
+  const previews = streamPreviewItemsFromPreviews(active, { ...s, workspaceId: s.activeWorkspaceId, currentImage: null, prompt: turn.prompt });
+  const loop = s.jobsTotal > count;
+  const slots = buildLiveRunSlots(count, loop ? [] : turn.results, previews, { ...turn.failures, ...run?.failures });
+  const single = count === 1 && (slots[0].type === "preview" || slots[0].type === "pending");
+  return <>
+    <div className="isc-drawing" data-preview={single && previews.length > 0}>
+      {single && previews.length > 0 && <Thumb item={previews[0]}/>}
+      <div className="isc-draw-info"><div>
+        <b>{/重试/.test(s.lastLogLine) ? "正在重试" : s.runningJobs.length ? "正在画" : "等待中"}
+          {frame >= 0 && ` · 预览第 ${frame + 1} 帧`}{s.jobsTotal > 1 && ` · ${s.jobsCompleted}/${s.jobsTotal}`}</b>
+        <span>已经 {elapsed} 秒{remaining > 0 && `，大约还要 ${remaining} 秒`}</span>
+      </div><button onClick={() => chat.cancel()}><Square size={16}/>不画了</button></div>
+      <i style={{ width: `${100 * (s.jobsTotal > 1 ? s.jobsCompleted / s.jobsTotal : remaining > 0 ? elapsed / (elapsed + remaining) : 0)}%` }} />
+    </div>
+    {!single && <ResultGrid slots={slots} path={turn.rawPath}/>}
+    {loop && turn.results.length > 0 && <ResultGrid slots={turn.results.map(item => ({ type: "result", item }))}/>}
+  </>;
+}
+
+type Reference = { item: HistoryItem, number: number };
+
+export function TurnCard({ turn, references }: { turn: Turn, references: Map<string, Reference> }) {
+  const { chat } = useChat();
+  const running = turn.status === "running" && chat.running.has(turn.sessionId);
+  const firstSource = useStudioStore(s => running ? s.sources[0] : undefined);
+  const { results } = turn;
+  const first = results[0] as (HistoryItem & { parentItemId?: string }) | undefined;
+  const id = first?.parentItemId ?? (firstSource as (SourceImage & { originHistoryId?: string }) | undefined)?.originHistoryId;
+  const ref = id ? references.get(id) : undefined;
+  const thumb = ref?.item ?? firstSource;
+  const photo = !thumb && !id && historyReferencePaths(first)[0];
+  const failed = turn.status === "failed" || turn.status === "partial";
+  const count = results.length + Object.keys(turn.failures).length;
+  const slots = buildFinishedRunSlots(count, results, turn.failures) ?? results.map(item => ({ type: "result" as const, item }));
+  return <article className="isc-turn">
+    <div className="isc-user">
+      {(thumb || id || first?.mode === "edit") && <span><Image size={16}/>{ref ? `改第 ${ref.number} 张` : id ? "原图不可用" : "修改图片"}</span>}
+      <div className="isc-bubble">{thumb && <Thumb item={thumb}/>}
+        {photo && <PhotoReference key={photo} path={photo}/>}{turn.prompt}</div>
+      {first && <small>{sizeLabel(first.size)} · {qualityLabel(first.quality)} · {count} 张</small>}
+    </div>
+    <div className="isc-answer">
+      <img src={logo} alt="画图助手"/>
+      <div className="isc-response">
+        {running ? <Running turn={turn}/> : <>
+          {turn.status === "cancelled" ? "已停止绘制" : results.length > 0 &&
+            (failed ? "有几张没画好，先看看这些吧" : results.length === 2 ? "画好啦，给你两张，挑张喜欢的吧" : "画好啦，看看喜欢吗？")}
+          {results.length > 0 && <ResultGrid slots={slots} path={turn.rawPath}/>}
+          {failed && <>
+            {(!results.length || !Object.keys(turn.failures).length) &&
+              <Failure message={turn.error || Object.values(turn.failures).join("\n") || "绘制失败"} path={turn.rawPath}/>}
+            <button className="isc-btn" disabled={chat.busy || chat.running.has(chat.current)} onClick={() => chat.retry(turn.id)}>再试一次</button>
+          </>}
+        </>}
+      </div>
+    </div>
+  </article>;
+}
