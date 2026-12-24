@@ -105,7 +105,7 @@ function ResultGrid({ slots, path }: { slots: BatchGridSlot[], path?: string }) 
       <div className="isc-tools isc-result-actions">
         <button data-primary disabled={blocked} onClick={() => actions.edit(item, false)}><Pencil size={16}/>接着改</button>
         <button disabled={blocked} onClick={() => chat.rerun(item)}><RotateCcw size={16}/>再画一次</button>
-        <button aria-label="保存" onClick={() => actions.save(item)}><Download size={20}/></button>
+        <button aria-label={items.length > 1 ? "保存全部" : "保存"} onClick={() => actions.save(items)}><Download size={20}/>{items.length > 1 && items.length}</button>
         <button aria-label="更多" onClick={() => nav.show({ kind: "actions", item })}><Ellipsis size={20}/></button>
       </div>
       <Suggestions item={item}/>

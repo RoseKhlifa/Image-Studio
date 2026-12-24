@@ -3577,7 +3577,8 @@ async function launchOneJob(
           };
           const historyItem: HistoryItem = {
             ...previewItem,
-            previewOnly: true,
+            // The web kernel registers the original bytes under a transient memory URL.
+            previewOnly: !(fallbackB64 && r.savedPath?.startsWith("memory://image/")),
           };
           const { completed: completedNow, total: totalNow } = removeFromRunning();
           const currentItem = totalNow > 1 ? historyItem : activeItem;

@@ -95,6 +95,22 @@ class MainActivity : AppCompatActivity() {
         pageFileChooserCallback = null
         callback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
     }
+    private val galleryRequests = mutableListOf<(Boolean) -> Unit>()
+    private val galleryPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val requests = galleryRequests.toList()
+        galleryRequests.clear()
+        requests.forEach { it(granted) }
+    }
+
+    private fun requestGalleryWrite(callback: (Boolean) -> Unit) = runOnUiThread {
+        if (Build.VERSION.SDK_INT >= 29 || checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
+            callback(true)
+        } else {
+            galleryRequests.add(callback)
+            if (galleryRequests.size == 1) galleryPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+    }
+
     private val installPermissionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         AppUpdates.manager(this).onInstallPermissionResult(appUpdateInstallUi)
     }
@@ -313,6 +329,7 @@ class MainActivity : AppCompatActivity() {
             ensureBackgroundTaskNotificationPermission = {
                 ensureBackgroundTaskNotificationPermission()
             },
+            requestGalleryWrite = ::requestGalleryWrite,
             appUpdateInstallUi = appUpdateInstallUi,
             launchPickConfigBackup = {
                 pickConfigBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))

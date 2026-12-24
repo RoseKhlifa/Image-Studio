@@ -21,7 +21,7 @@ html[data-android-ui="chat"] .isc-tools button, html[data-android-ui="chat"] .is
   color: var(--isc-text); min-width: 38px; min-height: 38px; padding: 0 12px; box-shadow: var(--isc-shadow-sm);
 }
 html[data-android-ui="chat"] .isc-tools button[aria-label] { padding: 0; color: var(--isc-text-2); border: 0; background: transparent; box-shadow: none; }
-html[data-android-ui="chat"] .isc-result-actions button[aria-label="保存"] { margin-left: auto; }
+html[data-android-ui="chat"] .isc-result-actions button[aria-label^="保存"] { margin-left: auto; }
 html[data-android-ui="chat"] .isc-tools button[data-primary], html[data-android-ui="chat"] .isc-tools button[aria-pressed="true"], html[data-android-ui="chat"] .isc-pick[aria-pressed="true"] { background: var(--isc-t); color: var(--isc-t-on); min-height: 44px; }
 html[data-android-ui="chat"] .isc-pick[aria-pressed="true"] { min-height: 38px; }
 html[data-android-ui="chat"] .isc-suggest { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }

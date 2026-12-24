@@ -11,6 +11,7 @@ import {
   SaveImageAs,
   SaveImagePathAs,
 } from "../platform/runtime/host";
+import { saveHistoryItemAs } from "../lib/saveResultImage";
 import { saveImageForPlatform } from "../platform/android/bridge";
 import { historyReferencePaths, regenerateBlockReason, regenerateUnusableMessage } from "../lib/historyReferences";
 import { readRuntimePlatformState } from "../platform";
@@ -475,6 +476,10 @@ export function createImageActions(store: StateAdapter) {
       const extension = outputFormat === "jpeg" ? "jpg" : outputFormat;
       const suggested = `image-${current.mode}-${current.id.slice(0, 8)}.${extension}`;
       try {
+        if (readRuntimePlatformState().isAndroid) {
+          if (await saveHistoryItemAs(current)) store.getState().pushToast("已保存到相册", "success");
+          return;
+        }
         const saved = current.savedPath
           ? await SaveImagePathAs(current.savedPath, suggested)
           : await saveImageForPlatform((await ensureFullHistoryItem(current, {

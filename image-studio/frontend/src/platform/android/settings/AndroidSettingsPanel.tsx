@@ -100,7 +100,6 @@ export type AndroidSettingsPanelProps = {
   onSetProxyConfig: (mode: ProxyMode, url?: string) => void;
   onSetSavePromptSuppressed: (value: boolean) => void;
   onSetTheme: (value: ThemeMode) => void;
-  openOutputLocation: () => void;
   outputLabel: string;
   profiles: UpstreamProfile[];
   proxyMode: ProxyMode;
@@ -174,7 +173,6 @@ export function AndroidSettingsPanel({
   onSetProxyConfig,
   onSetSavePromptSuppressed,
   onSetTheme,
-  openOutputLocation,
   outputLabel,
   profiles,
   proxyMode,
@@ -317,14 +315,13 @@ export function AndroidSettingsPanel({
         ) : null}
       </div>
 
-      <button type="button" className="android-settings-row-action" onClick={openOutputLocation}>
+      <div className="android-settings-row-action">
         <span className="android-settings-row-icon"><Folder className="h-4 w-4" /></span>
         <span className="min-w-0 flex-1">
           <span className="android-settings-field-title">保存位置</span>
           <span className="android-settings-field-subtitle truncate">{outputLabel}</span>
         </span>
-        <ChevronRight className="h-4 w-4 text-zinc-400" />
-      </button>
+      </div>
       <p className="android-settings-note">{androidSaveHint()}</p>
 
       <div className="android-settings-field android-settings-field-stacked">

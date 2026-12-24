@@ -24,7 +24,7 @@ const bundle = await build({
       "studioStore.runtime": "export const ensureFullHistoryItem = item => fixture.load(item)",
       AndroidCanvasWorkspace: 'export const AndroidCanvasWorkspace = "canvas"',
       host: "export const ReadImageAsBase64 = async () => ''",
-      saveResultImage: "export const saveHistoryItemAs = async item => fixture.saved = item",
+      saveResultImage: "export const saveGallery = async items => (fixture.saved = items).length",
     }[path] }));
   }}],
 });
@@ -71,8 +71,8 @@ test("deduplication, target selection, save, rerun, more, edit and suggestions",
   const { tree, click, state } = mount(t);
   assert.equal(tree.root.findAllByProps({ className: "isc-tile" }).length, 2);
   await click("选择第 2 张");
-  await click("保存");
-  assert.equal(fixture.saved, second);
+  await click("保存全部");
+  assert.deepEqual(fixture.saved, [first, second]);
   await click("再画一次");
   assert.equal(state.rerun, second);
   await click("更多");

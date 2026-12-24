@@ -284,6 +284,7 @@ export const systemAppearanceHint = isMac
 
 export function platformOutputRootLabel() {
   const state = readRuntimePlatformState();
+  if (state.isAndroid && typeof window !== "undefined" && window.AndroidImageStudio?.invoke) return "系统相册 / Pictures/ImageStudio";
   if (state.isAndroidPad) return "应用图片目录 / MediaStore Pictures";
   if (state.isAndroidPhone) return "系统下载 / 分享面板";
   if (state.isMac) return "~/Pictures/Image Studio";

@@ -26,7 +26,7 @@ export type Chat = {
   append:(images:SourceImage[])=>void, cancel:()=>Promise<void>,
   query:(q:Query)=>Promise<{items:HistoryItem[],total:number,complete:boolean}>
 }
-export type ResultActions = {open:(i:HistoryItem)=>void,edit:(i:HistoryItem,mask:boolean)=>Promise<void>,save:(i:HistoryItem)=>Promise<void>}
+export type ResultActions = {open:(i:HistoryItem)=>void,edit:(i:HistoryItem,mask:boolean)=>Promise<void>,save:(i:HistoryItem | HistoryItem[])=>Promise<void>}
 export type Bridge = {pick:(onPartial?:(failed:number)=>void)=>Promise<SourceImage[]|null>, bind:(back:()=>boolean)=>()=>void}
 export type Context = {width:Width, nav:Nav, chat:Chat, bridge:Bridge}
 

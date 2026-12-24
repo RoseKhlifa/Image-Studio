@@ -4,7 +4,7 @@ import { useStudioStore } from "../../../../state/studioStore";
 import { ensureFullHistoryItem } from "../../../../state/studioStore.runtime";
 import { historyReferencePaths } from "../../../../lib/historyReferences";
 import { historyFullSrc, historyPreviewSrc, useBlobURL, dataURLFromBase64 } from "../../../../lib/images";
-import { saveHistoryItemAs } from "../../../../lib/saveResultImage";
+import { saveGallery } from "../../../../lib/saveResultImage";
 import { ReadImageAsBase64 } from "../../../runtime/host";
 import type { HistoryItem } from "../../../../types/domain";
 import { useChat, type ResultActions } from "../contracts";
@@ -36,9 +36,8 @@ export function useResultActions(): ResultActions {
     },
     async save(item) {
       try {
-        const source = item.savedPath || item.imageB64 ? item : await fullImage(item);
-        if (!source || source.id !== item.id) throw new Error("找不到这张图");
-        if (await saveHistoryItemAs(source)) state().pushToast("图片已保存", "success");
+        const count = await saveGallery(Array.isArray(item) ? item : [item]);
+        state().pushToast(count === 1 ? "已保存到相册" : `已保存到相册，共 ${count} 张`, "success");
       } catch (error) {
         state().pushToast(error instanceof Error ? error.message : "图片保存失败", "warn");
       }
