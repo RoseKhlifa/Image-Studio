@@ -36,7 +36,9 @@ internal class UpdateDownloader(
     fun download(urls: List<String>, size: Long, sha256: String, dest: File) {
         require(urls.isNotEmpty()) { "no download URLs" }
         require(size > 0 && sha256HexPattern.matches(sha256)) { "a download needs a size and a lowercase sha256" }
+        throwIfCancelled()
         if (fileMatches(dest, size, sha256)) {
+            throwIfCancelled()
             onProgress(size, size)
             return
         }
@@ -65,6 +67,8 @@ internal class UpdateDownloader(
                         continue
                     }
                 }
+                throwIfCancelled()
+                if (offset < size) continue
                 if (!fileMatches(part, size, sha256)) {
                     checksumFailures++
                     errors += "$url: 下载的文件校验失败"
@@ -79,6 +83,7 @@ internal class UpdateDownloader(
                     continue
                 }
                 file.close()
+                throwIfCancelled()
                 if (!part.renameTo(dest)) throw IOException("无法保存更新包")
                 onProgress(size, size)
                 return

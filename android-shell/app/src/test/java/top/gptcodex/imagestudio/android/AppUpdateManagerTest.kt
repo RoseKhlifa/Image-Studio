@@ -229,6 +229,29 @@ class AppUpdateManagerTest {
     }
 
     @Test
+    fun rejectsChangesWhileGrantingPermission() {
+        downloadReady()
+        platform.canInstall = false
+        val ui = FakeInstallUi()
+        manager.install(ui)
+        packageFile("1.4.1").appendText("changed")
+        platform.canInstall = true
+        manager.onInstallPermissionResult(ui)
+        assertTrue(ui.installed.isEmpty())
+        assertEquals(APP_UPDATE_PACKAGE_CHANGED_MESSAGE, manager.status().error)
+        assertNull(platform.pending)
+    }
+
+    @Test
+    fun installerFailureSurvivesRestartOnce() {
+        downloadReady()
+        manager.install(FakeInstallUi())
+        manager.onInstallerClosed(failed = true)
+        assertEquals(APP_UPDATE_OUTCOME_FAILED, newManager().consumeOutcome().result)
+        assertNull(platform.pending)
+    }
+
+    @Test
     fun asksToAllowInstallsFromTheAppFirst() {
         downloadReady()
         platform.canInstall = false

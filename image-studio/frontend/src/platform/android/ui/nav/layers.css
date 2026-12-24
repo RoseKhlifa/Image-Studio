@@ -62,3 +62,20 @@ html[data-android-ui="chat"] .isc-portals .app-modal-card-phone .android-setting
 html[data-android-ui="chat"] .isc-portals .app-modal-card-phone:has(.android-upstream-panel) .app-modal-body-phone {
   padding-bottom: 22px;
 }
+
+html[data-android-ui="chat"] .isc-portals .app-update-dialog {
+  --accent: var(--isc-t-ink);
+}
+html[data-android-ui="chat"] .isc-portals .app-update-dialog .liquid-primary-button {
+  background: var(--isc-t);
+}
+html[data-android-ui="chat"] .isc-portals .app-update-dialog .liquid-primary-button > span {
+  color: var(--isc-t-on);
+}
+html[data-android-ui="chat"] .isc-portals .app-update-dialog .app-modal-body button {
+  min-height: 44px;
+}
+/* Keep WebView from reusing stale tiles when scrolling the long settings sheet. */
+html[data-android-ui="chat"] .isc-portals .android-settings-card {
+  transform: translateZ(0);
+}

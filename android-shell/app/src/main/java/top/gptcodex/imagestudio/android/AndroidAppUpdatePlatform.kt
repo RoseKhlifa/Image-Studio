@@ -16,7 +16,7 @@ internal class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
 
     override val currentVersion: String = BuildConfig.VERSION_NAME
     override val packageName: String = app.packageName
-    override val isDebugBuild: Boolean = BuildConfig.DEBUG
+    override val isDebugBuild: Boolean = BuildConfig.DEBUG && !UpdateChannel.local
 
     // Served to the system installer through the FileProvider (cache-path app_updates).
     override val downloadsRoot: File = File(app.cacheDir, DOWNLOADS_DIR)
@@ -102,7 +102,13 @@ internal object AppUpdates {
     private var instance: AppUpdateManager? = null
 
     fun manager(context: Context): AppUpdateManager = instance ?: synchronized(this) {
-        instance ?: AppUpdateManager(AndroidAppUpdatePlatform(context), newHttpClient()).also { instance = it }
+        instance ?: createManager(context).also { instance = it }
+    }
+
+    private fun createManager(context: Context): AppUpdateManager {
+        val platform = AndroidAppUpdatePlatform(context)
+        val client = newHttpClient()
+        return AppUpdateManager(platform, client, UpdateChannel.sources, UpdateChannel.keys)
     }
 
     // Follows the system proxy like other apps; the read timeout also ends

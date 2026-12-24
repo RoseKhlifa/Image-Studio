@@ -112,12 +112,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val installPermissionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        AppUpdates.manager(this).onInstallPermissionResult(appUpdateInstallUi)
+        kotlin.concurrent.thread { AppUpdates.manager(this).onInstallPermissionResult(appUpdateInstallUi) }
     }
     // A successful update replaces this process, so a result only arrives
     // when the installer closed without installing.
     private val packageInstallerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        AppUpdates.manager(this).onInstallerClosed()
+        // A successful replacement may deliver RESULT_OK before process death.
+        if (it.resultCode != RESULT_OK) AppUpdates.manager(this).onInstallerClosed(failed = it.resultCode != RESULT_CANCELED)
     }
     private val appUpdateInstallUi: AppUpdateInstallUi = object : AppUpdateInstallUi {
         override fun openInstallPermissionSettings() = runOnUiThreadAndWait {
@@ -134,6 +135,7 @@ class MainActivity : AppCompatActivity() {
             val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", apk)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
+                putExtra(Intent.EXTRA_RETURN_RESULT, true)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             packageInstallerLauncher.launch(intent)

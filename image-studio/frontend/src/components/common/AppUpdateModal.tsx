@@ -136,7 +136,7 @@ export function AppUpdateModal() {
   }
 
   return (
-    <Modal open={open} onClose={dismiss} title="发现新版本" width={500}>
+    <Modal open={open} onClose={dismiss} title="发现新版本" width={500} cardClassName="app-update-dialog">
       <div className="flex flex-col gap-4">
         <div>
           <div className="text-[22px] font-semibold leading-tight tracking-[-0.01em] text-[var(--accent)]">
