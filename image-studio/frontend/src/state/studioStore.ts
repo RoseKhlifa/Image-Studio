@@ -2373,7 +2373,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     let kernelRuntimeMode: KernelRuntimeMode = "auto";
     try {
       const v = localStorage.getItem("gptcodex.kernelRuntimeMode");
-      if (v === "auto" || v === "local" || v === "remote") kernelRuntimeMode = v;
+      if (v === "remote" || (v === "local" && !readRuntimePlatformState().isAndroid)) kernelRuntimeMode = v;
     } catch {}
     const keepLogs = readKeepLogs();
     const cleanupPreviewCacheOnExit = readCleanupPreviewCacheOnExit();

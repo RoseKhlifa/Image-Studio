@@ -127,7 +127,6 @@ function themeLabel(theme: ThemeMode) {
 }
 
 function runtimeLabel(mode: KernelRuntimeMode) {
-  if (mode === "local") return "本地";
   if (mode === "remote") return "远程";
   return "自动";
 }
@@ -269,10 +268,10 @@ export function AndroidSettingsPanel({
       <div className="android-settings-field android-settings-field-stacked">
         <div>
           <span className="android-settings-field-title">内核执行</span>
-          <span className="android-settings-field-subtitle">当前 {runtimeLabel(kernelRuntimeMode)}，默认自动选择。</span>
+          <span className="android-settings-field-subtitle">当前 {runtimeLabel(kernelRuntimeMode)}，安卓不支持本地内核。</span>
         </div>
         <div className="android-settings-segmented android-settings-runtime-segmented" role="group" aria-label="内核执行">
-          {(["auto", "local", "remote"] as KernelRuntimeMode[]).map((value) => (
+          {(["auto", "remote"] as KernelRuntimeMode[]).map((value) => (
             <button
               key={value}
               type="button"
