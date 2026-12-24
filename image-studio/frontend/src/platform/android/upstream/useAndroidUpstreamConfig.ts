@@ -165,7 +165,7 @@ export function useAndroidUpstreamConfig(open: boolean) {
 
   async function handleDelete() {
     if (!draft) return;
-    if (!window.confirm(`确认删除「${draft.name}」配置? 对应的 API Key 也会从系统凭据存储清除。`)) return;
+    if (!window.confirm(`确认删除「${draft.name}」配置? 对应的 API Key 也会从本机应用私有存储清除。`)) return;
     await deleteProfile(draft.id);
     const remaining = useStudioStore.getState().profiles;
     setSelectedId(remaining[0]?.id ?? "");

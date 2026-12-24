@@ -655,7 +655,7 @@ export function AndroidSettingsPanel({
         <span className="android-settings-row-icon"><KeyRound className="h-4 w-4" /></span>
         <span className="min-w-0 flex-1">
           <span className="android-settings-field-title">清除 API Key</span>
-          <span className="android-settings-field-subtitle">从系统凭据存储移除当前密钥。</span>
+          <span className="android-settings-field-subtitle">从本机应用私有存储移除当前密钥。</span>
         </span>
         <Shield className="h-4 w-4 text-red-400" />
       </button>

@@ -161,7 +161,7 @@ export function AndroidUpstreamProfileForm({
         </button>
       </AndroidField>
 
-      <AndroidField label="API Key" required hint="密钥写入系统凭据存储，不进入 localStorage。">
+      <AndroidField label="API Key" required hint="密钥保存在本机应用私有存储中。">
         <div className="android-upstream-secret">
           <input
             type={showKey ? "text" : "password"}
