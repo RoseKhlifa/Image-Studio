@@ -217,7 +217,14 @@ export async function loadHistoryFullImage(id: string): Promise<string> {
   const { store, tx } = await openFullTx("readonly");
   const rec = await reqAsPromise<FullRecord | undefined>(store.get(id));
   await txDone(tx);
-  return rec?.image ? blobToBase64(rec.image) : "";
+  if (rec?.image) return blobToBase64(rec.image);
+  // Results kept in memory (memory:// paths) store the original on the
+  // history record itself; the in-memory copy may have dropped it to save
+  // space, so read it back from the record.
+  const history = await openHistoryTx("readonly");
+  const item = await reqAsPromise<HistoryRecord | undefined>(history.store.get(id));
+  await txDone(history.tx);
+  return item && !item.previewOnly && typeof item.imageB64 === "string" ? item.imageB64 : "";
 }
 
 export async function removeHistoryOlderThan(cutoff: number): Promise<string[]> {

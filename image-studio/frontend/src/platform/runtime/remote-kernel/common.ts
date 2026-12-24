@@ -102,6 +102,12 @@ export function isTransportishError(error: unknown): boolean {
     "connection reset",
     "econnreset",
     "econnrefused",
+    // The Android native HTTP bridge reports a stream cut mid-response as a
+    // bare Java exception name.
+    "eofexception",
+    "unexpected end of stream",
+    "sockettimeoutexception",
+    "socketexception",
     "gateway",
     "只返回了流式预览帧",
   ].some((marker) => message.includes(marker));

@@ -636,7 +636,9 @@ export function CropImage(path: string, x: number, y: number, width: number, hei
 
 export function ReadImageAsBase64(path: string): Promise<string> {
   if (isVirtualPath(path)) {
-    return Promise.resolve(readVirtualImageAsBase64(path));
+    // A memory:// image disappears when the page reloads. Reject instead of
+    // throwing synchronously, so callers' .catch() fallbacks actually run.
+    return new Promise((resolve) => resolve(readVirtualImageAsBase64(path)));
   }
   if (canInvokeAndroidMethod("ReadImageAsBase64")) {
     return invokeAndroid<string>(unsupportedMessage, "ReadImageAsBase64", path);
@@ -1084,7 +1086,7 @@ export function MoveImagesToTrash(paths: string[]): Promise<TrashResultLike[]> {
 
 export function ReadTextFile(path: string): Promise<string> {
   if (isVirtualPath(path)) {
-    return Promise.resolve(readVirtualText(path));
+    return new Promise((resolve) => resolve(readVirtualText(path)));
   }
   if (canInvokeAndroidMethod("ReadTextFile")) {
     return invokeAndroid<string>(unsupportedMessage, "ReadTextFile", path);

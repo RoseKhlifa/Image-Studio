@@ -121,9 +121,17 @@ export function chatActions(controller: Controller) {
       controller.lock(true);
       try {
         await state.reuseAsSource(item, item.id);
-        const { sources, currentImage } = store.getState();
+        const { sources, currentImage, errorMessage } = store.getState();
         const index = sources.findIndex(s => s.originHistoryId === item.id && s.path === currentImage?.savedPath);
-        if (index < 0 || currentImage?.id !== item.id) return false;
+        if (index < 0 || currentImage?.id !== item.id) {
+          // reuseAsSource reports into errorMessage, which the chat composer does
+          // not show as a turn. Tell the user here and keep the composer clean.
+          if (errorMessage) {
+            store.setState({ errorMessage: null });
+            warn(errorMessage.replace(/^源图准备失败[:：]\s*/, "") || "这张图暂时没法接着改");
+          }
+          return false;
+        }
         if (index) state.reorderSources(index, 0);
         return store.getState().sources[0]?.originHistoryId === item.id;
       } finally { controller.lock(false); }
