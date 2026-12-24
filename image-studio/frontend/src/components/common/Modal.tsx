@@ -1,4 +1,4 @@
-import { ReactNode, Ref, useEffect, useRef } from "react";
+import { createContext, useContext, useId, useLayoutEffect, ReactNode, Ref, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { usePlatform } from "../../platform/context";
@@ -7,6 +7,12 @@ import {
   shouldDismissFromBackdropPointer,
   type BackdropPointerGesture,
 } from "./modalBackdrop";
+
+export const ModalRegistration = createContext<{
+  portal: HTMLElement;
+  register: (id: string, parent: string | null, node: HTMLElement, dismiss: () => void) => () => void;
+} | null>(null);
+const ParentModal = createContext<string | null>(null);
 
 // 居中 modal:点击背景 / Esc 关闭。
 export function Modal({
@@ -25,18 +31,30 @@ export function Modal({
 }) {
   const { isAndroidPhone, usesFluentUI, usesAppleUI } = usePlatform();
   const backdropPointerGesture = useRef<BackdropPointerGesture | null>(null);
+  const registry = useContext(ModalRegistration);
+  const parent = useContext(ParentModal);
+  const id = useId();
+  const backdrop = useRef<HTMLDivElement>(null);
+  const latest = useRef(onClose);
+  useLayoutEffect(() => { latest.current = onClose; }, [onClose]);
+  useLayoutEffect(() => {
+    if (open && registry && backdrop.current) {
+      return registry.register(id, parent, backdrop.current, () => latest.current());
+    }
+  }, [open, registry, id, parent]);
   useEffect(() => {
-    if (!open) return;
+    if (!open || registry) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, registry]);
 
   if (!open) return null;
   const modal = (
     <div
+      ref={backdrop}
       className={`app-modal-backdrop ${isAndroidPhone ? "app-modal-backdrop-phone" : "app-modal-backdrop-desktop"} ${backdropClassName}`}
       onPointerDownCapture={(event) => {
         backdropPointerGesture.current = beginBackdropPointerGesture(
@@ -83,5 +101,6 @@ export function Modal({
   );
 
   if (typeof document === "undefined") return modal;
+  if (registry) return createPortal(<ParentModal.Provider value={id}>{modal}</ParentModal.Provider>, registry.portal);
   return createPortal(modal, document.body);
 }
