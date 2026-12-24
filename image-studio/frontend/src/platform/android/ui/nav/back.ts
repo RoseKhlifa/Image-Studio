@@ -24,6 +24,9 @@ export function captureEscape(back: () => boolean) {
     event.preventDefault();
     event.stopImmediatePropagation();
   }
-  window.addEventListener("keydown", onKey, true);
-  return () => window.removeEventListener("keydown", onKey, true);
+  // Pass the same options object to add and remove: some EventTarget
+  // implementations (Node 24) do not match a bare `true` on removal.
+  const options = { capture: true };
+  window.addEventListener("keydown", onKey, options);
+  return () => window.removeEventListener("keydown", onKey, options);
 }
