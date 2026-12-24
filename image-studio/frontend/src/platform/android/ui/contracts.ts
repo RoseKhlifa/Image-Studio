@@ -1,15 +1,5 @@
 import { createContext, useContext, type ReactElement, type ReactNode } from "react";
-import type { HistoryItem, SourceImage } from "../../../types/domain";
-
-// Integration: replace this structural stand-in with P2's domain import.
-type ChatSession = {
-  id: string;
-  title: string;
-  createdAt: number;
-  updatedAt: number;
-  coverItemId?: string;
-  pinned?: boolean;
-};
+import type { ChatSession, HistoryItem, SourceImage } from "../../../types/domain";
 
 export type Width = "compact"|"medium"|"expanded"
 export type Section = "size"|"quality"|"count"|"style"|"advanced"

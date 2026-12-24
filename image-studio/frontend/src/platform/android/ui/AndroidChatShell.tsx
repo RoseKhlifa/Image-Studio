@@ -6,10 +6,16 @@ import { useStudioStore } from "../../../state/studioStore";
 import { usePlatform } from "../../context";
 import { ChatHeader, newSession } from "./ChatHeader";
 import { ChatContext, useChat } from "./contracts";
-import {
-  Actions, CanvasScreen, Composer, Conversation, Gallery, LayerHost, ParameterChips,
-  ParameterSheet, ReferenceTray, SessionList, Viewer, chatBridge, useNav, useResultActions, useSessions,
-} from "./doubles";
+import { chatBridge } from "../chatBridge";
+import { useNav } from "./nav/stack";
+import { LayerHost } from "./nav/LayerHost";
+import { useSessions } from "./sessions";
+import { Composer } from "./composer/Composer";
+import { ReferenceTray } from "./composer/ReferenceTray";
+import { ParameterChips } from "./params/ParameterChips";
+import { ParameterSheet } from "./params/ParameterSheet";
+// Still stubs until P6 (conversation) and P7 (library) are merged.
+import { Actions, CanvasScreen, Conversation, Gallery, SessionList, Viewer, useResultActions } from "./doubles";
 import { useApplyThemeColor } from "./useThemeColor";
 import "./styles/tokens.css";
 import "./styles/shell.css";

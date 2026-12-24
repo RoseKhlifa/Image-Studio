@@ -32,18 +32,24 @@ async function bundle(target, flag) {
     loader: { ".css": "empty", ".png": "dataurl", ".svg": "dataurl" }, jsx: "automatic",
     define: { "import.meta.env": JSON.stringify({ VITE_TARGET_PLATFORM: target, VITE_ANDROID_CHAT: flag }) },
     plugins: [{ name: "shell-fixture", setup(builder) {
-      builder.onResolve({ filter: /\/(studioStore|context|doubles)$/ }, args => ({ path: args.path.split("/").pop(), namespace: "mock" }));
+      builder.onResolve({ filter: /\/(studioStore|context|doubles|chatBridge|stack|LayerHost|sessions|Composer|ReferenceTray|ParameterChips|ParameterSheet|useThemeColor)$/ }, args => ({ path: args.path.split("/").pop(), namespace: "mock" }));
       builder.onLoad({ filter: /.*/, namespace: "mock" }, ({ path }) => ({ contents: {
         studioStore: "export const useStudioStore = selector => selector(fixture.store)",
         context: "export const usePlatform = () => fixture.platform()",
         doubles: `
-          export const useSessions = () => fixture.chat, useNav = () => fixture.nav;
-          export const chatBridge = {}, useResultActions = () => ({});
-          export const LayerHost = p => p.children, SessionList = p => p.variant;
-          export const Conversation = "conversation", Composer = "composer", ParameterChips = "chips";
-          export const Actions = "actions", Gallery = "gallery", ReferenceTray = "tray",
-            ParameterSheet = "sheet", Viewer = "viewer", CanvasScreen = "canvas";
+          export const useResultActions = () => ({}), SessionList = p => p.variant;
+          export const Conversation = "conversation", Actions = "actions", Gallery = "gallery",
+            Viewer = "viewer", CanvasScreen = "canvas";
         `,
+        sessions: "export const useSessions = () => fixture.chat",
+        stack: "export const useNav = () => fixture.nav",
+        chatBridge: "export const chatBridge = {}",
+        LayerHost: "export const LayerHost = p => p.children",
+        Composer: 'export const Composer = "composer"',
+        ReferenceTray: 'export const ReferenceTray = "tray"',
+        ParameterChips: 'export const ParameterChips = "chips"',
+        ParameterSheet: 'export const ParameterSheet = "sheet"',
+        useThemeColor: "export const useApplyThemeColor = () => {}",
       }[path] }));
     }}],
   });
