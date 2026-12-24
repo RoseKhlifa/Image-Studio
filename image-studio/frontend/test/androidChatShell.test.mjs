@@ -62,15 +62,15 @@ async function bundle(target, flag) {
   return { ...module.exports, fixture };
 }
 
-test("chat requires both the Android runtime and explicit opt-in", async () => {
-  for (const target of ["android", "android-pad", "macos", "ios", "windows", "linux", "web"]) {
-    const app = await bundle(target, "1");
-    assert.equal(app.chatEnabled(app.isAndroid), target.startsWith("android"), target);
+test("chat is the Android default, never on other platforms, and 0 switches it off", async () => {
+  for (const flag of [undefined, "1"]) {
+    for (const target of ["android", "android-pad", "macos", "ios", "windows", "linux", "web"]) {
+      const app = await bundle(target, flag);
+      assert.equal(app.chatEnabled(app.isAndroid), target.startsWith("android"), `${target} ${flag}`);
+    }
   }
-  for (const flag of [undefined, "0", "true"]) {
-    const app = await bundle("android", flag);
-    assert.equal(app.chatEnabled(app.isAndroid), false);
-  }
+  const off = await bundle("android", "0");
+  assert.equal(off.chatEnabled(off.isAndroid), false);
 });
 
 test("gates precede bootstrap and init, resizing preserves composer, shortcuts respect layers", async () => {

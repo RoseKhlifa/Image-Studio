@@ -1,6 +1,6 @@
-// From image-studio/frontend, prefix npm run dev:android, build:android
-// or build:android-pad with VITE_ANDROID_CHAT=1. Rebuild without it to revert.
-// For APKs pass the same environment variable to Gradle when bundling assets.
+// The chat UI is the default on Android. Build with VITE_ANDROID_CHAT=0 (for
+// npm run build:android / build:android-pad, or the Gradle asset step) to fall
+// back to the previous three-tab UI.
 export function chatEnabled(isAndroid: boolean): boolean {
-  return isAndroid && import.meta.env.VITE_ANDROID_CHAT === "1";
+  return isAndroid && import.meta.env.VITE_ANDROID_CHAT !== "0";
 }
