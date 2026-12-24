@@ -10,10 +10,7 @@ import { useChat, type Section } from "../contracts";
 import { useParameters } from "./useParameters";
 import "./params.css";
 
-const uses: Record<string, string> = {
-  "1:1": "头像", "3:4": "竖版", "9:16": "壁纸", "4:3": "横版", "16:9": "电脑",
-  "2:3": "竖版", "3:2": "横版",
-};
+const uses: Record<string, string> = { "1:1": "头像", "2:3": "竖版", "9:16": "壁纸", "3:2": "横版", "16:9": "电脑" };
 const notes: Record<string, string> = { auto: "默认", "1k": "出图快", "2k": "推荐", "4k": "超清·慢" };
 const icons: Record<string, typeof X> = { cyberpunk: Moon, anime: Flower, illust: Palette, "3d": Box, chinese: Brush };
 const styles = [{ id: "", label: "默认", hint: "不指定风格" }, ...STYLE_CHIPS];

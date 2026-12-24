@@ -3395,7 +3395,8 @@ async function launchOneJob(
     // the error notice keeps the raw text and the raw response.
     const info = describeUpstreamError(message);
     const headline = info ? upstreamErrorHeadline(info) : message;
-    state.pushToast(`生成失败:${headline}`, "error", 8000);
+    // The Android chat shows the failure on its own turn card.
+    if (!snapshot.chat) state.pushToast(`生成失败:${headline}`, "error", 8000);
     void playCompletionSound(state.completionSound).catch(() => undefined);
     if (state.completionNotification.enabled && typeof document !== "undefined"
         && document.visibilityState !== "visible") {

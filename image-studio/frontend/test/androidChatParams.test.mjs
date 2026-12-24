@@ -29,10 +29,11 @@ function fixture(overrides = {}) {
   return { state, read };
 }
 
-test("chat picker exits auto, retains portrait and landscape at 2K and shows exact pixels", () => {
+test("chat picker exits auto, keeps the app presets at 2K and shows exact pixels", () => {
   const { read, state } = fixture();
   assert.equal(read().sizeLabel, "自动");
-  for (const label of ["3:4", "4:3", "1:1"]) {
+  assert.deepEqual(read().aspects.map(a => a.auto ? "auto" : a.label), ["auto", "1:1", "2:3", "9:16", "3:2", "16:9"]);
+  for (const label of ["2:3", "3:2", "1:1"]) {
     read().selectAspect(read().aspects.find(a => a.label === label).value);
     read().selectResolution("2k");
     assert.equal(read().sizeLabel, label + " · 2K");

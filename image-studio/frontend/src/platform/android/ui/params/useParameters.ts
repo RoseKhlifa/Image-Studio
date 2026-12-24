@@ -14,8 +14,12 @@ const advancedKeys = [
   "outputFormat", "seed", "background", "negativePrompt", "inputFidelity", "imageStyle",
   "moderation", "userIdentifier", "outputCompression", "partialImages",
 ] as const;
+// Preview frames are lowered automatically on Android (stream preview protection),
+// so a changed value is not a choice the user made and should not light the chip.
+const countedKeys = advancedKeys.filter(key => key !== "partialImages");
 
-const order = ["auto", "1:1", "3:4", "9:16", "4:3", "16:9"];
+// The app's own presets (panelOptions ASPECT_OPTIONS), portrait before landscape.
+const order = ["auto", "1:1", "2:3", "9:16", "3:2", "16:9"];
 
 export function useParameters() {
   const state = useStudioFields([
@@ -30,19 +34,12 @@ export function useParameters() {
   const reference = first?.previewWidth && first.previewHeight
     ? { width: first.previewWidth, height: first.previewHeight } : null;
   const custom = supportsCustomAspectRatios(input);
-  // Treat the design's portrait and landscape cards like temporary reference
-  // ratios. They must never modify the user's saved custom ratio collection.
+  // The first attachment's ratio is offered as a temporary choice. It never
+  // changes the user's saved custom ratio collection.
   const ratios = [...customAspectRatios];
-  function includeRatio(width: number, height: number, label?: string) {
-    const ratio = buildReferenceAspectRatio(width, height, ratios);
-    if (ratio && !ratios.some(item => item.id === ratio.id)) {
-      ratios.push(label ? { ...ratio, label } : ratio);
-    }
-  }
-  if (custom) {
-    includeRatio(3, 4, "3:4");
-    includeRatio(4, 3, "4:3");
-    if (reference) includeRatio(reference.width, reference.height);
+  if (custom && reference) {
+    const ratio = buildReferenceAspectRatio(reference.width, reference.height, ratios);
+    if (ratio && !ratios.some(item => item.id === ratio.id)) ratios.push(ratio);
   }
   const aspects = listAspectPresetOptions(input, ratios);
   const rank = (item: typeof aspects[number]) => {
@@ -66,7 +63,7 @@ export function useParameters() {
   const aspectName = following ? "跟随源图" : aspect === "auto" ? "自动" : aspects.find(a => a.value === aspect)?.label;
   const sizeLabel = exact?.label ?? [aspectName, activeResolution !== "auto" && activeResolution?.toUpperCase()].filter(Boolean).join(" · ");
   const defaults = useStudioStore.getInitialState();
-  const advancedCount = advancedKeys.filter(key => state[key] !== defaults[key]).length
+  const advancedCount = countedKeys.filter(key => state[key] !== defaults[key]).length
     + Number(!!exact) + Number(state.loopGeneration.enabled);
 
   return {

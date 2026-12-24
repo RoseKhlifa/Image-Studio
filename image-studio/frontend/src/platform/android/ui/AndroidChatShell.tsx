@@ -14,8 +14,11 @@ import { Composer } from "./composer/Composer";
 import { ReferenceTray } from "./composer/ReferenceTray";
 import { ParameterChips } from "./params/ParameterChips";
 import { ParameterSheet } from "./params/ParameterSheet";
-// Still stubs until P6 (conversation) and P7 (library) are merged.
-import { Actions, CanvasScreen, Conversation, Gallery, SessionList, Viewer, useResultActions } from "./doubles";
+import { Conversation } from "./stream/Conversation";
+import { Actions, Viewer, useResultActions } from "./stream/Viewer";
+import { CanvasScreen } from "./stream/CanvasScreen";
+import { SessionList } from "./library/SessionList";
+import { Gallery } from "./library/Gallery";
 import { useApplyThemeColor } from "./useThemeColor";
 import "./styles/tokens.css";
 import "./styles/shell.css";

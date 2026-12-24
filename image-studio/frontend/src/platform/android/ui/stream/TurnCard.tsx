@@ -39,11 +39,18 @@ function PhotoReference({ path }: { path: string }) {
   return <img ref={image} alt="原图" src={src || undefined}/>;
 }
 
-function Failure({ message, path }: { message: string, path?: string }) {
+function Failure({ message, path, onRetry }: { message: string, path?: string, onRetry?: () => void }) {
+  const { chat } = useChat();
   const info = describeUpstreamError(message);
   return <div className="isc-failure">
-    {info ? upstreamErrorHeadline(info) : "这次没画出来，请稍后再试"}
-    <button onClick={() => useStudioStore.getState().showRawError({ text: message, path })}>看看原因</button>
+    <b>{info ? upstreamErrorHeadline(info) : "这次没画出来"}</b>
+    <span>{info?.hint || "可能是网络或画图服务的问题，可以再试一次"}</span>
+    <div>
+      {onRetry && <button data-primary disabled={chat.busy || chat.running.has(chat.current)} onClick={onRetry}>
+        <RotateCcw size={16}/>再试一次
+      </button>}
+      <button onClick={() => useStudioStore.getState().showRawError({ text: message, path })}>看看原因</button>
+    </div>
   </div>;
 }
 
@@ -169,11 +176,8 @@ export function TurnCard({ turn, references }: { turn: Turn, references: Map<str
           {turn.status === "cancelled" ? "已停止绘制" : results.length > 0 &&
             (failed ? "有几张没画好，先看看这些吧" : results.length === 2 ? "画好啦，给你两张，挑张喜欢的吧" : "画好啦，看看喜欢吗？")}
           {results.length > 0 && <ResultGrid slots={slots} path={turn.rawPath}/>}
-          {failed && <>
-            {(!results.length || !Object.keys(turn.failures).length) &&
-              <Failure message={turn.error || Object.values(turn.failures).join("\n") || "绘制失败"} path={turn.rawPath}/>}
-            <button className="isc-btn" disabled={chat.busy || chat.running.has(chat.current)} onClick={() => chat.retry(turn.id)}>再试一次</button>
-          </>}
+          {failed && <Failure message={turn.error || Object.values(turn.failures).join("\n") || "绘制失败"}
+            path={turn.rawPath} onRetry={() => chat.retry(turn.id)}/>}
         </>}
       </div>
     </div>

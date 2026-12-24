@@ -131,7 +131,8 @@ function SessionComposer({ chips }: { chips: ReactNode }) {
           }} />
         {prompt && <small>{Array.from(prompt).length} 字</small>}
       </div>
-      {errorMessage && <div className="isc-compose-error" role="alert">{errorMessage}</div>}
+      {errorMessage && !isRunning && !chat.turns.some(t => t.sessionId === chat.current && t.status !== "done")
+        && <div className="isc-compose-error" role="alert">{errorMessage}</div>}
       <div className="isc-compose-row">
         <button type="button" className="isc-album" aria-label="添加图片或提示词" disabled={locked}
           onClick={() => setMenu("add")}><Camera size={20} /></button>

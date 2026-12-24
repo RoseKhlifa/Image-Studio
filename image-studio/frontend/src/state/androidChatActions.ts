@@ -77,6 +77,11 @@ export function chatActions(controller: Controller) {
         workspaceId, chat,
         onStarted() {
           controller.start(chat, retryDraft(input ?? captureChat(store.getState())), workspaceId);
+          // Like any chat, the message leaves the box once it is sent. The turn
+          // keeps its own copy for retries; prompt history still records it.
+          if (!item && !retryId && store.getState().activeWorkspaceId === workspaceId) {
+            store.getState().setField("prompt", "");
+          }
           // The store calls onStarted immediately before publishing both run mirrors.
           release = store.subscribe(next => {
             if (next.runSlots[workspaceId] !== state.runSlots[workspaceId]

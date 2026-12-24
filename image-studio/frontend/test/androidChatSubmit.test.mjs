@@ -112,7 +112,7 @@ test("empty tray generates, background fallback stays in its session, legacy sub
   await chat().activate(a);
   await wait(() => chat().turns[0]?.results.length);
   assert.equal(chat().turns[0].id, item.turnId);
-  store.setState({ mode: "generate" });
+  store.setState({ mode: "generate", prompt: "legacy" });
   await state().submit();
   result();
   await wait(() => !state().isRunning);
@@ -131,8 +131,9 @@ test("append deduplicates, history reorders to first and edit provenance stays l
   state().reorderSources(1, 0);
   assert.throws(() => captureChat(state()));
   state().reorderSources(1, 0);
-  store.setState({ maskTargetPath: null, strokes: [] });
+  store.setState({ maskTargetPath: null, strokes: [], prompt: "edit it" });
   await chat().send();
+  assert.equal(state().prompt, "", "a sent message leaves the composer");
   assert.doesNotMatch(JSON.stringify(requests.at(-1)), /originHistoryId/);
   result();
   await wait(() => !chat().running.size);
