@@ -21,6 +21,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -32,10 +33,31 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewFeature
 import androidx.webkit.WebViewClientCompat
+import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+
+internal class ChatBackRequests {
+    private var sequence = 0L
+    private var pending: Long? = null
+
+    fun begin(): Long? {
+        if (pending != null) return null
+        sequence += 1
+        pending = sequence
+        return sequence
+    }
+
+    fun finish(id: Long, result: String?, fallback: () -> Unit) {
+        if (pending != id) return
+        pending = null
+        if (result != "true") fallback()
+    }
+
+    fun clear() { pending = null }
+}
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
@@ -48,7 +70,11 @@ class MainActivity : AppCompatActivity() {
         if (::bridge.isInitialized) bridge.onOpenImageDialogResult(result.data?.data)
     }
     private val requestLegacyGalleryPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        launchGalleryImagePicker()
+        try {
+            launchGalleryImagePicker()
+        } catch (error: Exception) {
+            bridge.onImagePickerError(false, error)
+        }
     }
     private val requestNotificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
     private val importTextFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -172,6 +198,78 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Use the same clip-first parser for the system picker and OpenMultipleDocuments.
+    private val referenceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (::bridge.isInitialized) {
+            try {
+                val data = result.data.takeIf { result.resultCode == RESULT_OK }
+                val clip = data?.clipData
+                val clips = if (clip == null) emptyList() else List(clip.itemCount) { clip.getItemAt(it).uri }
+                bridge.onReferenceImagesResult(result.resultCode == RESULT_OK, clips, data?.data)
+            } catch (error: Exception) {
+                bridge.onImagePickerError(true, error)
+            }
+        }
+    }
+
+    private fun launchReferenceImages(max: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                referenceLauncher.launch(Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                    type = "image/*"
+                    putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, minOf(max, MediaStore.getPickImagesMaxLimit()))
+                })
+                return
+            } catch (_: ActivityNotFoundException) {
+                // Devices without a photo picker can still use the document provider.
+            }
+        }
+        referenceLauncher.launch(ActivityResultContracts.OpenMultipleDocuments().createIntent(this, arrayOf("image/*")))
+    }
+
+    private val backRequests = ChatBackRequests()
+    private var backTimeout: Runnable? = null
+    @Volatile private var chatInsets: JSONObject? = null
+
+    private val chatBack = object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+            val ime = WindowInsetsCompat.Type.ime()
+            if (ViewCompat.getRootWindowInsets(webView)?.isVisible(ime) == true) {
+                ViewCompat.getWindowInsetsController(webView)?.hide(ime)
+                return
+            }
+            val id = backRequests.begin() ?: return
+            fun finish(result: String?) {
+                backRequests.finish(id, result) {
+                    isEnabled = false
+                    try {
+                        onBackPressedDispatcher.onBackPressed()
+                    } finally {
+                        isEnabled = true
+                    }
+                }
+            }
+            val timeout = Runnable { finish(null) }
+            backTimeout = timeout
+            webView.postDelayed(timeout, 800L)
+            val script = """
+                (function() {
+                    return typeof window.__imageStudioChatBack === 'function' &&
+                        window.__imageStudioChatBack({v:1,id:"$id"}) === true;
+                })()
+            """.trimIndent()
+            try {
+                webView.evaluateJavascript(script) { result ->
+                    webView.removeCallbacks(timeout)
+                    finish(result)
+                }
+            } catch (_: Exception) {
+                webView.removeCallbacks(timeout)
+                finish(null)
+            }
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -180,16 +278,29 @@ class MainActivity : AppCompatActivity() {
 
         webView = findViewById(R.id.webview)
         
-        // Apply edge-to-edge padding to the webview container if needed, 
-        // but typically we want the web content to handle its own safe areas.
-        // For now, we'll let it flow under the bars.
+        onBackPressedDispatcher.addCallback(this, chatBack)
         ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
+            val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val density = resources.displayMetrics.density
+            val snapshot = JSONObject()
+                .put("top", safe.top / density)
+                .put("right", safe.right / density)
+                .put("bottom", safe.bottom / density)
+                .put("left", safe.left / density)
+                .put("imeVisible", insets.isVisible(WindowInsetsCompat.Type.ime()))
+            chatInsets = snapshot
+            webView.evaluateJavascript(
+                "if (typeof window.__imageStudioChatInsets === 'function') window.__imageStudioChatInsets($snapshot)",
+                null,
+            )
             insets
         }
 
         bridge = AndroidImageStudioBridge(
             this,
             webView,
+            launchReferenceImages = ::launchReferenceImages,
+            currentChatInsets = { chatInsets },
             launchOpenImageDialog = {
                 launchImageImport()
             },
@@ -307,6 +418,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        backRequests.clear()
+        backTimeout?.let { webView.removeCallbacks(it) }
         if (::bridge.isInitialized) bridge.detach()
         webView.removeJavascriptInterface("AndroidImageStudio")
         webView.destroy()
