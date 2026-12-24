@@ -11,6 +11,7 @@ import {
   SaveImageAs,
   SaveImagePathAs,
 } from "../platform/runtime/host";
+import { saveHistoryItemAs } from "../lib/saveResultImage";
 import { saveImageForPlatform } from "../platform/android/bridge";
 import { historyReferencePaths, regenerateBlockReason, regenerateUnusableMessage } from "../lib/historyReferences";
 import { readRuntimePlatformState } from "../platform";
@@ -20,7 +21,7 @@ import { clearHistoryStorage, persistHistoryItem, removeHistoryItem, removeHisto
 import { readEmbeddedImageParams, readEmbeddedImageParamsFromBase64, type EmbeddedImageParams } from "../lib/pngParams";
 import { embeddedParamsPatch, hasRestorableParams, modelMismatchNote } from "../lib/embeddedParamsRestore";
 import type { BatchProcessSourceImage, HistoryItem, SourceImage } from "../types/domain";
-import type { StudioState } from "./studioStore.types";
+import type { StudioState, SubmitRunOptions } from "./studioStore.types";
 import {
   ensureFullHistoryItem,
   fileToBase64,
@@ -37,6 +38,24 @@ type StateAdapter = {
   getState: () => StudioState;
   setState: (patch: Partial<StudioState> | ((state: StudioState) => Partial<StudioState>)) => void;
 };
+
+export async function appendSourceImages(store: StateAdapter, images: SourceImage[], workspaceId?: string) {
+  const { sources, size } = store.getState();
+  const seen = new Set(sources.map(source => source.path));
+  const added = images.filter(({ path }) => {
+    if (!path || seen.has(path)) return false;
+    seen.add(path);
+    return true;
+  });
+  const patch = { mode: "edit" as const, errorMessage: null, errorCanRetry: false, errorRawPath: null };
+  if (!added.length) {
+    if (images.length) store.setState(patch);
+    return;
+  }
+  store.setState({ ...patch, sources: [...sources, ...added], editSourceMode: "manual", size: sources.length ? size : "auto" });
+  const params = await readParamsFromPath(added[0].path);
+  if (!workspaceId || store.getState().activeWorkspaceId === workspaceId) offerEmbeddedParams(store, params);
+}
 
 function fileNameOf(path: string): string {
   return path.split(/[\\/]/).pop() || path;
@@ -145,31 +164,16 @@ export function createImageActions(store: StateAdapter) {
         const res = await OpenImageDialog();
         if (!res || !res.path) return;
         const baseName = res.name || (res.path.split(/[\\/]/).pop() ?? res.path);
-        const existing = store.getState().sources;
-        if (existing.some((source) => source.path === res.path)) {
-          store.setState({ mode: "edit", errorMessage: null, errorCanRetry: false, errorRawPath: null });
-          return;
-        }
-        store.setState({
-          sources: [...existing, {
-            path: res.path,
-            name: baseName,
-            size: res.size,
-            imageB64: res.imageB64 || undefined,
-            imageBlob: res.imageB64 ? base64ToBlob(res.imageB64) : null,
-            previewUrl: res.previewUrl,
-            previewWidth: res.previewWidth,
-            previewHeight: res.previewHeight,
-          }],
-          mode: "edit",
-          editSourceMode: "manual",
-          size: existing.length === 0 ? "auto" : store.getState().size,
-          errorMessage: null,
-          errorCanRetry: false,
-          errorRawPath: null,
-        });
-        // 选图后文件已经在应用目录里，读回来看看带没带参数。
-        offerEmbeddedParams(store, await readParamsFromPath(res.path));
+        await appendSourceImages(store, [{
+          path: res.path,
+          name: baseName,
+          size: res.size,
+          imageB64: res.imageB64 || undefined,
+          imageBlob: res.imageB64 ? base64ToBlob(res.imageB64) : null,
+          previewUrl: res.previewUrl,
+          previewWidth: res.previewWidth,
+          previewHeight: res.previewHeight,
+        }]);
       } catch (error: any) {
         store.setState({ errorMessage: `选择图片失败:${error?.message ?? error}`, errorCanRetry: false, errorRawPath: null });
       }
@@ -219,7 +223,7 @@ export function createImageActions(store: StateAdapter) {
       await state.setCompareB(item);
     },
 
-    async reuseAsSource(item: HistoryItem) {
+    async reuseAsSource(item: HistoryItem, originHistoryId?: string) {
       let localItem = await materializeHistoryItem(item, {
         setState: (fn) => store.setState((state) => fn(state)),
       }).catch((e: any) => {
@@ -248,8 +252,9 @@ export function createImageActions(store: StateAdapter) {
         undoStack: [],
         redoStack: [],
         sources: alreadyIn
-          ? existing
+          ? (originHistoryId ? existing.map(source => source.path === savedPath ? { ...source, originHistoryId } : source) : existing)
           : [...existing, {
+              ...(originHistoryId ? { originHistoryId } : {}),
               path: savedPath,
               name: baseName,
               size: 0,
@@ -288,9 +293,16 @@ export function createImageActions(store: StateAdapter) {
       store.getState().pushToast("已应用此图的参数到控制台", "success");
     },
 
-    async regenerateFromHistory(item: HistoryItem) {
+    async regenerateFromHistory(item: HistoryItem, run?: SubmitRunOptions) {
       // 图生图记录按它当时发出去的那组源图重新生成，不用输入框里现在的图。
       const paths = historyReferencePaths(item);
+      if (run?.chat && !paths.length) {
+        if (item.mode === "edit") {
+          store.getState().pushToast("找不到原来的参考图，请重新添加", "warn");
+          return;
+        }
+        store.setState({ sources: [], editSourceMode: "manual" });
+      }
       if (paths.length > 0) {
         const state = store.getState();
         if (state.isRunning) {
@@ -316,6 +328,8 @@ export function createImageActions(store: StateAdapter) {
           return;
         }
         // 手动来源：开着批量目录处理时也只发这几张，不会跑整个目录。
+        if (run?.workspaceId && store.getState().activeWorkspaceId !== run.workspaceId) return;
+        if (run?.chat?.parentItemId) sources[0].originHistoryId = run.chat.parentItemId;
         store.setState({ sources, editSourceMode: "manual" });
         if (!(item.sourcePaths?.length)) {
           store.getState().pushToast("这条是旧记录，只记了第一张源图，这次只用它", "info");
@@ -323,7 +337,8 @@ export function createImageActions(store: StateAdapter) {
       }
       this.applyHistoryParams(item);
       await Promise.resolve();
-      await store.getState().submit();
+      if (run) await store.getState().submit(run);
+      else await store.getState().submit();
     },
 
     async deleteHistoryItem(id: string) {
@@ -343,6 +358,7 @@ export function createImageActions(store: StateAdapter) {
           resultGridOpen: nextBatch.length > 1 && (patch.resultGridOpen ?? state.resultGridOpen),
         }),
       }));
+      store.getState().onHistoryChanged?.("delete");
     },
 
     // 批量删除。删记录的部分和单条删除一样（只删记录，不动文件），多的只有可选的
@@ -381,6 +397,7 @@ export function createImageActions(store: StateAdapter) {
         }),
       }));
 
+      store.getState().onHistoryChanged?.("delete");
       let trashed = 0;
       const trashFailures: string[] = [];
       if (paths.length > 0 && canMoveImagesToTrash()) {
@@ -440,6 +457,7 @@ export function createImageActions(store: StateAdapter) {
         const storedIDs = await clearHistoryStorage();
         const clearedIDs = new Set([...loadedIDs, ...storedIDs]);
         store.setState((state) => buildHistoryCleanupPatch(state, clearedIDs));
+        store.getState().onHistoryChanged?.("clear");
         return clearedIDs.size;
       } catch (error) {
         store.setState({
@@ -458,6 +476,10 @@ export function createImageActions(store: StateAdapter) {
       const extension = outputFormat === "jpeg" ? "jpg" : outputFormat;
       const suggested = `image-${current.mode}-${current.id.slice(0, 8)}.${extension}`;
       try {
+        if (readRuntimePlatformState().isAndroid) {
+          if (await saveHistoryItemAs(current)) store.getState().pushToast("已保存到相册", "success");
+          return;
+        }
         const saved = current.savedPath
           ? await SaveImagePathAs(current.savedPath, suggested)
           : await saveImageForPlatform((await ensureFullHistoryItem(current, {

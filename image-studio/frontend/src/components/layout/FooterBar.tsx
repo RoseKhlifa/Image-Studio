@@ -38,9 +38,9 @@ export function FooterBar() {
   return (
     <footer className={`${isWindows ? "footer-bar" : ""} flex items-center justify-between border-t border-[var(--border)] bg-[var(--toolbar)] px-4 text-[11px] text-zinc-500 backdrop-blur-2xl dark:text-zinc-400 ${usesAppleUI ? "liquid-glass-bar" : ""} ${usesFluentUI ? "min-h-[36px]" : "min-h-10"}`}>
       <div className="flex items-center gap-1">
-        <FooterBtn onClick={openOutputLocation}>
-          <Folder className="h-3 w-3" /> {androidTarget.isAndroid ? "保存位置" : "输出目录"}
-        </FooterBtn>
+        {!androidTarget.isAndroid && <FooterBtn onClick={openOutputLocation}>
+          <Folder className="h-3 w-3" /> 输出目录
+        </FooterBtn>}
         {!isMac && (
           <>
             <FooterBtn onClick={() => open(REPO_URL)}>

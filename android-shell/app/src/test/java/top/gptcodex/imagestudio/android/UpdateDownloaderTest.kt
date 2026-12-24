@@ -94,6 +94,23 @@ class UpdateDownloaderTest {
     }
 
     @Test
+    fun resumesTruncatedChunkedBodyWithoutPublishingIt() {
+        val dest = File(temp.root, "asset.apk")
+        val ranges = Collections.synchronizedList(mutableListOf<String?>())
+        val url = serve {
+            ranges += it.getHeader("Range")
+            if (ranges.size == 1) MockResponse().setChunkedBody(Buffer().write(payload, 0, 4096), 1024)
+            else {
+                assertFalse(dest.exists())
+                serveFile(it, payload)
+            }
+        }
+        downloader().download(listOf(url), payload.size.toLong(), sum, dest)
+        assertEquals(listOf(null, "bytes=4096-"), ranges)
+        assertArrayEquals(payload, dest.readBytes())
+    }
+
+    @Test
     fun resumesFromAPartialDownload() {
         val ranges = Collections.synchronizedList(mutableListOf<String?>())
         val url = serve {

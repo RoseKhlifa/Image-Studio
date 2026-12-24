@@ -77,12 +77,18 @@ export async function materializeHistoryItem(
     const readable = await ReadImageAsBase64(item.savedPath).then(() => true).catch(() => false);
     if (readable) return item;
   }
-  if (!item.imageB64) return item;
-  const imported = await ImportImageFromB64(item.imageB64, suggestedImportNameForHistory(item));
+  // A memory:// path only lives as long as the page. After a restart the full
+  // original is still in the historyFull store, so use it instead of failing.
+  const imageB64 = item.imageB64 || await loadHistoryFullImage(item.id).catch(() => "");
+  if (!imageB64) {
+    if (item.savedPath?.startsWith("memory://")) throw new Error("找不到这张图的原图，请重新生成或从相册选图");
+    return item;
+  }
+  const imported = await ImportImageFromB64(imageB64, suggestedImportNameForHistory(item));
   const next: HistoryItem = {
     ...item,
     savedPath: imported.path,
-    imageB64: imported.previewUrl ? undefined : item.imageB64,
+    imageB64: imported.previewUrl ? undefined : imageB64,
     imageId: imported.imageId || item.imageId,
     previewUrl: imported.previewUrl || item.previewUrl,
     previewWidth: imported.previewWidth || item.previewWidth,

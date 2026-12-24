@@ -224,3 +224,27 @@ IMAGE_STUDIO_ANDROID_DEVICE_SMOKE=1 node scripts/verify-local-android-shell.mjs
 - 关键截图 / raw 响应路径
 
 若不直接关闭 issue，至少补一条“已在某平台实机确认/仍待某平台确认”的评论，避免后续重复盘点。
+
+## Android 原图保存与本地签名更新
+
+在仓库根目录设置好 Android SDK 和 JDK 17 后执行。测试包名以 `.debug.updatetest` 结尾，普通调试版仍禁止应用内安装。正式版不包含测试更新源。
+
+```sh
+export ANDROID_HOME=~/Library/Android/sdk
+export JAVA_HOME=$(ls -d ~/.local/jdk/jdk-17*/Contents/Home | head -1)
+adb="$ANDROID_HOME/platform-tools/adb"
+key=$(mktemp)
+openssl ecparam -name prime256v1 -genkey -noout -out "$key"
+export IMAGE_STUDIO_TEST_UPDATE_KEY=$(openssl ec -in "$key" -pubout -outform DER | openssl base64 -A)
+export VITE_ANDROID_CHAT=1
+apk=android-shell/app/build/outputs/apk/debug/app-debug.apk
+(cd android-shell && ./gradlew --no-daemon :app:assembleDebug)
+"$adb" -s emulator-5554 install -r "$apk"
+(cd android-shell && IMAGE_STUDIO_ANDROID_VERSION_NAME=0.1.6 IMAGE_STUDIO_ANDROID_VERSION_CODE=1050002 ./gradlew --no-daemon :app:assembleDebug)
+"$adb" -s emulator-5554 reverse tcp:18765 tcp:18765
+sh scripts/android-test-update.sh "$apk" "$key"
+```
+
+1. 打开测试包，生成两张图。点网格保存全部，再进大图单张保存。查看相册 ImageStudio 中的原图尺寸、格式和数量。
+2. 抽屉 → 设置 → 应用更新 → 检查更新。返回键应只关更新弹窗。重新打开，立即更新 → 立即安装 → 允许此来源 → 返回 → 更新。服务日志应只下载一次 APK。
+3. 打开新版，确认提示「已更新到 v0.1.6-debug」。停止服务后执行 `rm "$key"`、`unset IMAGE_STUDIO_TEST_UPDATE_KEY` 和 `"$adb" -s emulator-5554 reverse --remove tcp:18765`。重复测试时递增两次构建的 versionCode。

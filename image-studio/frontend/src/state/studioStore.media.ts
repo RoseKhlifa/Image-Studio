@@ -185,6 +185,7 @@ export function createMediaActions(store: StateAdapter) {
         historyLoading: state.historyLoading,
         historyCursor: state.historyCursor,
       });
+      store.getState().onHistoryChanged?.("delete");
       return removedIDs.length;
     },
 
@@ -390,6 +391,7 @@ export function createMediaActions(store: StateAdapter) {
         }
         await persistHistoryItems(toPersist);
         store.setState({ history: mergeHistoryItems([...store.getState().history, ...toPersist]) });
+        store.getState().onHistoryChanged?.("import");
         state.pushToast(`已导入 ${added} 条(跳过 ${incoming.length - added} 条重复/无效)`, "success");
       } catch (e: any) {
         state.pushToast(`导入失败:${e?.message ?? e}`, "error");

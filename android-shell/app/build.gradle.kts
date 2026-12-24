@@ -129,7 +129,10 @@ android {
             )
         }
         debug {
-            applicationIdSuffix = ".debug"
+            val testKey = providers.environmentVariable("IMAGE_STUDIO_TEST_UPDATE_KEY").orNull.orEmpty()
+            require(testKey.matches(Regex("[A-Za-z0-9+/=]*")))
+            applicationIdSuffix = if (testKey.isEmpty()) ".debug" else ".debug.updatetest"
+            buildConfigField("String", "TEST_UPDATE_KEY", "\"$testKey\"")
             versionNameSuffix = "-debug"
         }
     }
@@ -175,6 +178,7 @@ androidComponents {
                         environment("npm_config_cache", npmCacheDir.absolutePath)
                         environment("ANDROID_USER_HOME", androidHomeCacheDir.absolutePath)
                         environment("HOME", androidHomeDir.absolutePath)
+                        environment("VITE_APP_VERSION", appVersionName.get() + if (variant.name == "debug") "-debug" else "")
                         commandLine("npm", "run", "build:$mode")
                     }
                 }

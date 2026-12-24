@@ -435,7 +435,6 @@ export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () =>
       onSetSavePromptSuppressed={updateSavePromptSuppressed}
       onSetTheme={setTheme}
       completionSound={completionSound}
-      openOutputLocation={openOutputLocation}
       outputLabel={outputLabel}
       profiles={profiles}
       proxyMode={proxyMode}

@@ -60,7 +60,7 @@ export function ResultDetailDrawer() {
 
   function openSaveDialog() {
     saveHistoryItemAs(detail).then(
-      (p) => p && pushToast(`已保存:${p.split(/[\\/]/).pop()}`, "success"),
+      (p) => p && pushToast(androidTarget.isAndroid ? "已保存到相册" : `已保存:${p.split(/[\\/]/).pop()}`, "success"),
       (e) => pushToast(`保存失败:${e?.message ?? e}`, "error"),
     );
   }
@@ -90,7 +90,7 @@ export function ResultDetailDrawer() {
           </div>
           <div className="mt-3 flex flex-wrap gap-1.5">
             <Btn onClick={openSaveDialog}><Save className="w-3 h-3" /> 另存为</Btn>
-            <Btn onClick={openOutputLocation}><Folder className="w-3 h-3" /> 打开文件夹</Btn>
+            {!androidTarget.isAndroid && <Btn onClick={openOutputLocation}><Folder className="w-3 h-3" /> 打开文件夹</Btn>}
           </div>
           {androidTarget.isAndroid && (
             <p className="mt-2 text-[10px] leading-relaxed text-zinc-500">{androidSaveHint()}</p>

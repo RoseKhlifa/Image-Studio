@@ -83,6 +83,7 @@ export async function saveImageForPlatform(
   if (!platform.isAndroid) return desktopSave(imageB64, filename);
 
   const nativeBridge = bridge();
+  if (nativeBridge?.invoke) return desktopSave(imageB64, filename);
   if (nativeBridge?.saveImage) {
     const saved = await nativeBridge.saveImage(imageB64, filename);
     return String(saved || filename);
@@ -147,6 +148,7 @@ export function vibrateForPlatform(ms = 50) {
 }
 
 export function androidSaveHint(): string {
+  if (bridge()?.invoke) return "原图会保存到系统相册的 ImageStudio 目录。";
   const platform = readRuntimePlatformState();
   if (platform.isAndroidPad) return "Pad 版默认保存到相册 ImageStudio 目录;无壳层时会下载或调系统分享面板。";
   if (platform.isAndroidPhone) return "手机版保存后会出现在系统相册 ImageStudio 目录、下载或分享记录中。";

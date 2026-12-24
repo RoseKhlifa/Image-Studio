@@ -504,12 +504,24 @@ export function SetStoredAPIKey(user: string, value: string): Promise<void> {
   return Promise.resolve();
 }
 
+async function saveAndroidChunks(data: string, name: string): Promise<string> {
+  if (!data) throw new Error("原图为空");
+  const id = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+  const step = 256 * 1024; // Multiple of four, so each base64 block decodes independently.
+  for (let i = 0; i < data.length; i += step) {
+    const args = [id, i / 4 * 3, data.slice(i, i + step)];
+    if (i + step >= data.length) return invokeAndroid<string>(unsupportedMessage, "SaveImageChunk", ...args, name);
+    await invokeAndroid(unsupportedMessage, "SaveImageChunk", ...args);
+  }
+  throw new Error("图片传输中断");
+}
+
 export function SaveImageAs(imageB64: string, suggestedName: string): Promise<string> {
   if (hasServiceMethod("SaveImageAs")) {
     return invokeService<string>(unsupportedMessage, "SaveImageAs", imageB64, suggestedName);
   }
   if (canInvokeAndroidMethod("SaveImageAs")) {
-    return invokeAndroid<string>(unsupportedMessage, "SaveImageAs", imageB64, suggestedName);
+    return saveAndroidChunks(imageB64, suggestedName);
   }
   const mimeType = suggestedName.toLowerCase().endsWith(".jpg") || suggestedName.toLowerCase().endsWith(".jpeg")
     ? "image/jpeg"
@@ -531,8 +543,7 @@ export function SaveImagePathAs(path: string, suggestedName: string): Promise<st
     return ReadImageAsBase64(path).then((b64) => SaveImageAs(b64, suggestedName));
   }
   if (canInvokeAndroidMethod("SaveImagePathAs")) {
-    return invokeAndroid<string>(unsupportedMessage, "SaveImagePathAs", path, suggestedName)
-      .catch(() => ReadImageAsBase64(path).then((b64) => SaveImageAs(b64, suggestedName)));
+    return invokeAndroid<string>(unsupportedMessage, "SaveImagePathAs", path, suggestedName);
   }
   return ReadImageAsBase64(path).then((b64) => SaveImageAs(b64, suggestedName));
 }
@@ -549,7 +560,7 @@ export function SaveImageToDir(imageB64: string, directory: string, suggestedNam
     return invokeService<string>(unsupportedMessage, "SaveImageToDir", imageB64, directory, suggestedName);
   }
   if (canInvokeAndroidMethod("SaveImageToDir")) {
-    return invokeAndroid<string>(unsupportedMessage, "SaveImageToDir", imageB64, directory, suggestedName);
+    return saveAndroidChunks(imageB64, suggestedName);
   }
   return Promise.reject(new Error(unsupportedMessage("SaveImageToDir")));
 }
@@ -562,8 +573,7 @@ export function SaveImagePathToDir(path: string, directory: string, suggestedNam
     return ReadImageAsBase64(path).then((b64) => SaveImageToDir(b64, directory, suggestedName));
   }
   if (canInvokeAndroidMethod("SaveImagePathToDir")) {
-    return invokeAndroid<string>(unsupportedMessage, "SaveImagePathToDir", path, directory, suggestedName)
-      .catch(() => ReadImageAsBase64(path).then((b64) => SaveImageToDir(b64, directory, suggestedName)));
+    return invokeAndroid<string>(unsupportedMessage, "SaveImagePathToDir", path, directory, suggestedName);
   }
   return ReadImageAsBase64(path).then((b64) => SaveImageToDir(b64, directory, suggestedName));
 }
@@ -626,7 +636,9 @@ export function CropImage(path: string, x: number, y: number, width: number, hei
 
 export function ReadImageAsBase64(path: string): Promise<string> {
   if (isVirtualPath(path)) {
-    return Promise.resolve(readVirtualImageAsBase64(path));
+    // A memory:// image disappears when the page reloads. Reject instead of
+    // throwing synchronously, so callers' .catch() fallbacks actually run.
+    return new Promise((resolve) => resolve(readVirtualImageAsBase64(path)));
   }
   if (canInvokeAndroidMethod("ReadImageAsBase64")) {
     return invokeAndroid<string>(unsupportedMessage, "ReadImageAsBase64", path);
@@ -1074,7 +1086,7 @@ export function MoveImagesToTrash(paths: string[]): Promise<TrashResultLike[]> {
 
 export function ReadTextFile(path: string): Promise<string> {
   if (isVirtualPath(path)) {
-    return Promise.resolve(readVirtualText(path));
+    return new Promise((resolve) => resolve(readVirtualText(path)));
   }
   if (canInvokeAndroidMethod("ReadTextFile")) {
     return invokeAndroid<string>(unsupportedMessage, "ReadTextFile", path);

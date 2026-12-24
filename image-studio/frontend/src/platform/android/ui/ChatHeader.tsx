@@ -1,0 +1,114 @@
+import { AlignLeft, Check, ChevronLeft, ChevronRight, KeyRound, Pencil, X } from "lucide-react";
+import { useStudioStore } from "../../../state/studioStore";
+import { useChat } from "./contracts";
+
+export async function newSession({ chat, nav }: ReturnType<typeof useChat>) {
+  if (!chat.busy && await chat.activate()) nav.home();
+}
+
+const SCREEN_TITLES: Record<string, string> = { gallery: "我的作品", canvas: "编辑图片", viewer: "查看图片" };
+
+export function ChatHeader() {
+  const context = useChat();
+  const { nav, width, chat } = context;
+  const profiles = useStudioStore(s => s.profiles);
+  const active = useStudioStore(s => s.activeProfileId);
+  const model = useStudioStore(s => s.imageModelID);
+  const profile = profiles.find(p => p.id === active);
+  const session = chat.sessions?.find(s => s.id === chat.current);
+  const onChat = nav.screen.kind === "chat";
+  const title = onChat
+    ? session?.title || "新的画"
+    : nav.screen.kind === "gallery" && nav.screen.scope === "archive" ? "以前的记录" : SCREEN_TITLES[nav.screen.kind];
+  const status = profile ? [model || profile.name, "已连接"].filter(Boolean).join(" · ") : "还没连上画图服务";
+
+  return (
+    <header className="isc-header">
+      {!onChat ? (
+        <button type="button" className="isc-icon" aria-label="返回" onClick={() => nav.back()}><ChevronLeft size={22} /></button>
+      ) : width === "compact" ? (
+        <button type="button" className="isc-icon" aria-label="打开列表" onClick={() => nav.show({ kind: "drawer" })}><AlignLeft size={20} strokeWidth={1.85} /></button>
+      ) : null}
+      <div className="isc-title">
+        <span className="isc-title-text">{title}</span>
+        {onChat && (
+          <button
+            type="button"
+            className="isc-status"
+            aria-label="切换画图服务"
+            disabled={chat.busy}
+            onClick={() => nav.show({ kind: "profiles" })}
+          >
+            <i className="isc-dot" data-on={!!profile} />
+            <span>{status}</span>
+          </button>
+        )}
+      </div>
+      {onChat && (
+        <button type="button" className="isc-icon" aria-label="画一张新的" disabled={chat.busy} onClick={() => void newSession(context)}>
+          <Pencil size={20} strokeWidth={1.85} />
+        </button>
+      )}
+    </header>
+  );
+}
+
+export function ProfileSheet() {
+  const { nav, width, chat } = useChat();
+  const profiles = useStudioStore(s => s.profiles);
+  const active = useStudioStore(s => s.activeProfileId);
+  const setActiveProfile = useStudioStore(s => s.setActiveProfile);
+  const configure = useStudioStore(s => s.openUpstreamConfig);
+  return <>
+    <div className="isc-scrim" aria-hidden="true" onClick={nav.close} />
+    <section
+      role="dialog"
+      aria-modal="true"
+      aria-label="画图服务"
+      className="isc-sheet isc-profiles"
+      data-side={width === "expanded"}
+    >
+      <button type="button" className="isc-sheet-dismiss" aria-label="关闭画图服务" onClick={nav.close}>
+        {width === "expanded" ? <X size={18} /> : <span className="isc-handle" />}
+      </button>
+      <header className="isc-sheet-head"><h2>画图服务</h2></header>
+      <div className="isc-profile-list">
+        {profiles.map(p => {
+          const isCurrent = p.id === active;
+          const detail = [p.imageModelID, p.baseURL].filter(Boolean).join(" · ");
+          return (
+            <button
+              type="button"
+              key={p.id}
+              className="isc-profile-row"
+              aria-pressed={isCurrent}
+              disabled={chat.busy}
+              onClick={() => {
+                nav.close();
+                if (!isCurrent) void setActiveProfile(p.id);
+              }}
+            >
+              <span className="isc-profile-info">
+                <b>{p.name || "未命名服务"}</b>
+                {detail && <small>{detail}</small>}
+              </span>
+              {isCurrent && <Check size={18} className="isc-profile-check" />}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          className="isc-profile-row isc-profile-manage"
+          onClick={() => {
+            nav.close();
+            configure("app");
+          }}
+        >
+          <KeyRound size={18} />
+          <span className="isc-profile-info"><b>管理画图服务…</b></span>
+          <ChevronRight size={18} className="isc-profile-arrow" />
+        </button>
+      </div>
+    </section>
+  </>;
+}

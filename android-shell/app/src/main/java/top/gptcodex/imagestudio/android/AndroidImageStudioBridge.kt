@@ -78,20 +78,64 @@ internal fun boundedBinaryResponseLimit(requestedBytes: Long, hardMaxBytes: Long
     return minOf(requested, hardMaxBytes).toInt()
 }
 
+internal data class ReferenceSelection<T>(val items: List<T>, val failed: Int)
+
+internal fun <T : Any> parseReferenceSelection(
+    ok: Boolean, clips: List<T?>, data: T?, limit: Int,
+): ReferenceSelection<T> {
+    if (!ok) return ReferenceSelection(emptyList(), 0)
+    val ordered = clips.filterNotNull().toMutableSet()
+    if (data != null) ordered.add(data)
+    val items = ordered.take(limit)
+    return ReferenceSelection(items, ordered.size - items.size)
+}
+
+internal class ImageRequest(val id: String, val max: Int?) {
+    val multiple get() = max != null
+}
+
+// The activity serializes picker ownership on the UI thread, including import completion.
+internal class ImagePickerRequests {
+    var pending: ImageRequest? = null
+        private set
+    @Volatile var detached = false
+        private set
+
+    fun begin(request: ImageRequest): Boolean {
+        if (detached || pending != null) return false
+        pending = request
+        return true
+    }
+
+    fun take(multiple: Boolean): ImageRequest? {
+        val request = pending?.takeIf { it.multiple == multiple } ?: return null
+        pending = null
+        return request
+    }
+
+    fun detach() {
+        detached = true
+        pending = null
+    }
+}
+
 class AndroidImageStudioBridge internal constructor(
     private val context: Context,
     private val webView: WebView,
+    private val currentChatInsets: () -> JSONObject?,
+    private val launchReferenceImages: (Int) -> Unit,
     private val launchOpenImageDialog: () -> Unit,
     private val launchImportTextFile: () -> Unit,
     private val launchCreateJsonDocument: (suggestedName: String) -> Unit,
     private val ensureBackgroundTaskNotificationPermission: () -> Unit,
+    private val requestGalleryWrite: ((Boolean) -> Unit) -> Unit,
     private val appUpdateInstallUi: AppUpdateInstallUi,
     private val launchPickConfigBackup: () -> Unit,
     private val launchCreateConfigBackup: (suggestedName: String) -> Unit,
 ) {
     private val prefs = context.getSharedPreferences("image_studio_android", Context.MODE_PRIVATE)
     private val outputDirKey = "output_dir"
-    private var pendingOpenImageRequestId: String? = null
+    private val imagePicker = ImagePickerRequests()
     private var pendingImportTextRequestId: String? = null
     private var pendingExport: PendingExport? = null
     private var pendingConfigBackupPickRequestId: String? = null
@@ -122,6 +166,10 @@ class AndroidImageStudioBridge internal constructor(
     init {
         // The page shown now gets download and install progress.
         appUpdates.statusListener = appUpdateStatusListener
+        // Clean up abandoned transfers after process death.
+        val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+        context.cacheDir.listFiles()?.filter { it.name.startsWith("gallery-") && it.lastModified() < cutoff }
+            ?.forEach { it.delete() }
     }
 
     companion object {
@@ -136,12 +184,16 @@ class AndroidImageStudioBridge internal constructor(
         try {
             val args = JSONArray(payloadJson)
             when (method) {
-                "OpenImageDialog", "OpenMaskImageDialog" -> {
-                    if (pendingOpenImageRequestId != null) {
-                        throw IllegalStateException("图片选择已在进行中")
-                    }
-                    pendingOpenImageRequestId = requestId
-                    launchOpenImageDialog()
+                "ChatCapabilities" -> {
+                    resolve(requestId, JSONObject().put("v", 1).put("multiPick", true).put("insets", currentChatInsets()))
+                    return
+                }
+                "OpenImageDialog", "OpenMaskImageDialog", "OpenReferenceImages" -> {
+                    val max = if (method == "OpenReferenceImages") {
+                        args.getJSONObject(0).getInt("max").coerceIn(2, 9)
+                    } else null
+                    val request = ImageRequest(requestId, max)
+                    check(webView.post { startImagePicker(request) }) { "无法打开图片选择器" }
                     return
                 }
                 // History and upstream config imports share one picker.
@@ -240,10 +292,28 @@ class AndroidImageStudioBridge internal constructor(
                     openFile(args.optString(0))
                     null
                 }
-                "SaveImageAs" -> saveImage(args.optString(0), args.optString(1))
-                "SaveImagePathAs" -> saveImagePathAs(args.optString(0), args.optString(1))
-                "SaveImageToDir" -> saveImageToDir(args.optString(0), args.optString(1), args.optString(2))
-                "SaveImagePathToDir" -> saveImagePathToDir(args.optString(0), args.optString(1), args.optString(2))
+                "SaveImageChunk" -> {
+                    val id = args.getString(0)
+                    require(id.matches(Regex("[a-zA-Z0-9-]{1,80}")))
+                    val file = File(context.cacheDir, "gallery-$id")
+                    try {
+                        if (args.getLong(1) != file.length()) error("图片传输中断，请重试")
+                        file.appendBytes(Base64.decode(args.getString(2), Base64.DEFAULT))
+                    } catch (error: Exception) {
+                        file.delete()
+                        throw error
+                    }
+                    if (args.length() == 4) {
+                        saveToGallery(requestId, file) { saveImagePathAs(file.path, args.getString(3)) }
+                    }
+                    null
+                }
+                "SaveImageAs", "SaveImageToDir", "SaveImagePathAs", "SaveImagePathToDir" ->
+                    saveToGallery(requestId) {
+                        val name = args.getString(args.length() - 1)
+                        if (method.startsWith("SaveImagePath")) saveImagePathAs(args.getString(0), name)
+                        else saveImage(args.getString(0), name)
+                    }
                 "HttpRequestText" -> {
                     val payload = args.optJSONObject(0) ?: throw IllegalArgumentException("缺少 HTTP 请求参数")
                     runHttpRequestText(requestId, payload)
@@ -414,52 +484,44 @@ class AndroidImageStudioBridge internal constructor(
         context.startActivity(intent)
     }
 
-    @JavascriptInterface
-    fun saveImage(imageB64: String, suggestedName: String): String {
-        if (imageB64.isBlank()) throw IllegalArgumentException("图片数据为空")
-        val name = ensureImageFileName(suggestedName, "image-${timestamp()}.png")
-        val bytes = Base64.decode(imageB64, Base64.DEFAULT)
-        return saveImageStream(name, imageMimeForName(name)) { output ->
-            output.write(bytes)
-        }
-    }
-
-    @JavascriptInterface
-    fun saveImagePathAs(path: String, suggestedName: String): String {
-        val trimmed = path.trim()
-        if (trimmed.isBlank()) throw IllegalArgumentException("图片路径为空")
-        val fallback = trimmed.substringAfterLast('/').substringAfterLast('\\').ifBlank { "image-${timestamp()}.png" }
-        val name = ensureImageFileName(suggestedName.ifBlank { fallback }, fallback)
-        return saveImageStream(name, imageMimeForName(name)) { output ->
-            openInputStreamForPath(trimmed).use { input ->
-                input.copyTo(output)
+    private fun saveToGallery(requestId: String, temporary: File? = null, save: () -> String): Nothing {
+        requestGalleryWrite { allowed ->
+            thread(name = "image-studio-gallery") {
+                try {
+                    check(allowed) { "请允许存储权限后再保存到相册" }
+                    resolve(requestId, save())
+                } catch (error: Exception) {
+                    val message = when (error) {
+                        is java.io.FileNotFoundException -> "找不到原图，请重新加载"
+                        is java.io.EOFException -> "原图不完整，请重新加载"
+                        is java.io.IOException -> "写入相册失败，请检查存储空间"
+                        is SecurityException -> "无法访问图片，请检查存储权限"
+                        else -> error.message ?: "无法保存到相册"
+                    }
+                    reject(requestId, message)
+                } finally {
+                    temporary?.delete()
+                }
             }
         }
+        throw EarlyResolve()
     }
 
-    @JavascriptInterface
-    fun saveImageToDir(imageB64: String, directory: String, suggestedName: String): String {
-        if (imageB64.isBlank()) throw IllegalArgumentException("图片数据为空")
-        val targetDir = ensureWritableDirectory(directory)
-        val name = ensureImageFileName(suggestedName, "image-${timestamp()}.png")
-        val bytes = Base64.decode(imageB64, Base64.DEFAULT)
-        val file = uniqueTargetFile(targetDir, name)
-        FileOutputStream(file).use { output -> output.write(bytes) }
-        return file.absolutePath
-    }
+    private fun saveImage(imageB64: String, name: String): String =
+        android.util.Base64InputStream(imageB64.byteInputStream(), Base64.DEFAULT).use { saveOriginal(it, name) }
 
-    @JavascriptInterface
-    fun saveImagePathToDir(path: String, directory: String, suggestedName: String): String {
-        val trimmed = path.trim()
-        if (trimmed.isBlank()) throw IllegalArgumentException("图片路径为空")
-        val targetDir = ensureWritableDirectory(directory)
-        val fallback = trimmed.substringAfterLast('/').substringAfterLast('\\').ifBlank { "image-${timestamp()}.png" }
-        val name = ensureImageFileName(suggestedName.ifBlank { fallback }, fallback)
-        val file = uniqueTargetFile(targetDir, name)
-        openInputStreamForPath(trimmed).use { input ->
-            FileOutputStream(file).use { output -> input.copyTo(output) }
-        }
-        return file.absolutePath
+    private fun saveImagePathAs(path: String, name: String): String =
+        openInputStreamForPath(path).use { saveOriginal(it, name) }
+
+    private fun saveOriginal(source: java.io.InputStream, suggested: String): String {
+        val input = source.buffered()
+        input.mark(12)
+        val header = ByteArray(12)
+        java.io.DataInputStream(input).readFully(header)
+        input.reset()
+        val format = GalleryImage.detect(header)
+        val name = format.displayName(suggested, java.util.UUID.randomUUID().toString())
+        return saveImageStream(name, format.mime) { input.copyTo(it) }
     }
 
     private fun saveImageStream(name: String, mimeType: String, write: (OutputStream) -> Unit): String {
@@ -473,51 +535,31 @@ class AndroidImageStudioBridge internal constructor(
 
             val resolver = context.contentResolver
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
-            if (uri != null) {
-                try {
-                    resolver.openOutputStream(uri)?.use { output ->
-                        write(output)
-                    } ?: throw IllegalStateException("无法写入相册文件")
-                } catch (error: Exception) {
-                    resolver.delete(uri, null, null)
-                    throw error
-                }
+                ?: error("无法在相册创建图片")
+            try {
+                resolver.openOutputStream(uri)?.use(write) ?: error("无法写入相册文件")
                 contentValues.clear()
                 contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                resolver.update(uri, contentValues, null, null)
+                check(resolver.update(uri, contentValues, null, null) == 1) { "无法在相册发布图片" }
                 return uri.toString()
+            } catch (error: Exception) {
+                runCatching { resolver.delete(uri, null, null) }
+                throw error
             }
         }
 
-        val file = File(getOutputDir(), name)
-        file.parentFile?.mkdirs()
-        FileOutputStream(file).use { output ->
-            write(output)
-        }
-        return file.absolutePath
-    }
-
-    private fun ensureWritableDirectory(path: String): File {
-        val trimmed = path.trim()
-        if (trimmed.isBlank()) throw IllegalArgumentException("目标目录为空")
-        val dir = File(trimmed)
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "ImageStudio")
         dir.mkdirs()
-        return dir
-    }
-
-    private fun uniqueTargetFile(directory: File, suggestedName: String): File {
-        val baseName = ensureImageFileName(suggestedName, "image-${timestamp()}.png")
-        var candidate = File(directory, baseName)
-        if (!candidate.exists()) return candidate
-        val dot = baseName.lastIndexOf('.')
-        val stem = if (dot >= 0) baseName.substring(0, dot) else baseName
-        val ext = if (dot >= 0) baseName.substring(dot) else ""
-        var index = 2
-        while (candidate.exists()) {
-            candidate = File(directory, "$stem-$index$ext")
-            index += 1
+        val file = File(dir, name)
+        check(file.createNewFile()) { "图片已存在，请重试" }
+        try {
+            file.outputStream().use(write)
+            android.media.MediaScannerConnection.scanFile(context, arrayOf(file.path), arrayOf(mimeType), null)
+            return file.absolutePath
+        } catch (error: Exception) {
+            file.delete()
+            throw error
         }
-        return candidate
     }
 
     @JavascriptInterface
@@ -1116,9 +1158,56 @@ class AndroidImageStudioBridge internal constructor(
         }
     }
 
+    private fun startImagePicker(request: ImageRequest) {
+        if (imagePicker.detached) return
+        if (!imagePicker.begin(request)) {
+            reject(request.id, "图片选择已在进行中")
+            return
+        }
+        try {
+            if (request.max == null) launchOpenImageDialog() else launchReferenceImages(request.max)
+        } catch (error: Exception) {
+            onImagePickerError(request.multiple, error)
+        }
+    }
+
+    fun onImagePickerError(multiple: Boolean, error: Exception) {
+        val request = imagePicker.take(multiple) ?: return
+        reject(request.id, error.message ?: error.javaClass.simpleName)
+    }
+
+    fun onReferenceImagesResult(ok: Boolean, clips: List<Uri?>, data: Uri?) {
+        val request = imagePicker.pending ?: return
+        val limit = request.max ?: return
+        val selection = parseReferenceSelection(ok, clips, data, limit)
+        thread(name = "image-studio-references") {
+            val items = JSONArray()
+            var failed = selection.failed
+            for (uri in selection.items) {
+                if (imagePicker.detached) return@thread
+                try {
+                    val name = queryDisplayName(uri) ?: "import-${timestamp()}.png"
+                    val copied = copyUriToImports(uri, name, previewOnly = true)
+                    items.put(JSONObject()
+                        .put("path", copied.file.absolutePath)
+                        .put("name", name)
+                        .put("size", copied.size)
+                        .put("previewB64", copied.previewB64))
+                } catch (_: Exception) {
+                    failed++
+                }
+            }
+            webView.post {
+                if (imagePicker.pending === request) {
+                    imagePicker.take(true)
+                    resolve(request.id, JSONObject().put("items", items).put("failed", failed))
+                }
+            }
+        }
+    }
+
     fun onOpenImageDialogResult(uri: Uri?) {
-        val requestId = pendingOpenImageRequestId ?: return
-        pendingOpenImageRequestId = null
+        val requestId = imagePicker.take(false)?.id ?: return
         if (uri == null) {
             resolve(requestId, mapOf("path" to "", "size" to 0, "imageB64" to ""))
             return
@@ -1208,26 +1297,6 @@ class AndroidImageStudioBridge internal constructor(
         return if (safe.endsWith(".json", ignoreCase = true)) safe else "$safe.json"
     }
 
-    private fun ensureImageFileName(name: String, fallback: String): String {
-        val safe = sanitizeFileName(name, fallback)
-        return if (Regex("\\.(png|jpe?g|webp|gif|svg)$", RegexOption.IGNORE_CASE).containsMatchIn(safe)) {
-            safe
-        } else {
-            "$safe.png"
-        }
-    }
-
-    private fun imageMimeForName(name: String): String {
-        val lower = name.lowercase(Locale.US)
-        return when {
-            lower.endsWith(".jpg") || lower.endsWith(".jpeg") -> "image/jpeg"
-            lower.endsWith(".webp") -> "image/webp"
-            lower.endsWith(".gif") -> "image/gif"
-            lower.endsWith(".svg") -> "image/svg+xml"
-            else -> "image/png"
-        }
-    }
-
     private fun queryDisplayName(uri: Uri): String? {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
@@ -1246,8 +1315,23 @@ class AndroidImageStudioBridge internal constructor(
         val previewB64: String,
     )
 
-    private fun copyUriToImports(uri: Uri, suggestedName: String): CopiedImport {
+    private fun copyUriToImports(uri: Uri, suggestedName: String, previewOnly: Boolean = false): CopiedImport {
         val name = sanitizeFileName(suggestedName, "import-${timestamp()}.png")
+        if (previewOnly) {
+            val extension = name.substringAfterLast('.', "png").take(12)
+            val target = File.createTempFile("import-${timestamp()}-", ".$extension", importsDir())
+            try {
+                val size = context.contentResolver.openInputStream(uri)?.use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                } ?: error("无法读取所选文件")
+                val preview = createPreviewB64(target)
+                check(preview.isNotEmpty()) { "无法解析所选图片" }
+                return CopiedImport(target, size, "", preview)
+            } catch (error: Exception) {
+                target.delete()
+                throw error
+            }
+        }
         val target = File(importsDir(), "${timestamp()}-$name")
         var total = 0L
         val preview = java.io.ByteArrayOutputStream()
@@ -1423,6 +1507,7 @@ class AndroidImageStudioBridge internal constructor(
 
     /** Stops sending events to this page; call before its WebView goes away. */
     fun detach() {
+        imagePicker.detach()
         if (appUpdates.statusListener === appUpdateStatusListener) appUpdates.statusListener = null
     }
 

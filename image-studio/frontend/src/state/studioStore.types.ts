@@ -65,7 +65,11 @@ export interface RunSlotState {
 
 // submit 的可选参数。队列轮到某一项时用它的快照出图，并且不再问确认
 // （入队时已经问过了）。
+export type ChatRun = { sessionId: string; turnId: string; parentItemId?: string };
+
 export interface SubmitRunOptions {
+  chat?: ChatRun;
+  workspaceId?: string;
   input?: SubmitInput;
   skipConfirm?: boolean;
   // 这一轮真正起跑的那一刻调一次（起跑前被拦下或被别的一轮抢先就不调）。
@@ -268,9 +272,10 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState,
   buildReferenceBoard: () => Promise<boolean>;
   submit: (options?: SubmitRunOptions) => Promise<void>;
   cancel: () => Promise<void>;
-  reuseAsSource: (item: HistoryItem) => Promise<void>;
+  onHistoryChanged?: (kind: "delete" | "clear" | "import") => void;
+  reuseAsSource: (item: HistoryItem, originHistoryId?: string) => Promise<void>;
   applyHistoryParams: (item: HistoryItem) => void;
-  regenerateFromHistory: (item: HistoryItem) => Promise<void>;
+  regenerateFromHistory: (item: HistoryItem, run?: SubmitRunOptions) => Promise<void>;
   deleteHistoryItem: (id: string) => Promise<void>;
   // 批量删除历史。moveFilesToTrash 为 true 时把这些记录的原图移到系统回收站
   // （只处理应用托管目录里的文件，绝不永久删除）；返回删掉了几条、回收站失败了几个。

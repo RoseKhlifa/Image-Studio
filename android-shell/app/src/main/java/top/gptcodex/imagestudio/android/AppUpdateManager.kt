@@ -426,18 +426,7 @@ internal class AppUpdateManager(
             status
         }
         emit(installing)
-        try {
-            checkPackage(job, apk)
-        } catch (error: PackageCheckException) {
-            apk.delete()
-            val failed = synchronized(lock) {
-                packageFile = null
-                status = AppUpdateStatus(AppUpdatePhase.ERROR, job.version, error = error.userMessage, detail = error.message.orEmpty())
-                status
-            }
-            emit(failed)
-            throw IllegalStateException(error.userMessage)
-        }
+        verifyBeforeInstall(job, apk)
         if (platform.canInstallPackages()) {
             handOff(job, apk, ui)
             return
@@ -470,21 +459,23 @@ internal class AppUpdateManager(
             return
         }
         try {
+            verifyBeforeInstall(job, apk)
             handOff(job, apk, ui)
         } catch (_: Exception) {
-            // handOff already reported it through the status.
+            // Verification or handOff already reported it through the status.
         }
     }
 
     /** The system installer closed while this process kept running, so nothing was installed. */
-    fun onInstallerClosed() {
+    fun onInstallerClosed(failed: Boolean = false) {
         val ready = synchronized(lock) {
             val current = offer
             if (status.phase != AppUpdatePhase.INSTALLING || awaitingInstallPermission || current == null) return
-            status = AppUpdateStatus(AppUpdatePhase.READY, current.version, current.file.size, current.file.size)
+            status = AppUpdateStatus(AppUpdatePhase.READY, current.version, current.file.size, current.file.size,
+                error = if (failed) "系统安装失败，请重试" else "")
             status
         }
-        platform.savePending(null)
+        if (!failed) platform.savePending(null)
         emit(ready)
     }
 
@@ -501,10 +492,25 @@ internal class AppUpdateManager(
         }
     }
 
+    private fun verifyBeforeInstall(job: Offer, apk: File) {
+        try {
+            checkPackage(job, apk)
+        } catch (error: PackageCheckException) {
+            apk.delete()
+            val failed = synchronized(lock) {
+                packageFile = null
+                status = AppUpdateStatus(AppUpdatePhase.ERROR, job.version, error = error.userMessage, detail = error.message.orEmpty())
+                status
+            }
+            emit(failed)
+            throw IllegalStateException(error.userMessage)
+        }
+    }
+
     // Re-checks the package right before it is used, in case it changed after
     // the download finished.
     private fun checkPackage(job: Offer, apk: File) {
-        if (!fileMatches(apk, job.file.size, job.file.sha256)) {
+        if (!runCatching { fileMatches(apk, job.file.size, job.file.sha256) }.getOrDefault(false)) {
             throw PackageCheckException(APP_UPDATE_PACKAGE_CHANGED_MESSAGE, "size or SHA-256 no longer matches")
         }
         // The system installer checks the same again; this only gives a clearer message.

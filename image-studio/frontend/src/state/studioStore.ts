@@ -295,6 +295,7 @@ type RuntimeGenerateOptions = GenerateOptionsLike & {
 };
 
 type JobSnapshot = {
+  chat?: import("./studioStore.types").ChatRun;
   failureAlert: (message: string) => boolean;
   workspaceId: string;
   apiMode: APIModeValue;
@@ -1783,6 +1784,10 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       if (!options.input) get().pushToast("已经有一轮在出图了，这次没有发出去。", "warn", 6000);
       return;
     }
+    if (options.workspaceId && (options.workspaceId !== workspaceId || workspaceId !== get().activeWorkspaceId)) {
+      get().pushToast("对话已切换，请重新发送", "warn");
+      return;
+    }
     stopLoopRun(workspaceId);
     // 从这里起这一轮就算发出去了。
     options.onStarted?.();
@@ -1940,7 +1945,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     };
     const remotePayload: RuntimeGenerateOptions = {
       ...basePayload,
-      sourceImages: input.mode === "edit" && !batchProcessEnabled ? effectiveSources : undefined,
+      sourceImages: input.mode === "edit" && !batchProcessEnabled
+        ? options.chat ? effectiveSources.map(({ originHistoryId, ...source }) => source) : effectiveSources
+        : undefined,
     };
     const persistedPayload = basePayload;
 
@@ -1966,6 +1973,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }
 
     const snapshotBase = {
+      ...(options.chat ? { chat: { ...options.chat } } : {}),
       failureAlert: createFailureAlertGate(),
       workspaceId,
       apiMode: runApiMode,
@@ -2169,10 +2177,10 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   resumeRunQueue: () => runQueue.resumeRunQueue(),
 
   applyHistoryParams: (item) => imageActions.applyHistoryParams(item),
-  regenerateFromHistory: async (item) => imageActions.regenerateFromHistory(item),
+  regenerateFromHistory: async (item, run) => imageActions.regenerateFromHistory(item, run),
   viewSourceOnCanvas: async (index) => imageActions.viewSourceOnCanvas(index),
   compareSourceOnCanvas: async (index) => imageActions.compareSourceOnCanvas(index),
-  reuseAsSource: async (item) => imageActions.reuseAsSource(item),
+  reuseAsSource: async (item, originHistoryId) => imageActions.reuseAsSource(item, originHistoryId),
   deleteHistoryItem: async (id) => imageActions.deleteHistoryItem(id),
   deleteHistoryItems: async (ids, options) => imageActions.deleteHistoryItems(ids, options),
   toggleHistoryStar: async (id) => imageActions.toggleHistoryStar(id),
@@ -3387,7 +3395,8 @@ async function launchOneJob(
     // the error notice keeps the raw text and the raw response.
     const info = describeUpstreamError(message);
     const headline = info ? upstreamErrorHeadline(info) : message;
-    state.pushToast(`生成失败:${headline}`, "error", 8000);
+    // The Android chat shows the failure on its own turn card.
+    if (!snapshot.chat) state.pushToast(`生成失败:${headline}`, "error", 8000);
     void playCompletionSound(state.completionSound).catch(() => undefined);
     if (state.completionNotification.enabled && typeof document !== "undefined"
         && document.visibilityState !== "visible") {
@@ -3520,6 +3529,7 @@ async function launchOneJob(
           const itemID = cryptoIDFallback();
           const fallbackB64 = typeof r.imageB64 === "string" ? r.imageB64 : "";
           const previewItem: HistoryItem = {
+            ...(snapshot.chat ?? {}),
             id: itemID,
             imageId: r.imageId || undefined,
             previewUrl: r.previewUrl || undefined,
@@ -3567,7 +3577,8 @@ async function launchOneJob(
           };
           const historyItem: HistoryItem = {
             ...previewItem,
-            previewOnly: true,
+            // The web kernel registers the original bytes under a transient memory URL.
+            previewOnly: !(fallbackB64 && r.savedPath?.startsWith("memory://image/")),
           };
           const { completed: completedNow, total: totalNow } = removeFromRunning();
           const currentItem = totalNow > 1 ? historyItem : activeItem;

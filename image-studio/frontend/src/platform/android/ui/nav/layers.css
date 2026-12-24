@@ -1,0 +1,81 @@
+html[data-android-ui="chat"] .isc-viewport {
+  position: fixed;
+  top: var(--isc-offset-top, 0px);
+  inset-inline: 0;
+  height: var(--isc-vh, 100dvh);
+  overflow: hidden;
+  contain: layout paint;
+}
+html[data-android-ui="chat"] .isc-base {
+  height: 100%;
+  padding-inline: var(--isc-inset-left) var(--isc-inset-right);
+  isolation: isolate;
+}
+html[data-android-ui="chat"] .isc-portals {
+  position: absolute;
+  inset: 0;
+  z-index: 9100;
+  pointer-events: none;
+}
+html[data-android-ui="chat"] .isc-portals > .app-modal-backdrop {
+  pointer-events: auto;
+  padding: var(--isc-inset-top) var(--isc-inset-right) var(--isc-inset-bottom) var(--isc-inset-left);
+  background: var(--isc-scrim);
+}
+html[data-android-ui="chat"] .isc-portals > .app-modal-backdrop-desktop {
+  padding: calc(16px + var(--isc-inset-top)) calc(16px + var(--isc-inset-right))
+    calc(16px + var(--isc-inset-bottom)) calc(16px + var(--isc-inset-left));
+}
+html[data-android-ui="chat"] .isc-portals .app-modal-backdrop > .app-modal-card {
+  max-width: 100%;
+  min-height: 0;
+  max-height: 100%;
+  background: var(--isc-surface);
+  color: var(--isc-text);
+}
+html[data-android-ui="chat"] .isc-portals .app-modal-header > button {
+  min-width: 38px;
+  min-height: 38px;
+  display: grid;
+  place-items: center;
+}
+html[data-android-ui="chat"] .isc-confirm-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+html[data-android-ui="chat"] .isc-confirm-option,
+html[data-android-ui="chat"] .isc-confirm-buttons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  min-height: var(--isc-touch);
+}
+html[data-android-ui="chat"] .isc-confirm-buttons { justify-content: flex-end; flex-wrap: wrap; }
+html[data-android-ui="chat"] .isc-confirm-buttons .isc-btn[data-danger="true"] { background: var(--isc-danger); }
+html[data-android-ui="chat"] .isc-base .isc-drawer {
+  left: var(--isc-inset-left);
+  padding-bottom: var(--isc-inset-bottom);
+}
+html[data-android-ui="chat"] .isc-base .isc-sheet:not([data-side="true"]) {
+  max-height: min(calc(var(--isc-vh) * 0.88), calc(var(--isc-vh) - var(--isc-inset-top)));
+}
+/* The host already accounts for the safe area around the card. */
+html[data-android-ui="chat"] .isc-portals .app-modal-card-phone .android-settings-modal-body,
+html[data-android-ui="chat"] .isc-portals .app-modal-card-phone:has(.android-upstream-panel) .app-modal-body-phone {
+  padding-bottom: 22px;
+}
+
+html[data-android-ui="chat"] .isc-portals .app-update-dialog {
+  --accent: var(--isc-t-ink);
+}
+html[data-android-ui="chat"] .isc-portals .app-update-dialog .liquid-primary-button {
+  background: var(--isc-t);
+}
+html[data-android-ui="chat"] .isc-portals .app-update-dialog .liquid-primary-button > span {
+  color: var(--isc-t-on);
+}
+html[data-android-ui="chat"] .isc-portals .app-update-dialog .app-modal-body button {
+  min-height: 44px;
+}
+/* Keep WebView from reusing stale tiles when scrolling the long settings sheet. */
+html[data-android-ui="chat"] .isc-portals .android-settings-card {
+  transform: translateZ(0);
+}

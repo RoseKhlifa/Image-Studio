@@ -163,6 +163,7 @@ export const REASONING_EFFORT_OPTIONS: ReasoningEffortOption[] = [
 ];
 
 export interface SourceImage {
+  originHistoryId?: string;
   // Local path on disk (path is what the Go backend ultimately reads).
   path: string;
   name: string;
@@ -202,7 +203,19 @@ export interface BatchProcessConfig {
   discoveredSources: BatchProcessSourceImage[];
 }
 
+export interface ChatSession {
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  coverItemId?: string;
+  pinned?: boolean;
+}
+
 export interface HistoryItem {
+  sessionId?: string;
+  turnId?: string;
+  parentItemId?: string;
   id: string;
   imageId?: string;
   previewUrl?: string;
