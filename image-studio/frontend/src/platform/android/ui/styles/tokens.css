@@ -1,30 +1,63 @@
+/*
+ * Android chat UI tokens (design v2「画图助手」).
+ * Black and white by default; the user can pick a theme color (--isc-t*),
+ * applied by themeColors.ts. Color otherwise comes only from artwork.
+ */
 html[data-android-ui="chat"] {
-  --isc-surface: #f8faf9;
-  --isc-on-surface: #191d1c;
-  --isc-muted: #505e5b;
-  --isc-primary: #35675f;
-  --isc-on-primary: #fff;
-  --isc-container: #d2ebe5;
-  --isc-outline: #73817e;
-  --isc-divider: #dce5e2;
-  --isc-error: #ad2924;
-  --isc-scrim: rgba(9, 19, 17, .45);
-  --isc-radius-sm: 8px;
-  --isc-radius-md: 16px;
-  --isc-radius-lg: 28px;
-  --isc-space: 4px;
-  --isc-touch: 48px;
+  --isc-bg: #f6f6f8;
+  --isc-surface: #ffffff;
+  --isc-surface-2: #efeff3;
+  --isc-surface-3: #e7e7ed;
+  --isc-line: rgba(20, 20, 40, 0.08);
+  --isc-line-strong: rgba(20, 20, 40, 0.14);
+  --isc-text: #15151c;
+  --isc-text-2: #5c5c6a;
+  --isc-text-3: #9898a6;
+  --isc-success: #18a058;
+  --isc-danger: #d93f45;
+  --isc-scrim: rgba(12, 12, 20, 0.36);
+  --isc-blur-bg: rgba(246, 246, 248, 0.82);
+
+  /* Theme color: ink by default. */
+  --isc-t: #15151c;
+  --isc-t-on: #ffffff;
+  --isc-t-soft: rgba(21, 21, 28, 0.07);
+  --isc-t-ink: #15151c;
+
+  --isc-shadow-sm: 0 1px 2px rgba(16, 16, 36, 0.06);
+  --isc-shadow-md: 0 1px 3px rgba(16, 16, 36, 0.05), 0 6px 20px -6px rgba(16, 16, 36, 0.12);
+  --isc-shadow-lg: 0 2px 6px rgba(16, 16, 36, 0.05), 0 18px 48px -14px rgba(16, 16, 36, 0.26);
+
+  --isc-r-xs: 8px;
+  --isc-r-sm: 12px;
+  --isc-r-md: 16px;
+  --isc-r-lg: 20px;
+  --isc-r-xl: 28px;
+  --isc-touch: 44px;
+  --isc-ease: cubic-bezier(0.2, 0, 0, 1);
+  --isc-font: -apple-system, "PingFang SC", "Noto Sans SC", Roboto, "Helvetica Neue", sans-serif;
 }
 
 html[data-android-ui="chat"].dark {
-  --isc-surface: #111514;
-  --isc-on-surface: #e0e4e2;
-  --isc-muted: #b3c4c0;
-  --isc-primary: #9cd1c6;
-  --isc-on-primary: #003730;
-  --isc-container: #254e47;
-  --isc-outline: #94a49f;
-  --isc-divider: #303d39;
-  --isc-error: #ffb4aa;
-  --isc-scrim: rgba(0, 0, 0, .6);
+  --isc-bg: #0b0b0f;
+  --isc-surface: #16161c;
+  --isc-surface-2: #1e1e26;
+  --isc-surface-3: #282832;
+  --isc-line: rgba(255, 255, 255, 0.07);
+  --isc-line-strong: rgba(255, 255, 255, 0.13);
+  --isc-text: #f2f2f6;
+  --isc-text-2: #a8a8b6;
+  --isc-text-3: #6c6c7a;
+  --isc-danger: #ff7a7f;
+  --isc-scrim: rgba(0, 0, 0, 0.55);
+  --isc-blur-bg: rgba(11, 11, 15, 0.82);
+
+  --isc-t: #f2f2f6;
+  --isc-t-on: #111116;
+  --isc-t-soft: rgba(255, 255, 255, 0.09);
+  --isc-t-ink: #f2f2f6;
+
+  --isc-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --isc-shadow-md: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 24px -8px rgba(0, 0, 0, 0.6);
+  --isc-shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.5), 0 24px 56px -16px rgba(0, 0, 0, 0.8);
 }

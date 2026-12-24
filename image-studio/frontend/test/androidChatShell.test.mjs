@@ -9,7 +9,10 @@ const require = createRequire(import.meta.url);
 const h = React.createElement;
 const listeners = new Set();
 let modal = false;
-globalThis.document = { documentElement: { dataset: {} }, querySelector: () => modal ? {} : null };
+globalThis.document = {
+  documentElement: { dataset: {}, classList: { contains: () => false }, style: { setProperty() {}, removeProperty() {} } },
+  querySelector: () => modal ? {} : null,
+};
 globalThis.window = {
   location: { search: "" }, innerWidth: 390, innerHeight: 844,
   addEventListener: (name, fn) => { if (name === "keydown") listeners.add(fn); },
@@ -26,7 +29,7 @@ async function bundle(target, flag) {
       export * from "./src/app/hooks/useGlobalShortcuts";
     ` },
     write: false, bundle: true, format: "cjs", platform: "node", packages: "external",
-    loader: { ".css": "empty" }, jsx: "automatic",
+    loader: { ".css": "empty", ".png": "dataurl", ".svg": "dataurl" }, jsx: "automatic",
     define: { "import.meta.env": JSON.stringify({ VITE_TARGET_PLATFORM: target, VITE_ANDROID_CHAT: flag }) },
     plugins: [{ name: "shell-fixture", setup(builder) {
       builder.onResolve({ filter: /\/(studioStore|context|doubles)$/ }, args => ({ path: args.path.split("/").pop(), namespace: "mock" }));
@@ -71,7 +74,7 @@ test("gates precede bootstrap and init, resizing preserves composer, shortcuts r
     profiles: [{ id: "a", baseURL: "test" }], activeProfileId: "a", apiKey: "test",
   };
   fixture.chat = {
-    ready: true, running: new Set(),
+    ready: true, running: new Set(), sessions: [], current: "",
     init: () => new Promise(resolve => { calls.push("init"); init = resolve; }),
     send: () => calls.push("send"), activate: async () => { calls.push("new"); return true; },
   };

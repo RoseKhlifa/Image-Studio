@@ -1,6 +1,6 @@
 import { Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Images } from "lucide-react";
-import { Modal } from "../../../components/common/Modal";
+import { Info } from "lucide-react";
+import logo from "./brand-icon.png";
 import { isModalDialogOpen } from "../../../components/common/modalState";
 import { useStudioStore } from "../../../state/studioStore";
 import { usePlatform } from "../../context";
@@ -10,6 +10,7 @@ import {
   Actions, CanvasScreen, Composer, Conversation, Gallery, LayerHost, ParameterChips,
   ParameterSheet, ReferenceTray, SessionList, Viewer, chatBridge, useNav, useResultActions, useSessions,
 } from "./doubles";
+import { useApplyThemeColor } from "./useThemeColor";
 import "./styles/tokens.css";
 import "./styles/shell.css";
 
@@ -17,8 +18,8 @@ type ShellProps = { ready: boolean; children: ReactNode; bootstrapFailed?: boole
 
 function Retry() {
   return <div className="isc-center" role="alert">
-    <p>无法加载创作界面</p>
-    <button className="isc-primary" onClick={() => window.location.reload()}>重新加载</button>
+    <p>界面没能打开，重新加载试试</p>
+    <button className="isc-btn" data-tone="solid" onClick={() => window.location.reload()}>重新加载</button>
   </div>;
 }
 
@@ -38,6 +39,7 @@ export function AndroidChatShell(props: ShellProps) {
       else dataset.androidUi = previous;
     };
   }, []);
+  useApplyThemeColor();
   return <ChatBoundary><ChatProvider {...props} /></ChatBoundary>;
 }
 
@@ -64,7 +66,7 @@ function ChatProvider({ ready, bootstrapFailed, children }: ShellProps) {
       {children}
       {bootstrapFailed || failed ? <Retry /> : ready && initialized && chat.ready
         ? <Workspace />
-        : <div className="isc-center" role="status">正在载入会话…</div>}
+        : <div className="isc-center" role="status"><span className="isc-spinner" />正在准备…</div>}
     </LayerHost>
   </ChatContext.Provider>;
 }
@@ -109,27 +111,45 @@ function Workspace() {
       </div>
       {screen.kind === "chat" && configured && <Composer chips={<ParameterChips />} />}
     </main>
-    {layer?.kind === "drawer" && <Modal open title="会话列表" onClose={nav.close} backdropClassName="isc-backdrop" cardClassName="isc-drawer">
-      <SessionList variant="drawer" />
-    </Modal>}
+    {layer?.kind === "drawer" && <>
+      <div className="isc-scrim" onClick={nav.close} aria-hidden="true" />
+      <nav className="isc-drawer" aria-label="列表"><SessionList variant="drawer" /></nav>
+    </>}
     {layer?.kind === "params" && <ParameterSheet section={layer.section} />}
     {layer?.kind === "reference" && <ReferenceTray previewIndex={layer.index} />}
     {layer?.kind === "actions" && <Actions item={layer.item} />}
   </div>;
 }
 
-function Setup() {
+const SETUP_STEPS = [
+  ["连上画图服务", "填写服务地址（BASE_URL）和 API Key"],
+  ["说一句想要的画面", "比如「一只戴帽子的橘猫」"],
+  ["保存到相册", "满意就存，不满意就接着改"],
+] as const;
+
+export function Setup() {
   const configure = useStudioStore(s => s.openUpstreamConfig);
   const restore = useStudioStore(s => s.restoreConfigBackup);
   const [restoring, setRestoring] = useState(false);
-  return <section className="isc-center">
-    <div className="isc-mark"><Images size={32} /></div>
-    <h1>开始创作</h1>
-    <p>先配置图像服务，或恢复已有的配置备份。</p>
-    <button className="isc-primary" disabled={restoring} onClick={() => configure("app")}>配置渠道</button>
-    <button className="isc-secondary" disabled={restoring} onClick={async () => {
+  return <section className="isc-setup">
+    <div>
+      <img className="isc-logo" src={logo} alt="" />
+      <h1>欢迎使用 Image Studio</h1>
+      <p className="isc-lead">只差一步，就能开始画图</p>
+    </div>
+    <ol className="isc-steps">
+      {SETUP_STEPS.map(([title, note], index) => (
+        <li key={title} className="isc-step" data-on={index === 0}>
+          <span className="isc-step-n">{index + 1}</span>
+          <div><b>{title}</b><span>{note}</span></div>
+        </li>
+      ))}
+    </ol>
+    <button className="isc-btn" data-tone="solid" data-block="true" disabled={restoring} onClick={() => configure("app")}>开始连接</button>
+    <button className="isc-btn" data-tone="plain" data-block="true" disabled={restoring} onClick={async () => {
       setRestoring(true);
       try { await restore(); } finally { setRestoring(false); }
-    }}>恢复配置备份</button>
+    }}>{restoring ? "正在恢复…" : "我换过手机，恢复之前的设置"}</button>
+    <p className="isc-tip"><Info size={16} />还没有 API Key？可以问给你提供服务的人。支持 OpenAI、Gemini、Grok 和各类中转。</p>
   </section>;
 }
