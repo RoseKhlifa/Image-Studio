@@ -1,16 +1,15 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, Check, ChevronLeft, Pencil, RotateCcw } from "lucide-react";
+import { ArrowUp, Check, ChevronLeft, Pencil, RefreshCw } from "lucide-react";
 import { Modal } from "../../../../components/common/Modal";
 import { useStudioStore } from "../../../../state/studioStore";
 import { useThemeColor } from "../useThemeColor";
-import { THEME_COLORS, applyThemeColor, resolveThemeColor, type StoredThemeColor } from "../themeColors";
+import { THEME_COLORS, applyThemeColor, resolveThemeColor } from "../themeColors";
 import logo from "../brand-icon.png";
 import cat from "../samples/cat-sq.jpg";
 import "./library.css";
 
 export function AppearanceSettings({ onClose }: { onClose: () => void }) {
   const [saved, choose] = useThemeColor();
-  const [draft, setDraft] = useState<StoredThemeColor>(saved);
   const theme = useStudioStore((s) => s.theme);
   const scale = useStudioStore((s) => s.fontScale);
   const preview = useRef<HTMLDivElement>(null);
@@ -20,15 +19,15 @@ export function AppearanceSettings({ onClose }: { onClose: () => void }) {
     function update() {
       const value = root.classList.contains("dark");
       setDark(value);
-      if (preview.current) applyThemeColor(resolveThemeColor(draft), preview.current, value);
+      if (preview.current) applyThemeColor(resolveThemeColor(saved), preview.current, value);
     }
     update();
     const observer = new MutationObserver(update);
     observer.observe(root, { attributes: true, attributeFilter: ["class"] });
     return () => observer.disconnect();
-  }, [draft, theme]);
-  const custom = draft.custom || saved.custom || "#3d5a80";
-  const customTone = resolveThemeColor({ id: "custom", custom })[dark ? "dark" : "light"];
+  }, [saved, theme]);
+  const custom = saved.custom || "#3d5a80";
+  const pct = Math.min(100, Math.max(0, Math.round(((scale - 0.85) / 0.3) * 100)));
   return (
     <Modal
       open
@@ -38,76 +37,80 @@ export function AppearanceSettings({ onClose }: { onClose: () => void }) {
       cardClassName="isc-look-card"
       bodyClassName="isc-look"
     >
-      <header>
-        <button aria-label="返回" onClick={onClose}>
+      <header className="isc-look-head">
+        <button type="button" aria-label="返回" onClick={onClose}>
           <ChevronLeft size={20} />
         </button>
-        外观
+        <h2>外观</h2>
       </header>
       <div className="isc-look-scroll">
         <section className="isc-look-preview" ref={preview}>
-          <small>预览</small>
-          <span>画一只戴帽子的橘猫</span>
-          <div>
-            <img src={logo} alt="" />
-            <img src={cat} alt="戴帽子的橘猫" />
+          <span className="isc-pv-cap">预览</span>
+          <div className="isc-pv-row">
+            <div className="isc-pv-bubble">画一只戴帽子的橘猫</div>
           </div>
-          <div>
-            <b>
-              <Pencil size={16} />
-              接着改
-            </b>
-            <b>
-              <RotateCcw size={16} />
-              再画一次
-            </b>
+          <div className="isc-pv-row">
+            <span className="isc-pv-av"><img src={logo} alt="" /></span>
+            <img className="isc-pv-img" src={cat} alt="戴帽子的橘猫" />
           </div>
-          <div>
-            <span>说说你想要什么画面…</span>
-            <strong>1:1 · 2K · 2 张</strong>
-            <b>
-              <ArrowUp size={18} />
-            </b>
+          <div className="isc-pv-actions">
+            <span className="isc-pv-btn isc-pv-main">
+              <Pencil size={14} />接着改
+            </span>
+            <span className="isc-pv-btn isc-pv-line">
+              <RefreshCw size={14} />再画一次
+            </span>
+          </div>
+          <div className="isc-pv-input">
+            <span className="isc-pv-ph">说说你想要什么画面…</span>
+            <span className="isc-pv-chip">1:1 · 2K · 2 张</span>
+            <span className="isc-pv-send">
+              <ArrowUp size={16} />
+            </span>
           </div>
         </section>
-        <section>
-          <b>主题色</b>
-          <small>点一下试试，确认后应用到所有按钮和选中状态</small>
+        <section className="isc-group-card">
+          <h3>主题色</h3>
+          <p>按钮和选中状态的颜色，点一下就能在上面看到效果</p>
           <div className="isc-swatches">
             {THEME_COLORS.map((color) => {
               const tone = dark ? color.dark : color.light;
+              const active = saved.id === color.id;
               return (
                 <button
+                  type="button"
                   key={color.id}
-                  aria-pressed={draft.id === color.id}
-                  onClick={() => setDraft({ id: color.id, custom })}
+                  aria-pressed={active}
+                  onClick={() => choose({ id: color.id })}
                 >
                   <i style={{ background: tone.color, color: tone.on }}>
-                    {draft.id === color.id && <Check size={18} />}
+                    {active && <Check size={16} strokeWidth={2.2} />}
                   </i>
                   {color.name}
                 </button>
               );
             })}
-            <label>
+            <label className="isc-sw-custom" data-selected={saved.id === "custom"}>
               <input
                 type="color"
+                aria-label="自己调"
                 value={custom}
-                onChange={(e) => setDraft({ id: "custom", custom: e.target.value })}
+                onChange={(e) => choose({ id: "custom", custom: e.target.value })}
               />
-              <i style={{ background: customTone.color, color: customTone.on }}>
-                {draft.id === "custom" ? <Check size={18} /> : <Pencil size={16} />}
+              <i>
+                {saved.id === "custom" && <Check size={16} strokeWidth={2.2} />}
               </i>
               自己调
             </label>
           </div>
         </section>
-        <section>
-          <b>深浅</b>
-          <small>深色模式在晚上看更舒服</small>
+        <section className="isc-group-card">
+          <h3>深浅</h3>
+          <p>深色模式在晚上看更舒服</p>
           <div className="isc-library-tabs">
             {(["system", "light", "dark"] as const).map((mode, i) => (
               <button
+                type="button"
                 key={mode}
                 aria-pressed={theme === mode}
                 onClick={() => useStudioStore.getState().setTheme(mode)}
@@ -117,34 +120,28 @@ export function AppearanceSettings({ onClose }: { onClose: () => void }) {
             ))}
           </div>
         </section>
-        <section>
-          <b>文字大小 · {Math.round(scale * 100)}%</b>
-          <small>上面的预览会跟着变</small>
+        <section className="isc-group-card">
+          <h3>文字大小</h3>
+          <p>上面的预览会跟着变</p>
           <label className="isc-scale">
-            小
-            <input
-              type="range"
-              aria-label="文字大小"
-              min={0.85}
-              max={1.15}
-              step={0.05}
-              value={scale}
-              onChange={(e) => useStudioStore.getState().setFontScale(Number(e.target.value))}
-            />
+            <small>小</small>
+            <span className="isc-track">
+              <span className="isc-track-fill" style={{ width: `${pct}%` }} />
+              <i style={{ left: `${pct}%` }} />
+              <input
+                type="range"
+                aria-label="文字大小"
+                min={0.85}
+                max={1.15}
+                step={0.05}
+                value={scale}
+                onChange={(e) => useStudioStore.getState().setFontScale(Number(e.target.value))}
+              />
+            </span>
             <b>大</b>
           </label>
         </section>
       </div>
-      <button
-        className="isc-btn"
-        data-tone="solid"
-        onClick={() => {
-          choose(draft.id === "custom" ? draft : { id: draft.id });
-          onClose();
-        }}
-      >
-        确认主题色
-      </button>
     </Modal>
   );
 }

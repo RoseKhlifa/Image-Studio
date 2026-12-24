@@ -135,16 +135,16 @@ function SessionComposer({ chips }: { chips: ReactNode }) {
         && <div className="isc-compose-error" role="alert">{errorMessage}</div>}
       <div className="isc-compose-row">
         <button type="button" className="isc-album" aria-label="添加图片或提示词" disabled={locked}
-          onClick={() => setMenu("add")}><Camera size={20} /></button>
+          onClick={() => setMenu("add")}><Camera size={20} strokeWidth={1.75} /></button>
         <div className="isc-compose-chips">{chips}</div>
         <button type="button" className="isc-magic" aria-disabled={!aiReady || disabled}
           onClick={() => {
             if (!aiReady) pushToast("先在设置里配置 AI 渠道，就能帮你写提示词了", "info");
             else if (!disabled) void optimizePrompt();
             else if (!prompt.trim()) pushToast("先写下你的想法吧", "info");
-          }}><Sparkles size={17} />{isOptimizingPrompt ? "在写了" : "帮我写"}</button>
+          }}><Sparkles size={16} />{isOptimizingPrompt ? "在写了" : "帮我写"}</button>
         <button type="button" className="isc-send" aria-label="发送" disabled={disabled}
-          onClick={() => { if (!disabled) void chat.send(); }}><ArrowUp size={22} /></button>
+          onClick={() => { if (!disabled) void chat.send(); }}><ArrowUp size={20} strokeWidth={1.9} /></button>
       </div>
     </div>
     {menu === "add" && <Modal open onClose={close} title="添加到对话">

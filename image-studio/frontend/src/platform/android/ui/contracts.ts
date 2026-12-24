@@ -6,7 +6,7 @@ export type Section = "size"|"quality"|"count"|"style"|"advanced"
 export type Screen = {kind:"chat"} | {kind:"gallery",scope:"all"|"archive"|"session"}
   | {kind:"canvas"} | {kind:"viewer",item:HistoryItem}
 export type Layer = {kind:"drawer"} | {kind:"params",section:Section}
-  | {kind:"reference",index:number} | {kind:"actions",item:HistoryItem}
+  | {kind:"reference",index:number} | {kind:"actions",item:HistoryItem} | {kind:"profiles"}
 export type Nav = {
   screen:Screen, layer?:Layer, push:(s:Screen)=>void, show:(l:Layer)=>void,
   close:()=>void, home:()=>void, back:()=>boolean,

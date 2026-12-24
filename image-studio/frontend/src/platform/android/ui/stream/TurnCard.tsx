@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, Ellipsis, Image, Pencil, RotateCcw, Sparkles, Square } from "lucide-react";
+import { Download, Ellipsis, Heart, Image, Pencil, RefreshCw, RotateCcw, Sparkles, Square } from "lucide-react";
 import { qualityLabel, sizeLabel } from "../../../../components/history/historyLabels";
 import { historyPreviewSrc, useBlobURL, dataURLFromBase64 } from "../../../../lib/images";
 import { describeUpstreamError, upstreamErrorHeadline } from "../../../../lib/upstreamErrors";
@@ -46,10 +46,10 @@ function Failure({ message, path, onRetry }: { message: string, path?: string, o
     <b>{info ? upstreamErrorHeadline(info) : "这次没画出来"}</b>
     <span>{info?.hint || "可能是网络或画图服务的问题，可以再试一次"}</span>
     <div>
-      {onRetry && <button data-primary disabled={chat.busy || chat.running.has(chat.current)} onClick={onRetry}>
+      {onRetry && <button type="button" data-primary disabled={chat.busy || chat.running.has(chat.current)} onClick={onRetry}>
         <RotateCcw size={16}/>再试一次
       </button>}
-      <button onClick={() => useStudioStore.getState().showRawError({ text: message, path })}>看看原因</button>
+      <button type="button" onClick={() => useStudioStore.getState().showRawError({ text: message, path })}>看看原因</button>
     </div>
   </div>;
 }
@@ -69,8 +69,8 @@ function Suggestions({ item }: { item: HistoryItem }) {
     /水彩/.test(item.prompt) ? "改成油画" : "改成水彩画",
     /学校|小学/.test(item.prompt) ? "加几个小朋友" : "换成暖色调"];
   return <div className="isc-tools isc-suggest">{prompts.map(prompt =>
-    <button key={prompt} disabled={chat.busy || chat.running.has(chat.current)} onClick={() => suggest(prompt)}>
-      <Sparkles size={16}/>{prompt}
+    <button type="button" key={prompt} disabled={chat.busy || chat.running.has(chat.current)} onClick={() => suggest(prompt)}>
+      <Sparkles size={14}/>{prompt}
     </button>)}</div>;
 }
 
@@ -93,20 +93,23 @@ function ResultGrid({ slots, path }: { slots: BatchGridSlot[], path?: string }) 
         if (slot.type === "pending") return <div className="isc-wait" key={slot.id}>等待中</div>;
         if (slot.type === "preview") return <div className="isc-preview" key={slot.item.id}><Thumb item={slot.item}/></div>;
         const target = slot.item;
+        const picked = target.id === item?.id;
         return <div className="isc-tile" key={target.id}>
-          <button aria-label={`查看第 ${i + 1} 张`} onClick={() => actions.open(target)}><Thumb item={target}/></button>
-          {slots.length > 1 && <button className="isc-pick" aria-label={`选择第 ${i + 1} 张`}
-            aria-pressed={target.id === item?.id} onClick={() => select(target.id)}>{i + 1}</button>}
+          <button type="button" aria-label={`查看第 ${i + 1} 张`} onClick={() => actions.open(target)}><Thumb item={target}/></button>
+          {slots.length > 1 && <button type="button" className="isc-pick" aria-label={`选择第 ${i + 1} 张`}
+            aria-pressed={picked} onClick={() => select(target.id)}>
+            <Heart size={14} strokeWidth={2} />{picked && <span>喜欢</span>}
+          </button>}
         </div>;
       })}
     </div>
-    {limit < slots.length && <button className="isc-btn" onClick={() => setLimit(limit + 9)}>查看更多</button>}
+    {limit < slots.length && <button type="button" className="isc-btn" onClick={() => setLimit(limit + 9)}>查看更多</button>}
     {item && <>
       <div className="isc-tools isc-result-actions">
-        <button data-primary disabled={blocked} onClick={() => actions.edit(item, false)}><Pencil size={16}/>接着改</button>
-        <button disabled={blocked} onClick={() => chat.rerun(item)}><RotateCcw size={16}/>再画一次</button>
-        <button aria-label={items.length > 1 ? "保存全部" : "保存"} onClick={() => actions.save(items)}><Download size={20}/>{items.length > 1 && items.length}</button>
-        <button aria-label="更多" onClick={() => nav.show({ kind: "actions", item })}><Ellipsis size={20}/></button>
+        <button type="button" data-primary disabled={blocked} onClick={() => actions.edit(item, false)}><Pencil size={16}/>接着改</button>
+        <button type="button" disabled={blocked} onClick={() => chat.rerun(item)}><RefreshCw size={16}/>再画一次</button>
+        <button type="button" aria-label={items.length > 1 ? `保存全部 ${items.length} 张` : "保存"} onClick={() => actions.save(items)}><Download size={20}/></button>
+        <button type="button" aria-label="更多" onClick={() => nav.show({ kind: "actions", item })}><Ellipsis size={20}/></button>
       </div>
       <Suggestions item={item}/>
     </>}
@@ -132,15 +135,18 @@ function Running({ turn }: { turn: Turn }) {
   const loop = s.jobsTotal > count;
   const slots = buildLiveRunSlots(count, loop ? [] : turn.results, previews, { ...turn.failures, ...run?.failures });
   const single = count === 1 && (slots[0].type === "preview" || slots[0].type === "pending");
+  const hasPreview = single && previews.length > 0;
+  const pct = 100 * (s.jobsTotal > 1 ? s.jobsCompleted / s.jobsTotal : remaining > 0 ? elapsed / (elapsed + remaining) : 0);
   return <>
-    <div className="isc-drawing" data-preview={single && previews.length > 0}>
-      {single && previews.length > 0 && <Thumb item={previews[0]}/>}
+    <div className="isc-drawing" data-preview={hasPreview}>
+      {hasPreview && <Thumb item={previews[0]}/>}
+      {hasPreview && <div className="isc-draw-veil" aria-hidden="true" />}
       <div className="isc-draw-info"><div>
         <b>{/重试/.test(s.lastLogLine) ? "正在重试" : s.runningJobs.length ? "正在画" : "等待中"}
           {frame >= 0 && ` · 预览第 ${frame + 1} 帧`}{s.jobsTotal > 1 && ` · ${s.jobsCompleted}/${s.jobsTotal}`}</b>
         <span>已经 {elapsed} 秒{remaining > 0 && `，大约还要 ${remaining} 秒`}</span>
-      </div><button onClick={() => chat.cancel()}><Square size={16}/>不画了</button></div>
-      <i style={{ width: `${100 * (s.jobsTotal > 1 ? s.jobsCompleted / s.jobsTotal : remaining > 0 ? elapsed / (elapsed + remaining) : 0)}%` }} />
+      </div><button type="button" onClick={() => chat.cancel()}><Square size={11} strokeWidth={2.2}/>不画了</button></div>
+      <div className="isc-draw-bar"><i style={{ width: `${pct}%` }} /></div>
     </div>
     {!single && <ResultGrid slots={slots} path={turn.rawPath}/>}
     {loop && turn.results.length > 0 && <ResultGrid slots={turn.results.map(item => ({ type: "result", item }))}/>}
@@ -162,19 +168,21 @@ export function TurnCard({ turn, references }: { turn: Turn, references: Map<str
   const failed = turn.status === "failed" || turn.status === "partial";
   const count = results.length + Object.keys(turn.failures).length;
   const slots = buildFinishedRunSlots(count, results, turn.failures) ?? results.map(item => ({ type: "result" as const, item }));
+  const say = turn.status === "cancelled" ? "已停止绘制" : results.length > 0
+    ? (failed ? "有几张没画好，先看看这些吧" : results.length === 2 ? "画好啦，给你两张，挑张喜欢的吧" : "画好啦，看看喜欢吗？")
+    : "";
   return <article className="isc-turn">
     <div className="isc-user">
-      {(thumb || id || first?.mode === "edit") && <span><Image size={16}/>{ref ? `改第 ${ref.number} 张` : id ? "原图不可用" : "修改图片"}</span>}
+      {(thumb || id || first?.mode === "edit") && <span><Image size={14}/>{ref ? `改第 ${ref.number} 张` : id ? "原图不可用" : "修改图片"}</span>}
       <div className="isc-bubble">{thumb && <Thumb item={thumb}/>}
-        {photo && <PhotoReference key={photo} path={photo}/>}{turn.prompt}</div>
+        {photo && <PhotoReference key={photo} path={photo}/>}<span>{turn.prompt}</span></div>
       {first && <small>{sizeLabel(first.size)} · {qualityLabel(first.quality)} · {count} 张</small>}
     </div>
     <div className="isc-answer">
-      <img src={logo} alt="画图助手"/>
+      <span className="isc-avatar"><img src={logo} alt="画图助手"/></span>
       <div className="isc-response">
         {running ? <Running turn={turn}/> : <>
-          {turn.status === "cancelled" ? "已停止绘制" : results.length > 0 &&
-            (failed ? "有几张没画好，先看看这些吧" : results.length === 2 ? "画好啦，给你两张，挑张喜欢的吧" : "画好啦，看看喜欢吗？")}
+          {say && <div className="isc-say">{say}</div>}
           {results.length > 0 && <ResultGrid slots={slots} path={turn.rawPath}/>}
           {failed && <Failure message={turn.error || Object.values(turn.failures).join("\n") || "绘制失败"}
             path={turn.rawPath} onRetry={() => chat.retry(turn.id)}/>}

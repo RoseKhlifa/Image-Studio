@@ -71,7 +71,7 @@ test("deduplication, target selection, save, rerun, more, edit and suggestions",
   const { tree, click, state } = mount(t);
   assert.equal(tree.root.findAllByProps({ className: "isc-tile" }).length, 2);
   await click("选择第 2 张");
-  await click("保存全部");
+  await click("保存全部 2 张");
   assert.deepEqual(fixture.saved, [first, second]);
   await click("再画一次");
   assert.equal(state.rerun, second);

@@ -41,7 +41,8 @@ export type UpstreamErrorKind =
   | "dns_failed"
   | "tls_failed"
   | "proxy_failed"
-  | "connection_dropped";
+  | "connection_dropped"
+  | "network_failed";
 
 // Where the user can fix it: the upstream settings (key, model, address) or
 // the network settings (proxy). The other kinds are fixed by waiting and
@@ -149,6 +150,11 @@ const COPY: Record<UpstreamErrorKind, { title: string; hint: string; fix?: Upstr
   connection_dropped: {
     title: "连接中途断开",
     hint: "上游还没返回完连接就断了，常见于网络波动或中转站超时。再试一次。",
+  },
+  network_failed: {
+    title: "连不上画图服务",
+    hint: "检查网络，或在「画图服务」里核对服务地址",
+    fix: "network",
   },
 };
 
@@ -269,8 +275,9 @@ const NETWORK_RULES: Rule[] = [
   ["dns_failed", (p) => /no such host|dial tcp: lookup |getaddrinfo|name or service not known|server misbehaving|name resolution|nodename nor servname|unable to resolve host|unknownhostexception|no address associated with hostname|不知道这样的主机/.test(p.text)],
   ["network_unreachable", (p) => /connection refused|actively refused|积极拒绝|network is unreachable|no route to host|unreachable (?:network|host)|failed to connect to|connectexception|无法访问的(?:网络|主机)/.test(p.text)],
   ["connection_dropped", (p) => /connection reset|forcibly closed|强迫关闭|unexpected eof|\beof\b|eofexception|unexpected end of stream|broken pipe|stream error|connection (?:was )?aborted|中止了一个已建立的连接/.test(p.text)],
-  ["network_timeout", (p) => /deadline exceeded|client\.timeout|awaiting (?:response )?headers|i\/o timeout|timed out|\btimeout\b|did not properly respond|没有正确答复|连接尝试失败/.test(p.text)],
+  ["network_timeout", (p) => /deadline exceeded|client\.timeout|awaiting (?:response )?headers|tls handshake timeout|i\/o timeout|timed out|did not properly respond|没有正确答复|连接尝试失败/.test(p.text)],
   ["tls_failed", (p) => /x509|tls: |tls handshake|certificate|\bssl|first record does not look like a tls/.test(p.text)],
+  ["network_failed", (p) => /failed to fetch|networkerror|err_connection|econnrefused|\btimeout\b/.test(p.text)],
 ];
 
 // What the upstream said, most specific first. These win over the status.

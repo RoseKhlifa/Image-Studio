@@ -3,6 +3,9 @@ html[data-android-ui="chat"] .isc-dock {
   min-width: 0;
   padding: 8px 12px max(22px, calc(8px + var(--isc-inset-bottom, 0px)));
 }
+html[data-android-ui="chat"] .isc-shell[data-width="expanded"] .isc-dock {
+  padding: 8px 20px 24px;
+}
 html[data-android-ui="chat"] .isc-composer {
   max-width: 680px;
   margin: auto;
@@ -20,6 +23,7 @@ html[data-android-ui="chat"] .isc-input {
   align-items: end;
   min-height: 40px;
   padding: 4px 8px 6px;
+  font-size: 16px;
   color: var(--isc-text-3);
 }
 html[data-android-ui="chat"] .isc-input textarea {
@@ -41,21 +45,20 @@ html[data-android-ui="chat"] .isc-input textarea {
   user-select: text;
 }
 html[data-android-ui="chat"] .isc-input textarea::placeholder { color: var(--isc-text-3); }
-html[data-android-ui="chat"] .isc-input small { font-size: .75em; }
+html[data-android-ui="chat"] .isc-input small { font-size: 0.75em; }
 html[data-android-ui="chat"] .isc-compose-error {
   color: var(--isc-danger);
   max-height: 3em;
   overflow: auto;
   overflow-wrap: anywhere;
-  font-size: .85em;
+  font-size: 0.85em;
 }
-html[data-android-ui="chat"] :is(.isc-tray,.isc-add-menu,.isc-ref-preview) button,
+html[data-android-ui="chat"] :is(.isc-tray, .isc-add-menu, .isc-ref-preview) button,
 html[data-android-ui="chat"] .isc-compose-row > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-height: 38px;
   padding: 0;
   border: 0;
   border-radius: var(--isc-r-lg);
@@ -70,27 +73,40 @@ html[data-android-ui="chat"] .isc-compose-row {
   align-items: center;
   gap: 6px;
 }
-html[data-android-ui="chat"] .isc-compose-chips { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+html[data-android-ui="chat"] .isc-compose-chips {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 88%, transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 88%, transparent);
+}
 html[data-android-ui="chat"] .isc-compose-row .isc-album {
-  width: 38px;
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
   background: var(--isc-surface-2);
   color: var(--isc-text-2);
 }
 html[data-android-ui="chat"].dark .isc-compose-row .isc-album { background: var(--isc-surface-3); }
 html[data-android-ui="chat"] .isc-compose-row .isc-magic {
-  font-size: .85em;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 17px;
+  font-size: 13.5px;
   font-weight: 600;
-  border: 1px solid var(--isc-line-strong);
-  padding: 0 11px;
+  color: var(--isc-text);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--isc-line-strong);
 }
-html[data-android-ui="chat"] .isc-magic[aria-disabled="true"] { color: var(--isc-text-2); }
+html[data-android-ui="chat"] .isc-magic[aria-disabled="true"] { color: var(--isc-text); }
 html[data-android-ui="chat"] .isc-compose-row .isc-send {
-  width: var(--isc-touch);
-  height: var(--isc-touch);
-  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  border-radius: 21px;
   color: var(--isc-t-on);
   background: var(--isc-t);
-  box-shadow: var(--isc-shadow-md);
+  box-shadow: 0 6px 14px -8px rgba(0, 0, 0, 0.55);
 }
 html[data-android-ui="chat"] .isc-compose-row .isc-send:disabled {
   background: var(--isc-surface-3);
@@ -103,48 +119,60 @@ html[data-android-ui="chat"] .isc-tray {
   align-items: center;
   overflow-x: auto;
   scrollbar-width: none;
-  gap: 10px;
-  padding: 5px 2px 8px;
-  margin-top: -3px;
+  gap: 8px;
+  padding: 6px 2px 8px;
+  margin-top: -4px;
 }
-html[data-android-ui="chat"] .isc-ref { position: relative; flex: none; width: 48px; height: 48px; }
+html[data-android-ui="chat"] .isc-ref { position: relative; flex: none; width: 48px; height: 48px; border-radius: 13px; overflow: visible; }
 html[data-android-ui="chat"] .isc-ref button:first-child,
 html[data-android-ui="chat"] .isc-ref img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: var(--isc-r-sm);
+  border-radius: 13px;
   background: var(--isc-surface-2);
 }
-html[data-android-ui="chat"] .isc-ref span {
+html[data-android-ui="chat"] .isc-ref img {
+  box-shadow: 0 0 0 1px var(--isc-line);
+}
+html[data-android-ui="chat"] .isc-ref button:first-child > span {
   position: absolute;
-  bottom: 2px;
+  bottom: 4px;
   left: 4px;
-  background: var(--isc-surface);
-  border-radius: var(--isc-r-xs);
-  font-size: .68em;
-  padding: 1px 5px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  padding: 0 5px;
 }
 html[data-android-ui="chat"] .isc-ref .isc-ref-remove {
   position: absolute;
-  right: -13px;
-  top: -13px;
+  right: -14px;
+  top: -14px;
   width: 38px;
+  height: 38px;
   align-items: center;
   justify-content: center;
 }
-html[data-android-ui="chat"] .isc-ref-remove svg {
-  box-sizing: content-box;
-  padding: 1px;
-  border: 2px solid var(--isc-surface);
-  border-radius: 50%;
-  color: var(--isc-surface);
+html[data-android-ui="chat"] .isc-ref-x {
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
   background: var(--isc-text);
+  color: var(--isc-surface);
+  border: 2px solid var(--isc-surface);
+  display: grid;
+  place-items: center;
 }
-html[data-android-ui="chat"] .isc-ref-note { font-size: .75em; line-height: 1.35; color: var(--isc-text-3); }
-html[data-android-ui="chat"] .isc-ref-note b { display: block; color: var(--isc-text-2); font-size: 1.08em; }
-html[data-android-ui="chat"] .isc-ref-preview img { width: 100%; max-height: calc(var(--isc-vh, 100dvh) * .5); object-fit: contain; }
-html[data-android-ui="chat"] :is(.isc-ref-preview,.isc-add-menu) button {
+html[data-android-ui="chat"].dark .isc-ref-x {
+  border-color: var(--isc-surface-2);
+}
+html[data-android-ui="chat"] .isc-ref-note { font-size: 12px; line-height: 1.35; color: var(--isc-text-3); align-self: center; }
+html[data-android-ui="chat"] .isc-ref-note b { display: block; color: var(--isc-text-2); font-size: 13px; font-weight: 600; }
+html[data-android-ui="chat"] .isc-ref-preview img { width: 100%; max-height: calc(var(--isc-vh, 100dvh) * 0.5); object-fit: contain; }
+html[data-android-ui="chat"] :is(.isc-ref-preview, .isc-add-menu) button {
   width: 100%;
   min-height: var(--isc-touch);
   gap: 10px;

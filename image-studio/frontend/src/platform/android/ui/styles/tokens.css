@@ -61,3 +61,40 @@ html[data-android-ui="chat"].dark {
   --isc-shadow-md: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 24px -8px rgba(0, 0, 0, 0.6);
   --isc-shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.5), 0 24px 56px -16px rgba(0, 0, 0, 0.8);
 }
+
+/*
+ * Legacy dialogs reused inside the chat UI (save prompt, settings, update,
+ * upstream config, result detail) read the old app variables. Point them at
+ * the chat tokens so they follow the black-and-white design and the user's
+ * theme color instead of the old teal. Scoped to the chat UI only.
+ */
+html[data-android-ui="chat"][data-ui-family="android"],
+html[data-android-ui="chat"].dark[data-ui-family="android"] {
+  --accent: var(--isc-t);
+  --accent-2: var(--isc-t);
+  --accent-soft: var(--isc-t-soft);
+  --on-accent-soft: var(--isc-t-ink);
+  --tool-hover-bg: var(--isc-t-soft);
+  --tool-hover-text: var(--isc-t-ink);
+  --bg: var(--isc-bg);
+  --bg-2: var(--isc-surface-2);
+  --panel: var(--isc-surface);
+  --panel-2: var(--isc-surface-2);
+  --surface: var(--isc-surface-2);
+  --surface-2: var(--isc-surface-3);
+  --surface-elevated: var(--isc-surface);
+  --border: var(--isc-line);
+  --border-2: var(--isc-line-strong);
+  --text: var(--isc-text);
+  --text-muted: var(--isc-text-2);
+  --text-dim: var(--isc-text-3);
+  --btn-secondary-bg: var(--isc-surface-2);
+  --btn-secondary-bg-hover: var(--isc-surface-3);
+  --title-font: var(--isc-font);
+}
+/* Primary buttons in legacy dialogs put white text on --accent; in dark mode the
+   theme color is light, so they need the matching foreground. */
+html[data-android-ui="chat"] .liquid-primary-button,
+html[data-android-ui="chat"] .android-primary-button {
+  color: var(--isc-t-on) !important;
+}

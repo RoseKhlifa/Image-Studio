@@ -161,6 +161,16 @@ const CASES = {
     'post: Post "https://api.example.top/v1/responses": tls: failed to verify certificate: x509: certificate signed by unknown authority',
     'Post "https://api.example.top/v1/responses": remote error: tls: handshake failure',
   ],
+  network_failed: [
+    "TypeError: Failed to fetch",
+    "请求失败: TypeError: Failed to fetch",
+    "TypeError: NetworkError when attempting to fetch resource.",
+    "net::ERR_CONNECTION_REFUSED",
+    "net::ERR_CONNECTION_TIMED_OUT",
+    "connect ECONNREFUSED 127.0.0.1:18431",
+    "Request timeout",
+    "timeout",
+  ],
 };
 
 for (const [kind, samples] of Object.entries(CASES)) {
@@ -223,6 +233,20 @@ test("links and request paths in a message do not count as keywords", () => {
   assert.equal(describeUpstreamError("上游返回 429:Please try again in 20s. See https://platform.openai.com/account/billing").kind, "rate_limited");
   // "/v1/models" in the probe's text is a path, not a model error.
   assert.equal(describeUpstreamError("上游 /v1/models 返回 404: Not Found").kind, "endpoint_unsupported");
+});
+
+test("network_failed copy and HTTP status exclusion", () => {
+  const fetchErr = describeUpstreamError("TypeError: Failed to fetch");
+  assert.equal(fetchErr?.kind, "network_failed");
+  assert.equal(fetchErr?.title, "连不上画图服务");
+  assert.equal(fetchErr?.hint, "检查网络，或在「画图服务」里核对服务地址");
+  assert.equal(fetchErr?.status, undefined);
+  assert.equal(upstreamErrorHeadline(fetchErr), "连不上画图服务");
+
+  // A timeout carrying an HTTP status is an upstream gateway timeout, not a local network failure.
+  const httpTimeout = describeUpstreamError("upstream HTTP 504: timeout");
+  assert.equal(httpTimeout?.kind, "gateway_timeout");
+  assert.equal(httpTimeout?.status, 504);
 });
 
 test("a saved error is read again from its wording, not from its status", () => {

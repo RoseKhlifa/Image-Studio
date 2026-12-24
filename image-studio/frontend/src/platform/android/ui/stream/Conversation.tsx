@@ -24,16 +24,16 @@ function Welcome() {
   }
   return <section className="isc-welcome">
     <div className="isc-greeting"><img src={logo} alt=""/><div>
-      <strong>想画点什么？</strong>说一句话就能出图，也可以发张照片让我改
+      <strong>想画点什么？</strong><p>说一句话就能出图，也可以发张照片让我改</p>
     </div></div>
-    试试这些
+    <div className="isc-label">试试这些</div>
     <div className="isc-scenes">{scenes.map(([src, title, hint, prompt]) =>
-      <button key={title} disabled={chat.busy} onClick={() => fill(prompt)}>
-        <img src={src} alt=""/><span><b>{title}</b>{hint}</span>
+      <button type="button" key={title} disabled={chat.busy} onClick={() => fill(prompt)}>
+        <img src={src} alt=""/><span><b>{title}</b><small>{hint}</small></span>
       </button>)}</div>
-    大家常画
-    <div className="isc-tools">{["生日贺卡", "春节海报", "证件照换底色", "画我家狗狗", "手机壁纸"].map(topic =>
-      <button key={topic} disabled={chat.busy} onClick={() => fill(topic)}>{topic}</button>)}</div>
+    <div className="isc-label">大家常画</div>
+    <div className="isc-quick">{["生日贺卡", "春节海报", "证件照换底色", "画我家狗狗", "手机壁纸"].map(topic =>
+      <button type="button" key={topic} disabled={chat.busy} onClick={() => fill(topic)}>{topic}</button>)}</div>
   </section>;
 }
 
