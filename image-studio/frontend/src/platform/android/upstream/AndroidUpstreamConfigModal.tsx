@@ -15,8 +15,12 @@ export function AndroidUpstreamConfigModal({
 }) {
   const upstream = useAndroidUpstreamConfig(open);
 
+  function handleClose() {
+    if (!upstream.quickImportOpen && upstream.confirmDiscard()) onClose();
+  }
+
   return (
-    <Modal open={open} onClose={onClose} title="上游配置" width={880}>
+    <Modal open={open} onClose={handleClose} title="上游配置" width={880}>
       <div className="android-upstream-panel">
         <AndroidUpstreamHeader
           activeProfile={upstream.activeProfile}
@@ -38,7 +42,7 @@ export function AndroidUpstreamConfigModal({
               onCreate={() => upstream.handleNew()}
               onDuplicate={upstream.handleDuplicate}
               onDelete={upstream.handleDelete}
-              onSelect={upstream.setSelectedId}
+              onSelect={upstream.handleSelect}
             />
 
             {upstream.draft ? (
@@ -90,7 +94,7 @@ export function AndroidUpstreamConfigModal({
           />
           <div className="android-upstream-quick-import-hint">
             <Info className="h-4 w-4" />
-            <span>导入后会自动适配站点根地址并写入系统凭据存储。</span>
+            <span>导入后会自动适配站点根地址，密钥保存在本机应用私有存储中。</span>
           </div>
           <div className="android-upstream-actions">
             <button type="button" onClick={() => upstream.setQuickImportOpen(false)}>

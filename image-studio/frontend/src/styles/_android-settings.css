@@ -483,6 +483,7 @@ html[data-target-platform="android-pad"] .android-settings-action-grid button {
 html[data-target-platform="android"] .android-settings-runtime-segmented,
 html[data-target-platform="android-pad"] .android-settings-runtime-segmented {
   width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 html[data-target-platform="android"] .android-settings-segmented button.active,

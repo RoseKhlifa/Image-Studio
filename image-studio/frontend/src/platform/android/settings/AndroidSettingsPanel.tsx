@@ -127,7 +127,6 @@ function themeLabel(theme: ThemeMode) {
 }
 
 function runtimeLabel(mode: KernelRuntimeMode) {
-  if (mode === "local") return "本地";
   if (mode === "remote") return "远程";
   return "自动";
 }
@@ -189,6 +188,13 @@ export function AndroidSettingsPanel({
   upstreamReady,
 }: AndroidSettingsPanelProps) {
   const upstreamModeLabel = apiMode === "responses" ? "Responses API" : "Images API";
+  function confirmPruneHistory(days: number) {
+    const cutoff = new Date(Date.now() - days * 24 * 3600 * 1000).toLocaleString();
+    if (window.confirm(`确定删除 ${cutoff} 之前的所有历史记录吗？此操作无法撤销。`)) {
+      pruneHistory(days);
+    }
+  }
+
   const historyCountLabel = `${historyCount} 条`;
   const currentSummary = [
     upstreamReady ? "上游已配置" : "上游未配置",
@@ -262,10 +268,10 @@ export function AndroidSettingsPanel({
       <div className="android-settings-field android-settings-field-stacked">
         <div>
           <span className="android-settings-field-title">内核执行</span>
-          <span className="android-settings-field-subtitle">当前 {runtimeLabel(kernelRuntimeMode)}，默认自动选择。</span>
+          <span className="android-settings-field-subtitle">当前 {runtimeLabel(kernelRuntimeMode)}，安卓不支持本地内核。</span>
         </div>
         <div className="android-settings-segmented android-settings-runtime-segmented" role="group" aria-label="内核执行">
-          {(["auto", "local", "remote"] as KernelRuntimeMode[]).map((value) => (
+          {(["auto", "remote"] as KernelRuntimeMode[]).map((value) => (
             <button
               key={value}
               type="button"
@@ -594,8 +600,8 @@ export function AndroidSettingsPanel({
       <div className="android-settings-action-grid">
         <button type="button" onClick={exportHistory}><Upload className="h-4 w-4" /> 导出</button>
         <button type="button" onClick={importHistory}><Download className="h-4 w-4" /> 导入</button>
-        <button type="button" onClick={() => pruneHistory(3)}>清理 3 天前</button>
-        <button type="button" onClick={() => pruneHistory(7)}>清理 7 天前</button>
+        <button type="button" onClick={() => confirmPruneHistory(3)}>清理 3 天前</button>
+        <button type="button" onClick={() => confirmPruneHistory(7)}>清理 7 天前</button>
       </div>
     </section>
   );
@@ -648,7 +654,7 @@ export function AndroidSettingsPanel({
         <span className="android-settings-row-icon"><KeyRound className="h-4 w-4" /></span>
         <span className="min-w-0 flex-1">
           <span className="android-settings-field-title">清除 API Key</span>
-          <span className="android-settings-field-subtitle">从系统凭据存储移除当前密钥。</span>
+          <span className="android-settings-field-subtitle">从本机应用私有存储移除当前密钥。</span>
         </span>
         <Shield className="h-4 w-4 text-red-400" />
       </button>
