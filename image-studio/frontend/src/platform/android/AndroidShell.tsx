@@ -49,7 +49,7 @@ export function AndroidShell({
           }}
         />
         <div className="canvas-shell">
-          <AndroidCanvasWorkspace />
+          <AndroidCanvasWorkspace onGoCompose={() => handleViewChange("compose")} />
         </div>
         <HistoryRail />
       </div>

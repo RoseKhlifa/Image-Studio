@@ -50,7 +50,7 @@ import { AndroidCanvasStage, androidCanvasModeLabel } from "./AndroidCanvasStage
 type CanvasTool = "pan" | "mask" | "annotate" | "outpaint";
 type BrushMode = "paint" | "erase";
 
-export function AndroidCanvasWorkspace() {
+export function AndroidCanvasWorkspace({ onGoCompose }: { onGoCompose: () => void }) {
   const {
     currentImage,
     mode,
@@ -245,8 +245,8 @@ export function AndroidCanvasWorkspace() {
             <AndroidCanvasEmptyState
               onImport={importToCanvas}
               onGoCompose={() => {
-                vibrateForPlatform(8);
-                document.querySelector<HTMLButtonElement>(".android-bottom-nav .android-nav-button:first-child")?.click();
+                if (fullscreen) void toggleFullscreen();
+                onGoCompose();
               }}
             />
           ) : null}
