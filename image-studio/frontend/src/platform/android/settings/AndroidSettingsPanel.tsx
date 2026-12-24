@@ -189,6 +189,13 @@ export function AndroidSettingsPanel({
   upstreamReady,
 }: AndroidSettingsPanelProps) {
   const upstreamModeLabel = apiMode === "responses" ? "Responses API" : "Images API";
+  function confirmPruneHistory(days: number) {
+    const cutoff = new Date(Date.now() - days * 24 * 3600 * 1000).toLocaleString();
+    if (window.confirm(`确定删除 ${cutoff} 之前的所有历史记录吗？此操作无法撤销。`)) {
+      pruneHistory(days);
+    }
+  }
+
   const historyCountLabel = `${historyCount} 条`;
   const currentSummary = [
     upstreamReady ? "上游已配置" : "上游未配置",
@@ -594,8 +601,8 @@ export function AndroidSettingsPanel({
       <div className="android-settings-action-grid">
         <button type="button" onClick={exportHistory}><Upload className="h-4 w-4" /> 导出</button>
         <button type="button" onClick={importHistory}><Download className="h-4 w-4" /> 导入</button>
-        <button type="button" onClick={() => pruneHistory(3)}>清理 3 天前</button>
-        <button type="button" onClick={() => pruneHistory(7)}>清理 7 天前</button>
+        <button type="button" onClick={() => confirmPruneHistory(3)}>清理 3 天前</button>
+        <button type="button" onClick={() => confirmPruneHistory(7)}>清理 7 天前</button>
       </div>
     </section>
   );
