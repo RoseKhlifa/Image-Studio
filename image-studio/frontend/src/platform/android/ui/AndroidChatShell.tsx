@@ -4,7 +4,7 @@ import logo from "./brand-icon.png";
 import { isModalDialogOpen } from "../../../components/common/modalState";
 import { useStudioStore } from "../../../state/studioStore";
 import { usePlatform } from "../../context";
-import { ChatHeader, newSession } from "./ChatHeader";
+import { ChatHeader, ProfileSheet, newSession } from "./ChatHeader";
 import { ChatContext, useChat } from "./contracts";
 import { chatBridge } from "../chatBridge";
 import { useNav } from "./nav/stack";
@@ -106,12 +106,14 @@ function Workspace() {
     return () => window.removeEventListener("keydown", shortcut);
   }, [context, configured, settingsOpen]);
 
+  const showHeader = !fullscreen && !(screen.kind === "chat" && !configured);
+
   return <div className="isc-shell" data-width={fullscreen ? "compact" : width}>
     {!fullscreen && width !== "compact" && <aside className="isc-side">
       <SessionList variant={width === "medium" ? "rail" : "sidebar"} />
     </aside>}
     <main className="isc-main">
-      {!fullscreen && <ChatHeader />}
+      {showHeader && <ChatHeader />}
       <div className="isc-content">
         {screen.kind === "gallery" ? <Gallery scope={screen.scope} actions={actions} />
           : screen.kind === "viewer" ? <Viewer item={screen.item} />
@@ -125,6 +127,7 @@ function Workspace() {
       <nav className="isc-drawer" aria-label="列表"><SessionList variant="drawer" /></nav>
     </>}
     {layer?.kind === "params" && <ParameterSheet section={layer.section} />}
+    {layer?.kind === "profiles" && <ProfileSheet />}
     {layer?.kind === "reference" && <ReferenceTray previewIndex={layer.index} />}
     {layer?.kind === "actions" && <Actions item={layer.item} />}
   </div>;
@@ -159,6 +162,6 @@ export function Setup() {
       setRestoring(true);
       try { await restore(); } finally { setRestoring(false); }
     }}>{restoring ? "正在恢复…" : "我换过手机，恢复之前的设置"}</button>
-    <p className="isc-tip"><Info size={16} />还没有 API Key？可以问给你提供服务的人。支持 OpenAI、Gemini、Grok 和各类中转。</p>
+    <p className="isc-tip"><Info size={16} /><span>还没有 API Key？可以问给你提供服务的人，或者看看「使用帮助」。支持 OpenAI、Gemini、Grok 和各类中转。</span></p>
   </section>;
 }

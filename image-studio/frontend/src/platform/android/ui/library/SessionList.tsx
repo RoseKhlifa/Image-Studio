@@ -42,6 +42,7 @@ function SessionRow({ session, options }: { session: Session; options: () => voi
       : dayLabel(+date, undefined, true);
   return (
     <button
+      type="button"
       className="isc-session"
       aria-current={session.id === chat.current}
       aria-label={session.title || "新的画"}
@@ -49,11 +50,10 @@ function SessionRow({ session, options }: { session: Session; options: () => voi
     >
       <span ref={cover} className="isc-cover">
         {visible && session.coverItemId ? <Cover session={session} /> : <Thumbnail />}
-        {running && <i />}
       </span>
       <span>
         <b>{session.title || "新的画"}</b>
-        <small>{running ? "正在画…" : time}</small>
+        <small>{running ? <><i className="isc-run" />正在画…</> : time}</small>
       </span>
       {session.pinned && <Pin size={16} />}
     </button>
@@ -94,6 +94,7 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
         <b>Image Studio</b>
       </div>
       <button
+        type="button"
         className="isc-btn isc-new"
         data-tone="solid"
         aria-label="画一张新的"
@@ -103,10 +104,10 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
         <Pencil size={16} />
         <span>画一张新的</span>
       </button>
-      <button className="isc-entry" aria-label="我的作品" onClick={() => gallery("all")}>
-        <LayoutGrid size={18} />
+      <button type="button" className="isc-entry" aria-label="我的作品" onClick={() => gallery("all")}>
+        <LayoutGrid size={20} strokeWidth={1.75} />
         <span>我的作品</span>
-        <small>{result ? result.total + (result.complete ? "" : "+") + " 张" : "统计中…"}</small>
+        <small className="isc-count">{result ? result.total + (result.complete ? "" : "+") + " 张" : "统计中…"}</small>
       </button>
       <div className="isc-sessions">
         {Array.from(groups, ([label, rows]) => (
@@ -126,15 +127,16 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
         ))}
       </div>
       <footer>
-        <button className="isc-entry" aria-label="外观" onClick={() => setAppearance(true)}>
-          <Palette size={18} />
+        <button type="button" className="isc-entry" aria-label="外观" onClick={() => setAppearance(true)}>
+          <Palette size={20} strokeWidth={1.75} />
           <span>外观</span>
         </button>
-        <button className="isc-entry" aria-label="以前的记录" onClick={() => gallery("archive")}>
-          <Archive size={18} />
+        <button type="button" className="isc-entry" aria-label="以前的记录" onClick={() => gallery("archive")}>
+          <Archive size={20} strokeWidth={1.75} />
           <span>以前的记录</span>
         </button>
         <button
+          type="button"
           className="isc-entry"
           aria-label="画图服务"
           onClick={() => {
@@ -142,14 +144,15 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
             useStudioStore.getState().openUpstreamConfig("app");
           }}
         >
-          <KeyRound size={18} />
+          <KeyRound size={20} strokeWidth={1.75} />
           <span>画图服务</span>
-          <small>
+          <small className="isc-status-ok">
             <i className="isc-dot" data-on={!!profile?.baseURL.trim() && configured} />
             {profile?.name || "未连接"}
           </small>
         </button>
         <button
+          type="button"
           className="isc-entry"
           aria-label="设置"
           onClick={() => {
@@ -157,7 +160,7 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
             useStudioStore.getState().openSettings();
           }}
         >
-          <Settings size={18} />
+          <Settings size={20} strokeWidth={1.75} />
           <span>设置</span>
         </button>
       </footer>

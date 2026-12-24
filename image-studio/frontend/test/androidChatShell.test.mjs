@@ -25,6 +25,8 @@ async function bundle(target, flag) {
       export * from "./src/platform/index";
       export * from "./src/platform/android/ui/enabled";
       export * from "./src/platform/android/ui/AndroidChatShell";
+      export * from "./src/platform/android/ui/ChatHeader";
+      export * from "./src/platform/android/ui/contracts";
       export * from "./src/app/hooks/useStudioBootstrap";
       export * from "./src/app/hooks/useGlobalShortcuts";
     ` },
@@ -123,4 +125,44 @@ test("gates precede bootstrap and init, resizing preserves composer, shortcuts r
   await act(async () => tree.unmount());
   assert.equal(listeners.size, 0);
   assert.equal(document.documentElement.dataset.androidUi, undefined);
+});
+
+test("header status opens profile bottom sheet instead of native select", async () => {
+  const { fixture, ChatHeader, ProfileSheet, ChatContext } = await bundle("android", "1");
+  const calls = [];
+  fixture.store = {
+    profiles: [
+      { id: "p1", name: "主号", imageModelID: "gpt-image-2.6", baseURL: "https://a.test" },
+      { id: "p2", name: "备用", imageModelID: "gpt-image-1.5", baseURL: "https://b.test" },
+    ],
+    activeProfileId: "p1",
+    imageModelID: "gpt-image-2.6",
+    setActiveProfile: id => calls.push(["profile", id]),
+    openUpstreamConfig: source => calls.push(["config", source]),
+  };
+  const nav = { screen: { kind: "chat" }, show: layer => calls.push(["show", layer]), close: () => calls.push(["close"]) };
+  const chat = { busy: false, sessions: [], current: "" };
+  let tree;
+  await act(async () => {
+    tree = create(h(ChatContext.Provider, { value: { width: "compact", nav, chat, bridge: {} } }, h(ChatHeader)));
+  });
+  assert.equal(tree.root.findAllByType("select").length, 0);
+  const statusBtn = tree.root.findByProps({ "aria-label": "切换画图服务" });
+  await act(async () => statusBtn.props.onClick());
+  assert.deepEqual(calls.shift(), ["show", { kind: "profiles" }]);
+  await act(async () => tree.unmount());
+
+  await act(async () => {
+    tree = create(h(ChatContext.Provider, { value: { width: "compact", nav, chat, bridge: {} } }, h(ProfileSheet)));
+  });
+  const rows = tree.root.findAllByProps({ className: "isc-profile-row" });
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].props["aria-pressed"], true);
+  assert.equal(rows[1].props["aria-pressed"], false);
+  await act(async () => rows[1].props.onClick());
+  assert.deepEqual(calls.splice(0, 2), [["close"], ["profile", "p2"]]);
+  const manage = tree.root.findByProps({ className: "isc-profile-row isc-profile-manage" });
+  await act(async () => manage.props.onClick());
+  assert.deepEqual(calls.splice(0, 2), [["close"], ["config", "app"]]);
+  await act(async () => tree.unmount());
 });

@@ -155,7 +155,7 @@ test("archive hides mutations and gates edit on activation", async () => {
   assert.deepEqual(log, ["activate", "activate", "edit"]);
   act(() => tree.unmount());
 });
-test("preview is local until confirmation and custom tones stay readable", async () => {
+test("swatches apply live without a confirm button and custom tones stay readable", async () => {
   globalThis.document = { documentElement: { classList: { contains: () => false } } };
   globalThis.MutationObserver = class {
     observe() {}
@@ -171,10 +171,9 @@ test("preview is local until confirmation and custom tones stay readable", async
       createNodeMock: () => ({ style: { setProperty: (k, v) => (vars[k] = v) } }),
     });
   });
+  assert.equal(button(tree.root, "确认主题色"), undefined);
   await click(tree.root, "雾蓝");
   assert.equal(vars["--isc-t"], "#3d5a80");
-  assert.equal(readThemeColor().id, "ink");
-  await click(tree.root, "确认主题色");
   assert.equal(readThemeColor().id, "mist");
   for (const hex of ["#ffffff", "#000000", "#ff00ff", "#808080"]) {
     const { light, dark } = customTheme(hex);

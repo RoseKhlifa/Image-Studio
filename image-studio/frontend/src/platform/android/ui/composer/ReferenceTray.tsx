@@ -46,7 +46,7 @@ export function ReferenceTray({ previewIndex }: { previewIndex?: number }) {
         {!index && sources.length > 1 && <span>主图</span>}
       </button>
       <button type="button" className="isc-ref-remove" aria-label={`移除参考图 ${index + 1}`}
-        disabled={locked} onClick={() => removeSource(index)}><X size={16} /></button>
+        disabled={locked} onClick={() => removeSource(index)}><span className="isc-ref-x"><X size={12} strokeWidth={2.4} /></span></button>
     </div>)}
     {sources.length === 1 ? <div className="isc-ref-note"><b>在这张图上改</b>告诉我要改哪里就行</div>
       : <button type="button" disabled={locked} onClick={clearSources}>清空</button>}
