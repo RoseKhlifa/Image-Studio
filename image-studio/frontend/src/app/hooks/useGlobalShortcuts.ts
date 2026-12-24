@@ -2,8 +2,9 @@ import { useEffect } from "react";
 import { isModalDialogOpen } from "../../components/common/modalState";
 import { useStudioStore } from "../../state/studioStore";
 
-export function useGlobalShortcuts({ isMac }: { isMac: boolean }) {
+export function useGlobalShortcuts({ isMac, enabled = true }: { isMac: boolean; enabled?: boolean }) {
   useEffect(() => {
+    if (!enabled) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       const meta = event.ctrlKey || event.metaKey;
@@ -37,5 +38,5 @@ export function useGlobalShortcuts({ isMac }: { isMac: boolean }) {
 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [isMac]);
+  }, [isMac, enabled]);
 }
