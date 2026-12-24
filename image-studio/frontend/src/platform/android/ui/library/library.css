@@ -1,0 +1,78 @@
+html[data-android-ui="chat"] .isc-library {display:flex;flex-direction:column;height:100%;min-height:0;padding:20px 12px 16px;color:var(--isc-text);overflow:auto}
+html[data-android-ui="chat"] .isc-brand {display:flex;align-items:center;gap:10px;padding:4px 8px 16px}
+html[data-android-ui="chat"] .isc-brand img {width:30px;border-radius:9px;box-shadow:var(--isc-shadow-sm)}
+html[data-android-ui="chat"] .isc-library .isc-new {height:44px;border-radius:14px;margin:0 4px 10px;flex:none;font-size:.91em}
+html[data-android-ui="chat"] .isc-entry {display:flex;align-items:center;gap:12px;padding:0 12px;width:100%;height:44px;flex:none;font-size:.91em;font-weight:550}
+html[data-android-ui="chat"] .isc-entry svg {color:var(--isc-text-2)}
+html[data-android-ui="chat"] .isc-entry small {margin-left:auto;max-width:48%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:.86em;color:var(--isc-text-2)}
+html[data-android-ui="chat"] .isc-entry i {display:inline-block;margin:0 6px 2px 0}
+html[data-android-ui="chat"] .isc-sessions {overflow:auto;flex:1;min-height:56px;overscroll-behavior:contain}
+html[data-android-ui="chat"] .isc-library footer {border-top:1px solid var(--isc-line);padding-top:8px}
+html[data-android-ui="chat"] .isc-sessions h3 {font-size:.75em;color:var(--isc-text-2);padding:14px 12px 6px;font-weight:600}
+html[data-android-ui="chat"] .isc-session {display:flex;align-items:center;gap:12px;padding:7px 10px;border-radius:14px;width:100%;text-align:left;user-select:none}
+html[data-android-ui="chat"] .isc-session[aria-current=true] {background:var(--isc-t-soft);color:var(--isc-t-ink)}
+html[data-android-ui="chat"] .isc-session span+span {min-width:0;flex:1}
+html[data-android-ui="chat"] .isc-session b {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.91em;font-weight:600}
+html[data-android-ui="chat"] .isc-session small {display:block;color:var(--isc-text-2);font-size:.78em}
+html[data-android-ui="chat"] .isc-cover {display:grid;place-items:center;background:var(--isc-surface-2);width:42px;height:42px;border-radius:11px;position:relative;flex:none}
+html[data-android-ui="chat"] .isc-cover img {object-fit:cover;border-radius:inherit;width:42px;height:42px}
+html[data-android-ui="chat"] .isc-cover i {position:absolute;bottom:0;right:0;background:var(--isc-t);border:2px solid var(--isc-surface);width:11px;height:11px;border-radius:50%}
+html[data-android-ui="chat"] .isc-library[data-variant=rail] {padding-inline:8px}
+html[data-android-ui="chat"] .isc-library[data-variant=rail] :is(.isc-brand b,.isc-new span,.isc-entry span,.isc-entry small,h3,.isc-session span+span,.isc-session>svg) {display:none}
+html[data-android-ui="chat"] .isc-library[data-variant=rail] :is(.isc-brand,.isc-new,.isc-entry,.isc-session) {justify-content:center;padding-inline:0}
+html[data-android-ui="chat"] .isc-library-sheet {align-items:flex-end}
+html[data-android-ui="chat"] .isc-library-menu {display:grid;gap:6px;color:var(--isc-text)}
+html[data-android-ui="chat"] .isc-library-menu :is(button,input) {min-height:44px;display:flex;align-items:center;gap:12px;padding-inline:14px;border-radius:var(--isc-r-sm)}
+html[data-android-ui="chat"] .isc-library-menu input {background:var(--isc-surface-2);min-width:0}
+html[data-android-ui="chat"] .isc-library-menu button:disabled {opacity:.45}
+html[data-android-ui="chat"] .isc-library-menu button[data-danger=true] {color:var(--isc-danger)}
+html[data-android-ui="chat"] .isc-look-back .isc-look-card {background:var(--isc-bg)!important;max-height:100%!important;height:100%;border:none;max-width:100%;border-radius:0}
+html[data-android-ui="chat"] .isc-look-back .isc-look-card::before {display:none}
+html[data-android-ui="chat"] .isc-look-card .isc-look {display:flex;flex-direction:column;gap:10px;overflow:hidden;height:100%;padding:0 0 12px;font:calc(16px * var(--font-scale,1))/1.45 var(--isc-font);color:var(--isc-text)}
+html[data-android-ui="chat"] .isc-look header {display:flex;align-items:center;font-weight:650;padding:8px 8px 0;font-size:1.15em}
+html[data-android-ui="chat"] .isc-look header button {width:44px;height:44px;display:grid;place-items:center}
+html[data-android-ui="chat"] .isc-look-scroll {overflow:auto;flex:1;padding:6px 16px}
+html[data-android-ui="chat"] .isc-look>.isc-btn {margin:0 16px;flex:none}
+html[data-android-ui="chat"] .isc-look section {padding:14px;border-radius:var(--isc-r-lg);box-shadow:var(--isc-shadow-sm),0 0 0 1px var(--isc-line);background:var(--isc-surface);margin-bottom:14px;font-size:.94em}
+html[data-android-ui="chat"] .isc-look small {display:block;color:var(--isc-text-2);margin-bottom:12px}
+html[data-android-ui="chat"] .isc-look .isc-look-preview {display:flex;flex-direction:column;gap:10px;box-shadow:var(--isc-shadow-md);font-size:.84em}
+html[data-android-ui="chat"] .isc-look-preview small {margin:0}
+html[data-android-ui="chat"] .isc-look-preview>span {align-self:flex-end;background:var(--isc-t-soft);padding:8px 12px;border-radius:16px 16px 5px 16px}
+html[data-android-ui="chat"] .isc-look-preview>div {display:flex;gap:8px;align-items:flex-start}
+html[data-android-ui="chat"] .isc-look-preview img:first-child {width:26px;border-radius:9px;box-shadow:var(--isc-shadow-sm)}
+html[data-android-ui="chat"] .isc-look-preview img+img {width:132px;height:92px;object-fit:cover;object-position:center 85%;border-radius:12px}
+html[data-android-ui="chat"] .isc-look-preview b {display:flex;align-items:center;gap:4px;background:var(--isc-t);color:var(--isc-t-on);padding:0 10px;height:30px;border-radius:18px;font-size:.92em}
+html[data-android-ui="chat"] .isc-look-preview b:first-child {margin-left:34px}
+html[data-android-ui="chat"] .isc-look-preview b+b {background:transparent;color:var(--isc-text);box-shadow:0 0 0 1px var(--isc-line-strong)}
+html[data-android-ui="chat"] .isc-look-preview>div:last-child {height:44px;border-radius:22px;background:var(--isc-surface-2);align-items:center;padding:0 4px 0 14px;white-space:nowrap}
+html[data-android-ui="chat"] .isc-look-preview div span {overflow:hidden;text-overflow:ellipsis;color:var(--isc-text-2)}
+html[data-android-ui="chat"] .isc-look-preview strong {margin-left:auto;font-size:.9em;background:var(--isc-t-soft);color:var(--isc-t-ink);border-radius:14px;padding:5px 10px}
+html[data-android-ui="chat"] .isc-look-preview strong+b {height:36px;width:36px;flex:none;justify-content:center}
+html[data-android-ui="chat"] .isc-swatches {display:grid;grid-template-columns:repeat(4,1fr);gap:10px 8px}
+html[data-android-ui="chat"] .isc-swatches :is(button,label) {display:grid;justify-items:center;gap:6px;font-size:.84em;position:relative}
+html[data-android-ui="chat"] .isc-swatches input {position:absolute;inset:0;width:100%;height:100%;opacity:0}
+html[data-android-ui="chat"] .isc-swatches i {display:grid;place-items:center;width:46px;height:46px;border-radius:50%}
+html[data-android-ui="chat"] .isc-swatches [aria-pressed=true] i {outline:2px solid var(--isc-text);outline-offset:3px}
+html[data-android-ui="chat"] .isc-library-tabs {display:flex;background:var(--isc-surface-2);border-radius:12px;padding:3px}
+html[data-android-ui="chat"] .isc-library-tabs button {flex:1;min-height:38px;color:var(--isc-text-2);font-size:.92em}
+html[data-android-ui="chat"] .isc-library-tabs button[aria-pressed=true] {background:var(--isc-surface);color:var(--isc-t-ink);box-shadow:var(--isc-shadow-sm);border-radius:9px;font-weight:600}
+html[data-android-ui="chat"] .isc-scale {display:flex;align-items:center;gap:12px}
+html[data-android-ui="chat"] .isc-scale input {flex:1;accent-color:var(--isc-t);height:38px}
+html[data-android-ui="chat"] .isc-gallery {height:100%;display:flex;flex-direction:column;padding:10px 14px;gap:10px}
+html[data-android-ui="chat"] .isc-gallery-bar {display:flex;align-items:center;gap:12px;justify-content:space-between}
+html[data-android-ui="chat"] .isc-gallery-bar button {height:44px;min-width:44px;color:var(--isc-t-ink)}
+html[data-android-ui="chat"] .isc-gallery-bar label {display:flex;align-items:center;gap:8px;background:var(--isc-surface);padding:0 12px;border-radius:14px;flex:1;min-width:0}
+html[data-android-ui="chat"] .isc-gallery-bar input {height:44px;min-width:0;background:transparent;flex:1}
+html[data-android-ui="chat"] .isc-gallery-list {overflow:auto;overscroll-behavior:contain;flex:1}
+html[data-android-ui="chat"] .isc-gallery-list small {color:var(--isc-text-2)}
+html[data-android-ui="chat"] .isc-gallery-list h3 {margin:12px 0 8px;font-weight:600}
+html[data-android-ui="chat"] .isc-work-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(29%,144px),1fr));gap:6px}
+html[data-android-ui="chat"] .isc-work {position:relative;aspect-ratio:1;background:var(--isc-surface-2);border-radius:12px;overflow:hidden}
+html[data-android-ui="chat"] .isc-work button:first-child {display:grid;place-items:center;position:absolute;inset:0;width:100%;height:100%;user-select:none}
+html[data-android-ui="chat"] .isc-work img {width:100%;height:100%;object-fit:cover;position:absolute}
+html[data-android-ui="chat"] .isc-work button+button {position:absolute;bottom:0;right:0;width:38px;height:38px;display:grid;place-items:center}
+html[data-android-ui="chat"] .isc-work button+button svg {background:var(--isc-surface);border-radius:14px;padding:3px;width:26px;height:26px}
+html[data-android-ui="chat"] .isc-work b {position:absolute;left:6px;top:6px;background:var(--isc-t);color:var(--isc-t-on);border-radius:12px;padding:4px 8px;font-size:.78em}
+html[data-android-ui="chat"] .isc-library-sheet > [role=dialog] {min-height:0;max-width:100%;border-radius:var(--isc-r-xl) var(--isc-r-xl) 0 0;background:var(--isc-surface)}
+html[data-android-ui="chat"] .isc-library .isc-new[data-tone="solid"] {box-shadow:var(--isc-shadow-sm)}
+html[data-android-ui="chat"] .isc-gallery-bar button:disabled {opacity:.45}
