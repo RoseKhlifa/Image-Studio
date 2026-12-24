@@ -87,6 +87,14 @@ func main() {
 				println("Warning:", err.Error())
 			}
 		}
+		// On a 150% laptop screen the default size is taller than the space
+		// above the taskbar, so the title bar starts off-screen.
+		fitted := backend.FitWindowsStartupWindow(backend.WindowSize{
+			Width: appOptions.Width, Height: appOptions.Height,
+			MinWidth: appOptions.MinWidth, MinHeight: appOptions.MinHeight,
+		})
+		appOptions.Width, appOptions.Height = fitted.Width, fitted.Height
+		appOptions.MinWidth, appOptions.MinHeight = fitted.MinWidth, fitted.MinHeight
 		// Render the caption in the Windows frontend so dragging cannot repaint
 		// native caption text with a different background from the app theme.
 		appOptions.Frameless = true
