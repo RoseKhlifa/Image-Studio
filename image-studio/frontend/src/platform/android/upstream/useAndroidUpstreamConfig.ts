@@ -64,6 +64,7 @@ export function useAndroidUpstreamConfig(open: boolean) {
 
   const [selectedId, setSelectedId] = useState(activeProfileId);
   const [draft, setDraft] = useState<UpstreamProfile | null>(null);
+  const [savedKey, setSavedKey] = useState("");
   const [draftKey, setDraftKey] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [savedKeyLoaded, setSavedKeyLoaded] = useState(false);
@@ -87,6 +88,7 @@ export function useAndroidUpstreamConfig(open: boolean) {
 
     const selected = profiles.find((profile) => profile.id === nextSelectedId) ?? null;
     setDraft(selected ? { ...selected } : null);
+    setSavedKey("");
     setDraftKey("");
     setShowKey(false);
     setQuickImportOpen(false);
@@ -105,6 +107,7 @@ export function useAndroidUpstreamConfig(open: boolean) {
     GetStoredAPIKey(keyringUserFor(selected.id))
       .then((key) => {
         if (cancelled) return;
+        setSavedKey(key ?? "");
         setDraftKey(key ?? "");
         setSavedKeyLoaded(true);
       })
@@ -131,6 +134,18 @@ export function useAndroidUpstreamConfig(open: boolean) {
     && savedKeyLoaded
     && !saving;
 
+  function confirmDiscard() {
+    if (!draft) return true;
+    const saved = profiles.find((profile) => profile.id === draft.id);
+    const dirty = draftKey !== savedKey || (Object.keys(draft) as (keyof UpstreamProfile)[])
+      .some((key) => draft[key] !== saved?.[key]);
+    return !dirty || window.confirm("放弃未保存的修改吗？选择取消可继续编辑。");
+  }
+
+  function handleSelect(id: string) {
+    if (id !== selectedId && confirmDiscard()) setSelectedId(id);
+  }
+
   function patchDraft(patch: Partial<UpstreamProfile>) {
     setDraft((current) => {
       if (!current) return current;
@@ -145,6 +160,7 @@ export function useAndroidUpstreamConfig(open: boolean) {
   }
 
   async function handleNew(provider: UpstreamProvider = "openai") {
+    if (!confirmDiscard()) return;
     const id = await createProfile({
       provider,
       apiMode: provider === "openai" ? "responses" : "images",
@@ -155,7 +171,7 @@ export function useAndroidUpstreamConfig(open: boolean) {
   }
 
   async function handleDuplicate() {
-    if (!selectedId) return;
+    if (!selectedId || !confirmDiscard()) return;
     const id = await duplicateProfile(selectedId);
     if (id) {
       setSelectedId(id);
@@ -199,7 +215,7 @@ export function useAndroidUpstreamConfig(open: boolean) {
   }
 
   async function handleSetActive() {
-    if (!draft) return;
+    if (!draft || !confirmDiscard()) return;
     await setActiveProfile(draft.id);
     pushToast("已切换当前上游", "success");
   }
@@ -279,6 +295,7 @@ export function useAndroidUpstreamConfig(open: boolean) {
 
   async function handleImportFromRawJSON(raw: string, successPrefix = "已导入") {
     const parsed = parseUpstreamConfigImportFile(raw);
+    if (!confirmDiscard()) return;
     const result = await applyParsedUpstreamConfigImport(parsed, {
       getProfiles: () => useStudioStore.getState().profiles,
       createProfile,
@@ -291,9 +308,6 @@ export function useAndroidUpstreamConfig(open: boolean) {
       ?? null;
     if (selectedProfile) {
       setSelectedId(selectedProfile.id);
-      setDraft(selectedProfile);
-      setDraftKey(await GetStoredAPIKey(keyringUserFor(selectedProfile.id)).catch(() => ""));
-      setSavedKeyLoaded(true);
     }
     pushToast(`${successPrefix} ${result.importedCount} 组上游配置`, "success");
   }
@@ -343,7 +357,8 @@ export function useAndroidUpstreamConfig(open: boolean) {
     handleLoadModels,
     setQuickImportOpen,
     setQuickImportText,
-    setSelectedId,
+    handleSelect,
+    confirmDiscard,
     setShowKey,
     showKey,
   };

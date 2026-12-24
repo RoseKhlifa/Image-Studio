@@ -165,6 +165,7 @@ export function AndroidUpstreamProfileForm({
         <div className="android-upstream-secret">
           <input
             type={showKey ? "text" : "password"}
+            disabled={!savedKeyLoaded}
             value={draftKey}
             onChange={(event) => onChangeDraftKey(event.target.value)}
             placeholder={savedKeyLoaded ? "sk-..." : "加载中..."}

@@ -15,8 +15,12 @@ export function AndroidUpstreamConfigModal({
 }) {
   const upstream = useAndroidUpstreamConfig(open);
 
+  function handleClose() {
+    if (!upstream.quickImportOpen && upstream.confirmDiscard()) onClose();
+  }
+
   return (
-    <Modal open={open} onClose={onClose} title="上游配置" width={880}>
+    <Modal open={open} onClose={handleClose} title="上游配置" width={880}>
       <div className="android-upstream-panel">
         <AndroidUpstreamHeader
           activeProfile={upstream.activeProfile}
@@ -38,7 +42,7 @@ export function AndroidUpstreamConfigModal({
               onCreate={() => upstream.handleNew()}
               onDuplicate={upstream.handleDuplicate}
               onDelete={upstream.handleDelete}
-              onSelect={upstream.setSelectedId}
+              onSelect={upstream.handleSelect}
             />
 
             {upstream.draft ? (
