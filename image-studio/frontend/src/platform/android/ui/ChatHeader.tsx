@@ -1,6 +1,7 @@
 import { AlignLeft, Check, ChevronLeft, ChevronRight, KeyRound, Pencil, X } from "lucide-react";
 import { useStudioStore } from "../../../state/studioStore";
 import { useChat } from "./contracts";
+import { openImageServiceSetup } from "./agent/ImageServiceSetup";
 import { agentVerified } from "../../../state/androidAgent";
 
 export async function newSession({ chat, nav }: ReturnType<typeof useChat>) {
@@ -63,7 +64,6 @@ export function ProfileSheet() {
   const profiles = useStudioStore(s => s.profiles);
   const active = useStudioStore(s => s.activeProfileId);
   const setActiveProfile = useStudioStore(s => s.setActiveProfile);
-  const configure = useStudioStore(s => s.openUpstreamConfig);
   return <>
     <div className="isc-scrim" aria-hidden="true" onClick={nav.close} />
     <section
@@ -106,7 +106,7 @@ export function ProfileSheet() {
           className="isc-profile-row isc-profile-manage"
           onClick={() => {
             nav.close();
-            configure("app");
+            openImageServiceSetup();
           }}
         >
           <KeyRound size={18} />

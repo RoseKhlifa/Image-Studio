@@ -8,6 +8,7 @@ import logo from "../brand-icon.png";
 import { dayLabel, Thumbnail, usePress, useSummary } from "./filters";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { openAgentSetup } from "../agent/AgentSetup";
+import { openImageServiceSetup } from "../agent/ImageServiceSetup";
 import { pickAIProfile, aiTextModelOf } from "../../../../lib/profiles";
 import { agentVerified } from "../../../../state/androidAgent";
 import type { SessionMode } from "../../../../types/domain";
@@ -150,7 +151,7 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
           aria-label="画图服务"
           onClick={() => {
             closeDrawer();
-            useStudioStore.getState().openUpstreamConfig("app");
+            openImageServiceSetup();
           }}
         >
           <KeyRound size={20} strokeWidth={1.75} />

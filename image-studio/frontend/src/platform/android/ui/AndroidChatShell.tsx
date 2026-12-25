@@ -19,6 +19,7 @@ import { Actions, Viewer, useResultActions } from "./stream/Viewer";
 import { CanvasScreen } from "./stream/CanvasScreen";
 import { BenchScreen } from "./bench/BenchScreen";
 import { AgentSetup } from "./agent/AgentSetup";
+import { ImageServiceSetup, openImageServiceSetup } from "./agent/ImageServiceSetup";
 import { SessionList } from "./library/SessionList";
 import { Gallery } from "./library/Gallery";
 import { useApplyThemeColor } from "./useThemeColor";
@@ -137,6 +138,7 @@ function Workspace() {
     {layer?.kind === "reference" && <ReferenceTray previewIndex={layer.index} />}
     {layer?.kind === "actions" && <Actions item={layer.item} />}
     <AgentSetup />
+    <ImageServiceSetup />
   </div>;
 }
 
@@ -151,7 +153,6 @@ const SETUP_STEPS = [
 ] as const;
 
 export function Setup() {
-  const configure = useStudioStore(s => s.openUpstreamConfig);
   const restore = useStudioStore(s => s.restoreConfigBackup);
   const [restoring, setRestoring] = useState(false);
   return <section className="isc-setup">
@@ -168,7 +169,7 @@ export function Setup() {
         </li>
       ))}
     </ol>
-    <button className="isc-btn" data-tone="solid" data-block="true" disabled={restoring} onClick={() => configure("app")}>开始连接</button>
+    <button className="isc-btn" data-tone="solid" data-block="true" disabled={restoring} onClick={() => openImageServiceSetup()}>开始连接</button>
     <button className="isc-btn" data-tone="plain" data-block="true" disabled={restoring} onClick={async () => {
       setRestoring(true);
       try { await restore(); } finally { setRestoring(false); }
