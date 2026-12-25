@@ -110,7 +110,7 @@ android {
         targetSdk = 34
         versionCode = appVersionCode.get()
         versionName = appVersionName.get()
-        manifestPlaceholders["appLabel"] = "Image Studio Android"
+        manifestPlaceholders["appLabel"] = "Image Studio"
         buildConfigField("String", "TARGET_PLATFORM", "\"android\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -132,6 +132,8 @@ android {
             val testKey = providers.environmentVariable("IMAGE_STUDIO_TEST_UPDATE_KEY").orNull.orEmpty()
             require(testKey.matches(Regex("[A-Za-z0-9+/=]*")))
             applicationIdSuffix = if (testKey.isEmpty()) ".debug" else ".debug.updatetest"
+            // Debug installs sit next to the release app; give them a distinct name.
+            manifestPlaceholders["appLabel"] = if (testKey.isEmpty()) "Image Studio Debug" else "Image Studio 更新测试"
             buildConfigField("String", "TEST_UPDATE_KEY", "\"$testKey\"")
             versionNameSuffix = "-debug"
         }
