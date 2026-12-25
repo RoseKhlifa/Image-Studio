@@ -1,3 +1,5 @@
+import { ThinkCard } from "../agent/ThinkCard";
+import { understand, useAgent } from "../../../../state/androidAgent";
 import { useEffect, useRef, useState } from "react";
 import { Download, Ellipsis, Heart, Image, Pencil, RefreshCw, RotateCcw, Sparkles, Square } from "lucide-react";
 import { qualityLabel, sizeLabel } from "../../../../components/history/historyLabels";
@@ -54,8 +56,9 @@ function Failure({ message, path, onRetry }: { message: string, path?: string, o
   </div>;
 }
 
-function Suggestions({ item }: { item: HistoryItem }) {
+function Suggestions({ item, prompts }: { item: HistoryItem; prompts: string[] }) {
   const { chat } = useChat();
+  const pending = useAgent(s => !!s.controller);
   async function suggest(prompt: string) {
     const workspace = useStudioStore.getState().activeWorkspaceId;
     if (!await chat.attach(item)) return;
@@ -63,21 +66,19 @@ function Suggestions({ item }: { item: HistoryItem }) {
     if (workspace !== s.activeWorkspaceId || s.currentImage?.id !== item.id ||
         !s.sources[0] || s.sources[0].path !== s.currentImage.savedPath) return;
     s.setField("prompt", prompt);
-    await chat.send();
+    await understand(prompt);
   }
-  const prompts = [/秋/.test(item.prompt) ? "换成冬天" : "换成秋天",
-    /水彩/.test(item.prompt) ? "改成油画" : "改成水彩画",
-    /学校|小学/.test(item.prompt) ? "加几个小朋友" : "换成暖色调"];
   return <div className="isc-tools isc-suggest">{prompts.map(prompt =>
-    <button type="button" key={prompt} disabled={chat.busy || chat.running.has(chat.current)} onClick={() => suggest(prompt)}>
+    <button type="button" key={prompt} disabled={pending || chat.busy || chat.running.has(chat.current)} onClick={() => suggest(prompt)}>
       <Sparkles size={14}/>{prompt}
     </button>)}</div>;
 }
 
-function ResultGrid({ slots, path }: { slots: BatchGridSlot[], path?: string }) {
+function ResultGrid({ slots, path, suggestions }: { suggestions?: string[]; slots: BatchGridSlot[], path?: string }) {
   const { chat, nav } = useChat();
   const actions = useResultActions();
-  const [selected, select] = useState("");
+  const liked = useAgent(s => s.liked?.[chat.current]);
+  const [selected, select] = useState(liked || "");
   const [limit, setLimit] = useState(9);
   const items = slots.slice(0, limit).flatMap(slot => slot.type === "result" ? [slot.item] : []);
   const item = items.find(i => i.id === selected) ?? items[0];
@@ -97,7 +98,10 @@ function ResultGrid({ slots, path }: { slots: BatchGridSlot[], path?: string }) 
         return <div className="isc-tile" key={target.id}>
           <button type="button" aria-label={`查看第 ${i + 1} 张`} onClick={() => actions.open(target)}><Thumb item={target}/></button>
           {slots.length > 1 && <button type="button" className="isc-pick" aria-label={`选择第 ${i + 1} 张`}
-            aria-pressed={picked} onClick={() => select(target.id)}>
+            aria-pressed={picked} onClick={() => {
+              select(target.id);
+              useAgent.setState(s => ({ liked: { ...s.liked, [chat.current]: target.id } }));
+            }}>
             <Heart size={14} strokeWidth={2} />{picked && <span>喜欢</span>}
           </button>}
         </div>;
@@ -111,7 +115,7 @@ function ResultGrid({ slots, path }: { slots: BatchGridSlot[], path?: string }) 
         <button type="button" aria-label={items.length > 1 ? `保存全部 ${items.length} 张` : "保存"} onClick={() => actions.save(items)}><Download size={20}/></button>
         <button type="button" aria-label="更多" onClick={() => nav.show({ kind: "actions", item })}><Ellipsis size={20}/></button>
       </div>
-      <Suggestions item={item}/>
+      {!!suggestions?.length && <Suggestions item={item} prompts={suggestions}/>}
     </>}
   </>;
 }
@@ -175,15 +179,16 @@ export function TurnCard({ turn, references }: { turn: Turn, references: Map<str
     <div className="isc-user">
       {(thumb || id || first?.mode === "edit") && <span><Image size={14}/>{ref ? `改第 ${ref.number} 张` : id ? "原图不可用" : "修改图片"}</span>}
       <div className="isc-bubble">{thumb && <Thumb item={thumb}/>}
-        {photo && <PhotoReference key={photo} path={photo}/>}<span>{turn.prompt}</span></div>
+        {photo && <PhotoReference key={photo} path={photo}/>}<span>{turn.userText || turn.prompt}</span></div>
       {first && <small>{sizeLabel(first.size)} · {qualityLabel(first.quality)} · {count} 张</small>}
     </div>
     <div className="isc-answer">
       <span className="isc-avatar"><img src={logo} alt="画图助手"/></span>
       <div className="isc-response">
+        {turn.agent && <ThinkCard turn={turn}/>}
         {running ? <Running turn={turn}/> : <>
           {say && <div className="isc-say">{say}</div>}
-          {results.length > 0 && <ResultGrid slots={slots} path={turn.rawPath}/>}
+          {results.length > 0 && <ResultGrid suggestions={turn.agent?.suggestions} slots={slots} path={turn.rawPath}/>}
           {failed && <Failure message={turn.error || Object.values(turn.failures).join("\n") || "绘制失败"}
             path={turn.rawPath} onRetry={() => chat.retry(turn.id)}/>}
         </>}
