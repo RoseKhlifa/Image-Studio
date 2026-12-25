@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
@@ -289,6 +290,24 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun fitWebViewAboveKeyboard() {
+        val parent = webView.parent as? View ?: return
+        val params = webView.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+        val keyboard = ViewCompat.getRootWindowInsets(window.decorView)
+            ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        val margin = if (keyboard) {
+            val visible = Rect().also { window.decorView.getWindowVisibleDisplayFrame(it) }
+            val location = IntArray(2).also { parent.getLocationOnScreen(it) }
+            (location[1] + parent.height - visible.bottom).coerceAtLeast(0)
+        } else {
+            0
+        }
+        if (params.bottomMargin != margin) {
+            params.bottomMargin = margin
+            webView.layoutParams = params
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -298,21 +317,12 @@ class MainActivity : AppCompatActivity() {
         webView = findViewById(R.id.webview)
         
         onBackPressedDispatcher.addCallback(this, chatBack)
+        // Some systems resize the window for the keyboard, others (edge-to-edge on
+        // Android 11+) do not. Measure what is really visible and lift the WebView
+        // only by the part the keyboard still covers.
+        window.decorView.viewTreeObserver.addOnGlobalLayoutListener { fitWebViewAboveKeyboard() }
         ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
-            // Edge-to-edge windows are not resized for the keyboard on Android 11+,
-            // even with adjustResize. Shrink the WebView ourselves so the page
-            // viewport ends at the top of the keyboard and focused fields stay visible.
-            val imeBottom = if (insets.isVisible(WindowInsetsCompat.Type.ime())) {
-                insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-            } else {
-                0
-            }
-            (webView.layoutParams as? ViewGroup.MarginLayoutParams)?.let { params ->
-                if (params.bottomMargin != imeBottom) {
-                    params.bottomMargin = imeBottom
-                    webView.layoutParams = params
-                }
-            }
+            fitWebViewAboveKeyboard()
             val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val density = resources.displayMetrics.density
             val snapshot = JSONObject()
