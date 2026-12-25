@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Archive, Bot, Grid2x2, KeyRound, LayoutGrid, Palette, Pencil, Pin, Settings } from "lucide-react";
 import { Modal } from "../../../../components/common/Modal";
 import { useStudioStore } from "../../../../state/studioStore";
@@ -7,12 +7,13 @@ import { newSession } from "../ChatHeader";
 import logo from "../brand-icon.png";
 import { dayLabel, Thumbnail, usePress, useSummary } from "./filters";
 import { AppearanceSettings } from "./AppearanceSettings";
-import { ChatSettings } from "../settings/ChatSettings";
 import { openAgentSetup } from "../agent/AgentSetup";
 import { openImageServiceSetup } from "../agent/ImageServiceSetup";
 import { pickAIProfile, aiTextModelOf } from "../../../../lib/profiles";
 import { agentVerified } from "../../../../state/androidAgent";
 import type { SessionMode } from "../../../../types/domain";
+
+const ChatSettings = lazy(() => import("../settings/ChatSettings").then(m => ({ default: m.ChatSettings })));
 
 type Session = Chat["sessions"][number];
 
@@ -190,7 +191,7 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
         </button>
       </footer>
       {appearance && <AppearanceSettings onClose={() => setAppearance(false)} />}
-      {settings && <ChatSettings onClose={() => setSettings(false)} />}
+      {settings && <Suspense fallback={null}><ChatSettings onClose={() => setSettings(false)} /></Suspense>}
       {editing && (
         <Modal open title="管理对话" onClose={close} backdropClassName="isc-library-sheet">
           <form

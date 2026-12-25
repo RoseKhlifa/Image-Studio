@@ -1,4 +1,4 @@
-import { Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Info } from "lucide-react";
 import logo from "./brand-icon.png";
 import { isModalDialogOpen } from "../../../components/common/modalState";
@@ -16,15 +16,16 @@ import { ParameterChips } from "./params/ParameterChips";
 import { ParameterSheet } from "./params/ParameterSheet";
 import { Conversation } from "./stream/Conversation";
 import { Actions, Viewer, useResultActions } from "./stream/Viewer";
-import { CanvasScreen } from "./stream/CanvasScreen";
-import { BenchScreen } from "./bench/BenchScreen";
 import { AgentSetup } from "./agent/AgentSetup";
 import { ImageServiceSetup, openImageServiceSetup } from "./agent/ImageServiceSetup";
 import { SessionList } from "./library/SessionList";
-import { Gallery } from "./library/Gallery";
 import { useApplyThemeColor } from "./useThemeColor";
 import "./styles/tokens.css";
 import "./styles/shell.css";
+
+const BenchScreen = lazy(() => import("./bench/BenchScreen").then(m => ({ default: m.BenchScreen })));
+const Gallery = lazy(() => import("./library/Gallery").then(m => ({ default: m.Gallery })));
+const CanvasScreen = lazy(() => import("./stream/CanvasScreen").then(m => ({ default: m.CanvasScreen })));
 
 type ShellProps = { ready: boolean; children: ReactNode; bootstrapFailed?: boolean };
 
@@ -92,6 +93,13 @@ function Workspace() {
     s.profiles.some(p => p.id === s.activeProfileId && p.baseURL.trim()));
   const { screen, layer } = nav;
   const actions = useResultActions();
+  // The stream uses navigation actions, but never the overlay stack. Keep its
+  // context stable when a sheet opens or closes over a long conversation.
+  const conversation = useMemo(() => (
+    <ChatContext.Provider value={{ width, chat, bridge: chatBridge, nav: { ...nav, layer: undefined } }}>
+      <Conversation />
+    </ChatContext.Provider>
+  ), [width, chat, screen, nav.show, nav.push, nav.close, nav.back, nav.home, nav.register]);
   // Each session keeps the mode it was created with; re-read when the list changes.
   const bench = useSessionMode(chat) === "bench";
 
@@ -120,12 +128,14 @@ function Workspace() {
     <main className="isc-main">
       {showHeader && <ChatHeader />}
       <div className="isc-content">
-        {screen.kind === "gallery" ? <Gallery scope={screen.scope} actions={actions} />
-          : screen.kind === "viewer" ? <Viewer item={screen.item} />
-          : screen.kind === "canvas" ? <CanvasScreen />
-          : !configured ? <Setup />
-          : bench ? <BenchScreen />
-          : <Conversation />}
+        <Suspense fallback={<div className="isc-center"><span className="isc-spinner" /></div>}>
+          {screen.kind === "gallery" ? <Gallery scope={screen.scope} actions={actions} />
+            : screen.kind === "viewer" ? <Viewer item={screen.item} />
+            : screen.kind === "canvas" ? <CanvasScreen />
+            : !configured ? <Setup />
+            : bench ? <BenchScreen />
+            : conversation}
+        </Suspense>
       </div>
       {screen.kind === "chat" && configured && !bench && <Composer chips={<ParameterChips />} />}
     </main>
