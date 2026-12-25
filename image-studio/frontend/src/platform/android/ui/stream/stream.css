@@ -103,8 +103,6 @@ html[data-android-ui="chat"] .isc-pick {
   padding: 0 7px;
   border-radius: 14px;
   background: rgba(18, 18, 24, 0.36);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   color: rgba(255, 255, 255, 0.92);
   border: 0;
   font-size: 12.5px;
@@ -230,8 +228,6 @@ html[data-android-ui="chat"] .isc-drawing button {
 }
 html[data-android-ui="chat"] .isc-drawing[data-preview="true"] button {
   background: rgba(255, 255, 255, 0.2);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   color: #fff;
   box-shadow: none;
 }

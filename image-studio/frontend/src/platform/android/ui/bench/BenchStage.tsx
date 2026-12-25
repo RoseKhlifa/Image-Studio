@@ -284,7 +284,7 @@ export function BenchStage({ onImport, onFocusPrompt }: Props) {
             </button>
           </div>
           <div className="isc-bench-running-bar">
-            <i style={{ width: `${pct}%` }} />
+            <i style={{ transform: `scaleX(${pct / 100})` }} />
           </div>
         </div>
       )}

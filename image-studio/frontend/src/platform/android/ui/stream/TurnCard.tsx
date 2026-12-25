@@ -1,9 +1,10 @@
+import { ReadImageAsBase64 } from "../../../runtime/host";
 import { ThinkCard } from "../agent/ThinkCard";
 import { understand, useAgent } from "../../../../state/androidAgent";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, Ellipsis, Heart, Image, Pencil, RefreshCw, RotateCcw, Sparkles, Square } from "lucide-react";
 import { qualityLabel, sizeLabel } from "../../../../components/history/historyLabels";
-import { historyPreviewSrc, useBlobURL, dataURLFromBase64 } from "../../../../lib/images";
+import { ThumbnailImage as Thumb } from "../ThumbnailImage";
 import { describeUpstreamError, upstreamErrorHeadline } from "../../../../lib/upstreamErrors";
 import { buildLiveRunSlots, buildFinishedRunSlots, type BatchGridSlot } from "../../../../state/runGridSlots";
 import { latestStreamPreview, streamPreviewItemsFromPreviews } from "../../../../state/studioStore.streamPreview";
@@ -12,34 +13,8 @@ import { useStudioFields } from "../../../../state/useStudioFields";
 import type { HistoryItem, SourceImage } from "../../../../types/domain";
 import { useChat, type Turn } from "../contracts";
 import { historyReferencePaths } from "../../../../lib/historyReferences";
-import { ReadImageAsBase64 } from "../../../runtime/host";
 import logo from "../brand-icon.png";
 import { useResultActions } from "./Viewer";
-
-function Thumb({ item }: { item: HistoryItem | SourceImage }) {
-  const url = useBlobURL(("previewBlob" in item && item.previewBlob) || item.imageBlob);
-  return <img loading="lazy" alt="" src={historyPreviewSrc(item, url) || undefined}/>;
-}
-
-// Imported photos have no parent history item. Load only visible references.
-function PhotoReference({ path }: { path: string }) {
-  const image = useRef<HTMLImageElement>(null);
-  const [src, setSrc] = useState("");
-  useEffect(() => {
-    if (!image.current) return;
-    let request = 0;
-    const observer = new IntersectionObserver(([entry]) => {
-      const current = ++request;
-      if (!entry.isIntersecting) return setSrc("");
-      void ReadImageAsBase64(path).then(raw => {
-        if (request === current && raw) setSrc(dataURLFromBase64(raw));
-      }).catch(() => { /* The original file may have been removed. */ });
-    });
-    observer.observe(image.current);
-    return () => { request++; observer.disconnect(); };
-  }, [path]);
-  return <img ref={image} alt="原图" src={src || undefined}/>;
-}
 
 function Failure({ message, path, onRetry }: { message: string, path?: string, onRetry?: () => void }) {
   const { chat } = useChat();
@@ -179,7 +154,7 @@ export function TurnCard({ turn, references }: { turn: Turn, references: Map<str
     <div className="isc-user">
       {(thumb || id || first?.mode === "edit") && <span><Image size={14}/>{ref ? `改第 ${ref.number} 张` : id ? "原图不可用" : "修改图片"}</span>}
       <div className="isc-bubble">{thumb && <Thumb item={thumb}/>}
-        {photo && <PhotoReference key={photo} path={photo}/>}<span>{turn.userText || turn.prompt}</span></div>
+        {photo && <Thumb key={photo} item={{ path: photo, name: photo, size: 0 }} readPhoto={ReadImageAsBase64}/>}<span>{turn.userText || turn.prompt}</span></div>
       {first && <small>{sizeLabel(first.size)} · {qualityLabel(first.quality)} · {count} 张</small>}
     </div>
     <div className="isc-answer">
