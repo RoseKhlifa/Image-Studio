@@ -1,5 +1,7 @@
 import { ReadImageAsBase64 } from "../../../runtime/host";
 import { ThinkCard } from "../agent/ThinkCard";
+import { openImageServiceSetup } from "../agent/ImageServiceSetup";
+import { isImageServiceConfigured } from "../setup/setupState";
 import { understand, useAgent } from "../../../../state/androidAgent";
 import { useEffect, useState } from "react";
 import { Download, Ellipsis, Heart, Image, Pencil, RefreshCw, RotateCcw, Sparkles, Square } from "lucide-react";
@@ -35,6 +37,7 @@ function Suggestions({ item, prompts }: { item: HistoryItem; prompts: string[] }
   const { chat } = useChat();
   const pending = useAgent(s => !!s.controller);
   async function suggest(prompt: string) {
+    if (!isImageServiceConfigured(useStudioStore.getState())) return openImageServiceSetup();
     const workspace = useStudioStore.getState().activeWorkspaceId;
     if (!await chat.attach(item)) return;
     const s = useStudioStore.getState();
@@ -86,7 +89,10 @@ function ResultGrid({ slots, path, suggestions }: { suggestions?: string[]; slot
     {item && <>
       <div className="isc-tools isc-result-actions">
         <button type="button" data-primary disabled={blocked} onClick={() => actions.edit(item, false)}><Pencil size={16}/>接着改</button>
-        <button type="button" disabled={blocked} onClick={() => chat.rerun(item)}><RefreshCw size={16}/>再画一次</button>
+        <button type="button" disabled={blocked} onClick={() => {
+          if (!isImageServiceConfigured(useStudioStore.getState())) return openImageServiceSetup();
+          void chat.rerun(item);
+        }}><RefreshCw size={16}/>再画一次</button>
         <button type="button" aria-label={items.length > 1 ? `保存全部 ${items.length} 张` : "保存"} onClick={() => actions.save(items)}><Download size={20}/></button>
         <button type="button" aria-label="更多" onClick={() => nav.show({ kind: "actions", item })}><Ellipsis size={20}/></button>
       </div>
@@ -165,7 +171,10 @@ export function TurnCard({ turn, references }: { turn: Turn, references: Map<str
           {say && <div className="isc-say">{say}</div>}
           {results.length > 0 && <ResultGrid suggestions={turn.agent?.suggestions} slots={slots} path={turn.rawPath}/>}
           {failed && <Failure message={turn.error || Object.values(turn.failures).join("\n") || "绘制失败"}
-            path={turn.rawPath} onRetry={() => chat.retry(turn.id)}/>}
+            path={turn.rawPath} onRetry={() => {
+              if (!isImageServiceConfigured(useStudioStore.getState())) return openImageServiceSetup();
+              void chat.retry(turn.id);
+            }}/>}
         </>}
       </div>
     </div>

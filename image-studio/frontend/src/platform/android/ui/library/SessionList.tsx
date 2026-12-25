@@ -9,6 +9,7 @@ import { dayLabel, Thumbnail, usePress, useSummary } from "./filters";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { openAgentSetup } from "../agent/AgentSetup";
 import { openImageServiceSetup } from "../agent/ImageServiceSetup";
+import { isImageServiceConfigured } from "../setup/setupState";
 import { pickAIProfile, aiTextModelOf } from "../../../../lib/profiles";
 import { agentVerified } from "../../../../state/androidAgent";
 import type { SessionMode } from "../../../../types/domain";
@@ -244,10 +245,11 @@ const MODES: { mode: SessionMode; title: string; note: string; Icon: typeof Bot 
 function ModeSwitch() {
   const context = useChat();
   const { chat } = context;
+  const configured = useStudioStore(isImageServiceConfigured);
   const agentReady = useStudioStore(agentVerified);
   async function choose(mode: SessionMode) {
     if (chat.busy) return;
-    if (mode === "agent" && !agentReady) {
+    if (mode === "agent" && configured && !agentReady) {
       openAgentSetup();
       return;
     }

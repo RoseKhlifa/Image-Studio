@@ -26,6 +26,11 @@ async function loadComposer() {
       plugins: [{
         name: "composer-fixture",
         setup(builder) {
+          builder.onLoad({ filter: /\/ImageServiceSetup\.tsx$/ }, () => ({ contents: `
+            import {state} from "../../../../state/studioStore";
+            export const ImageServiceSetup = () => null;
+            export const openImageServiceSetup = () => state.onOpenSetup?.();
+          ` }));
           builder.onLoad({ filter: /\/androidAgent\.ts$/ }, () => ({ contents: `
             import {state} from "./studioStore";
             export const useAgent = Object.assign(fn=>fn({}),{setState(){}});
@@ -64,7 +69,7 @@ function fixture(t) {
   const calls = [];
   const record = name => (...args) => calls.push([name, ...args]);
   Object.assign(state, {
-    onUnderstand: record("understand"), sources: [], prompt: "", profiles: [], activeProfileId: "p", isInferringPrompt: false,
+    onUnderstand: record("understand"), onOpenSetup: record("setup"), sources: [], prompt: "", profiles: [], activeProfileId: "p", apiKey: "", isInferringPrompt: false,
     isOptimizingPrompt: false, activeWorkspaceId: "a", pushToast: record("toast"),
     optimizePrompt: record("optimize"), selectSourceImage: record("legacy"),
     clearSources: record("clear"), removeSource: record("remove"), reorderSources: record("move"),
@@ -89,6 +94,9 @@ function fixture(t) {
 
 test("empty, composing and running drafts cannot send", t => {
   const { calls, chat, input, button, click, render } = fixture(t);
+  state.profiles = [{ id: "p", baseURL: "https://example.test" }];
+  state.apiKey = "sk-test";
+  render();
   assert.equal(button("发送").disabled, true);
   state.prompt = "山谷";
   render();
@@ -164,4 +172,14 @@ test("AI needs a profile and cannot overlap optimization or inference", t => {
   render();
   click("帮我写");
   assert.deepEqual(calls, [["optimize"]]);
+});
+
+test("unconfigured composer shows banner and opens setup on send without submitting", t => {
+  const { calls, click, render } = fixture(t);
+  state.prompt = "一只戴帽子的橘猫";
+  render();
+  click("去连接");
+  click("发送");
+  assert.deepEqual(calls, [["setup"], ["setup"]]);
+  assert.equal(state.prompt, "一只戴帽子的橘猫");
 });

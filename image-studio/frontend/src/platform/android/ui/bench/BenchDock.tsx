@@ -5,6 +5,9 @@ import { pickAIProfile } from "../../../../lib/profiles";
 import { useStudioStore } from "../../../../state/studioStore";
 import { useStudioFields } from "../../../../state/useStudioFields";
 import { useChat } from "../contracts";
+import { openImageServiceSetup } from "../agent/ImageServiceSetup";
+import { SetupBanner } from "../setup/SetupBanner";
+import { isImageServiceConfigured } from "../setup/setupState";
 import { useParameters } from "../params/useParameters";
 
 type Props = {
@@ -42,6 +45,7 @@ export function BenchDock({ inputRef }: Props) {
     "optimizePrompt",
   ]);
   const aiReady = useStudioStore((s) => !!pickAIProfile(s.profiles, s.aiProfileId, s.activeProfileId)?.baseURL.trim());
+  const configured = useStudioStore(isImageServiceConfigured);
   const activeProfile = useStudioStore((s) => s.profiles.find((p) => p.id === s.activeProfileId));
   const [composing, setComposing] = useState(false);
 
@@ -60,7 +64,9 @@ export function BenchDock({ inputRef }: Props) {
   }, [prompt, inputRef]);
 
   return (
-    <div className="isc-bench-dock">
+    <>
+      <SetupBanner variant="bench" />
+      <div className="isc-bench-dock">
       <textarea
         ref={inputRef}
         rows={1}
@@ -101,8 +107,8 @@ export function BenchDock({ inputRef }: Props) {
           <button
             type="button"
             className="isc-bench-chip"
-            aria-label="切换模型或画图服务"
-            onClick={() => nav.show({ kind: "profiles" })}
+            aria-label={configured ? "切换模型或画图服务" : "去连接画图服务"}
+            onClick={() => (configured ? nav.show({ kind: "profiles" }) : openImageServiceSetup())}
           >
             {modelLabel}
           </button>
@@ -127,7 +133,12 @@ export function BenchDock({ inputRef }: Props) {
           className="isc-bench-go"
           disabled={!canGenerate}
           onClick={() => {
-            if (canGenerate) void chat.send();
+            if (!canGenerate) return;
+            if (!isImageServiceConfigured(useStudioStore.getState())) {
+              openImageServiceSetup();
+              return;
+            }
+            void chat.send();
           }}
         >
           <Brush size={16} />
@@ -135,5 +146,6 @@ export function BenchDock({ inputRef }: Props) {
         </button>
       </div>
     </div>
+    </>
   );
 }

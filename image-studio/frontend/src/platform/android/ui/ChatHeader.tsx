@@ -2,6 +2,7 @@ import { AlignLeft, Check, ChevronLeft, ChevronRight, KeyRound, Pencil, X } from
 import { useStudioStore } from "../../../state/studioStore";
 import { useChat } from "./contracts";
 import { openImageServiceSetup } from "./agent/ImageServiceSetup";
+import { isImageServiceConfigured, UNCONFIGURED_STATUS_TEXT } from "./setup/setupState";
 import { agentVerified } from "../../../state/androidAgent";
 
 export async function newSession({ chat, nav }: ReturnType<typeof useChat>) {
@@ -16,6 +17,7 @@ export function ChatHeader() {
   const profiles = useStudioStore(s => s.profiles);
   const active = useStudioStore(s => s.activeProfileId);
   const model = useStudioStore(s => s.imageModelID);
+  const configured = useStudioStore(isImageServiceConfigured);
   const profile = profiles.find(p => p.id === active);
   const session = chat.sessions?.find(s => s.id === chat.current);
   const onChat = nav.screen.kind === "chat";
@@ -24,9 +26,9 @@ export function ChatHeader() {
     : nav.screen.kind === "gallery" && nav.screen.scope === "archive" ? "以前的记录" : SCREEN_TITLES[nav.screen.kind];
   const agentReady = useStudioStore(agentVerified);
   const agent = (session?.mode ?? "agent") === "agent";
-  const status = !profile ? "还没连上画图服务"
-    : agent ? (agentReady ? "助手 · 记得这段对话 · " + (model || profile.name) : "助手 · 还没连上助手服务")
-    : [model || profile.name, "已连接"].filter(Boolean).join(" · ");
+  const status = !configured ? UNCONFIGURED_STATUS_TEXT
+    : agent ? (agentReady ? "助手 · 记得这段对话 · " + (model || profile?.name || "") : "助手 · 还没连上助手服务")
+    : [model || profile?.name, "已连接"].filter(Boolean).join(" · ");
 
   return (
     <header className="isc-header">
@@ -41,11 +43,11 @@ export function ChatHeader() {
           <button
             type="button"
             className="isc-status"
-            aria-label="切换画图服务"
+            aria-label={configured ? "切换画图服务" : "去连接画图服务"}
             disabled={chat.busy}
-            onClick={() => nav.show({ kind: "profiles" })}
+            onClick={() => configured ? nav.show({ kind: "profiles" }) : openImageServiceSetup()}
           >
-            <i className="isc-dot" data-on={!!profile} />
+            <i className="isc-dot" data-on={configured} />
             <span>{status}</span>
           </button>
         )}
