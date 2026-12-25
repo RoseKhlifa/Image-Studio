@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, type TouchEvent } from "react";
+import { useMemo, useEffect, useState, useRef, type TouchEvent } from "react";
 import { ArrowLeftRight, Brush, Download, Info, Pencil, SlidersHorizontal } from "lucide-react";
 import { useStudioStore } from "../../../../state/studioStore";
 import { ensureFullHistoryItem } from "../../../../state/studioStore.runtime";
@@ -8,7 +8,7 @@ import { saveGallery } from "../../../../lib/saveResultImage";
 import { ReadImageAsBase64 } from "../../../runtime/host";
 import type { HistoryItem } from "../../../../types/domain";
 import { useChat, type ResultActions } from "../contracts";
-import { canvasTarget } from "./CanvasScreen";
+import { canvasTarget } from "./canvasTarget";
 import "./stream.css";
 
 const state = useStudioStore.getState;
@@ -63,8 +63,10 @@ function ImageView({ item }: { item: HistoryItem }) {
   const path = historyReferencePaths(item)[0];
   const parent = (item as HistoryItem & { parentItemId?: string }).parentItemId;
   const reference = parent && chat.turns.flatMap(t => t.results).find(i => i.id === parent);
-  const preview = historyPreviewSrc(item, useBlobURL(item.previewBlob ?? item.imageBlob));
-  const original = historyFullSrc(full, useBlobURL(full?.imageBlob));
+  const previewURL = useBlobURL(item.previewBlob ?? item.imageBlob);
+  const fullURL = useBlobURL(full?.imageBlob);
+  const preview = useMemo(() => historyPreviewSrc(item, previewURL), [item, previewURL]);
+  const original = useMemo(() => historyFullSrc(full, fullURL), [full, fullURL]);
   const [loaded, setLoaded] = useState("");
   useEffect(() => {
     let live = true;

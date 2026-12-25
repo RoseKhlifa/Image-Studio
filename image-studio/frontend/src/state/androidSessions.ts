@@ -1,11 +1,10 @@
 import { create } from "zustand";
 import type { Chat, Turn } from "../platform/android/ui/contracts";
-import type { HistoryItem } from "../types/domain";
+import type { HistoryItem, SessionMode } from "../types/domain";
 import { metadataStorage, resumeId, SessionIndex, titleFor, type Metadata } from "../lib/androidSessionIndex";
 import { useStudioStore as store } from "./studioStore";
 import { genId } from "./studioStore.shared";
 import type { StudioState } from "./studioStore.types";
-import { streamPreviewItemsFromPreviews } from "./studioStore.streamPreview";
 import { workspaceRuntimeFromState } from "./workspaceRuntime";
 import { chatActions, type Draft } from "./androidChatActions";
 import { mergeTurns } from "./androidTurns";
@@ -15,6 +14,11 @@ function canvas(state: StudioState) {
     undoStack, redoStack, tool, maskOpacity, maskVisible } = state;
   return { currentImage, maskDataURL, maskTargetPath, strokes, annotations, selectedAnnotationId,
     undoStack, redoStack, tool, maskOpacity, maskVisible };
+}
+
+const MODE_KEY = "gptcodex.android.mode";
+function readMode(): SessionMode {
+  try { return localStorage.getItem(MODE_KEY) === "bench" ? "bench" : "agent"; } catch { return "agent"; }
 }
 
 export const useSessions = create<Chat>((set, get) => {
@@ -166,14 +170,18 @@ export const useSessions = create<Chat>((set, get) => {
     const old = get().current;
     const unused = !!old && !hasDraft(old) && !meta.sessions.find(s => s.id === old)?.coverItemId
       && ![...live.values()].some(t => t.sessionId === old);
-    if (!id && unused) id = old;
-    if (id && old === id) { touch(); return true; }
+    if (!id && unused) {
+      const session = meta.sessions.find(s => s.id === old);
+      if (session) session.mode = get().mode;
+      id = old;
+    }
+    if (id && old === id) { touch(); publish(); return true; }
     switching = true;
     try {
       const now = Date.now();
       if (!id) {
         id = genId();
-        meta.sessions.push({ id, title: "新对话", createdAt: now, updatedAt: now });
+        meta.sessions.push({ id, title: "新对话", createdAt: now, updatedAt: now, mode: get().mode });
       }
       if (old) {
         canvases.set(before.activeWorkspaceId, canvas(before));
@@ -210,12 +218,8 @@ export const useSessions = create<Chat>((set, get) => {
     const state = store.getState();
     for (const [workspace, turn] of running) {
       const runtime = workspaceRuntimeFromState(state, workspace);
-      const draft = retries.get(turn.id)!;
       const failures = { ...turn.failures, ...state.runSlots[workspace]?.failures };
-      const results = runtime.isRunning ? streamPreviewItemsFromPreviews(runtime.streamPreviews, {
-        ...draft, workspaceId: workspace, mode: draft.sources.length ? "edit" : "generate",
-      }) : [];
-      const next = { ...turn, results, failures, error: runtime.errorMessage ?? undefined, rawPath: runtime.errorRawPath ?? undefined };
+      const next = { ...turn, failures, error: runtime.errorMessage ?? undefined, rawPath: runtime.errorRawPath ?? undefined };
       if (runtime.isRunning) running.set(workspace, next);
       else {
         running.delete(workspace);
@@ -252,7 +256,15 @@ export const useSessions = create<Chat>((set, get) => {
       || state.negativePrompt !== prev.negativePrompt || state.size !== prev.size || state.quality !== prev.quality
       || state.sources !== prev.sources || state.maskDataURL !== prev.maskDataURL
       || state.annotations !== prev.annotations || state.strokes !== prev.strokes)) touch(true);
-    if (running.size && !scheduled) {
+    // Running and BenchStage subscribe directly to previews and progress.
+    // Only changes to the persisted turn outcome need a session-wide update.
+    if (running.size && !scheduled && [...running.keys()].some(workspace => {
+      const before = workspaceRuntimeFromState(prev, workspace);
+      const after = workspaceRuntimeFromState(state, workspace);
+      return before.isRunning !== after.isRunning
+        || before.errorMessage !== after.errorMessage || before.errorRawPath !== after.errorRawPath
+        || prev.runSlots[workspace]?.failures !== state.runSlots[workspace]?.failures;
+    })) {
       scheduled = true;
       queueMicrotask(observeRuns);
     }
@@ -265,9 +277,10 @@ export const useSessions = create<Chat>((set, get) => {
     cancelling: workspace => cancelled.add(workspace),
     start(run, draft, workspace) {
       const turn: Turn = { id: run.turnId, sessionId: run.sessionId, prompt: draft.prompt,
-        at: Date.now(), status: "running", results: [], failures: {} };
+        at: Date.now(), status: "running", results: [], failures: {},
+        ...(run.userText ? { userText: run.userText } : {}), ...(run.agent ? { agent: run.agent } : {}) };
       const session = meta.sessions.find(s => s.id === turn.sessionId)!;
-      if (!session.coverItemId && session.title === "新对话") session.title = titleFor(turn.prompt);
+      if (!session.coverItemId && session.title === "新对话") session.title = titleFor(turn.userText || turn.prompt);
       session.updatedAt = turn.at;
       live.set(turn.id, turn);
       running.set(workspace, turn);
@@ -280,6 +293,13 @@ export const useSessions = create<Chat>((set, get) => {
 
   return {
     ready: false, busy: false, current: "", sessions: [], turns: [], running: new Set(), revision: 0,
+    mode: readMode(),
+    setMode(mode) {
+      if (mode === get().mode) return;
+      try { localStorage.setItem(MODE_KEY, mode); } catch { /* the choice just won't survive a restart */ }
+      set({ mode });
+    },
+    currentMode: () => meta?.sessions.find(s => s.id === get().current)?.mode ?? "agent",
     async init() {
       if (get().ready || switching) return;
       meta = storage.read();

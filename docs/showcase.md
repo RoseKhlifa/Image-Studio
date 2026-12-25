@@ -7,11 +7,33 @@
 <p align="center">
   <img src="./picture/mac.png" alt="Image Studio · macOS" width="880">
   <br />
+  <sub>macOS</sub>
+</p>
+
+<p align="center">
   <img src="./picture/windows.png" alt="Image Studio · Windows" width="880">
   <br />
-  <img src="./picture/android.jpg" alt="Image Studio · Android" width="280">
+  <sub>Windows</sub>
+</p>
+
+### Android 手机
+
+<p align="center">
+  <img src="./picture/android.jpg" alt="Android 助手模式：会记住前面的对话，先说明理解再出图" width="200">
+  <img src="./picture/android-bench.jpg" alt="Android 工作台模式：画布、蒙版、参考图和参数" width="200">
+  <img src="./picture/android-drawer.jpg" alt="Android 侧边栏：助手 / 工作台切换和会话列表" width="200">
+  <img src="./picture/android-dark.jpg" alt="Android 深色模式首页" width="200">
   <br />
-  <sub>macOS · Windows · Android 端界面预览</sub>
+  <sub>助手模式 · 工作台模式 · 侧边栏 · 深色模式</sub>
+</p>
+
+### Android 平板
+
+<p align="center">
+  <img src="./picture/android-pad.jpg" alt="Android 平板：常驻侧栏的助手对话" width="430">
+  <img src="./picture/android-pad-bench.jpg" alt="Android 平板：工作台和右侧参考图、参数、历史" width="430">
+  <br />
+  <sub>助手对话 · 工作台</sub>
 </p>
 
 ## 产品定位
@@ -45,7 +67,7 @@ Image Studio 是一个轻量、跨平台的 AI 生图工作台，可以接入 Op
 - 左侧控制面板：负责 prompt、参数、参考图、上游配置入口和提交操作。
 - 中央画板：负责当前图像预览、蒙版与标注编辑、对比和变换操作。
 - 右侧历史栏：负责历史检索、复用、对比、重新生成与原始响应排查。
-- Android phone / pad：沿用相同业务语义，但把参数和设置改成更适合触控的弹层与分栏结构。
+- Android phone / pad：分为两种模式。助手模式像聊天一样说一句话就出图，会记住前面聊过的内容；工作台模式保留画布、蒙版、参考图和完整参数。平板横屏时侧栏常驻。
 
 ## 相关文档
 

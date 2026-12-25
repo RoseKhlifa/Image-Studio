@@ -3,7 +3,7 @@ import {
   registerVirtualText,
   sourceToDataURL,
 } from "../../../lib/virtualHostStore.ts";
-import { hasAndroidInvokeBridge } from "../../android/nativeInvoke.ts";
+import { hasAndroidInvokeBridge, invokeAndroidNative } from "../../android/nativeInvoke.ts";
 import {
   describeProblem as describeSharedProblem,
   isRetryableRaw as isRetryableRawShared,
@@ -30,9 +30,20 @@ export async function resolveSourceDataURLs(
   const ordered = sourceImages?.length
     ? sourceImages
     : payload.imagePaths.map((path) => ({ path, name: fileNameFromPath(path) }));
+  return readSourceDataURLs(ordered);
+}
+
+// Every source as a data URL, skipping the ones that cannot be read.
+export async function readSourceDataURLs(ordered: KernelImageSource[]): Promise<string[]> {
   const out: string[] = [];
   for (const source of ordered) {
-    const dataURL = await sourceToDataURL(source);
+    let dataURL = await sourceToDataURL(source);
+    // Photos picked on Android arrive as an app-private file path with no
+    // bytes attached. Read the file through the native bridge.
+    if (!dataURL && source.path && !source.path.startsWith("memory://") && hasAndroidInvokeBridge()) {
+      const imageB64 = await invokeAndroidNative<string>("ReadImageAsBase64", source.path).catch(() => "");
+      if (imageB64) dataURL = await sourceToDataURL({ ...source, imageB64 });
+    }
     if (dataURL) out.push(dataURL);
   }
   return out;
@@ -108,6 +119,10 @@ export function isTransportishError(error: unknown): boolean {
     "unexpected end of stream",
     "sockettimeoutexception",
     "socketexception",
+    // Android closes sockets of apps it suspends in the background.
+    "software caused connection abort",
+    "connection abort",
+    "broken pipe",
     "gateway",
     "只返回了流式预览帧",
   ].some((marker) => message.includes(marker));

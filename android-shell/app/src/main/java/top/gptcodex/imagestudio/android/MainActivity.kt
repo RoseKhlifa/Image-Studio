@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
@@ -14,6 +15,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -288,6 +290,24 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun fitWebViewAboveKeyboard() {
+        val parent = webView.parent as? View ?: return
+        val params = webView.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+        val keyboard = ViewCompat.getRootWindowInsets(window.decorView)
+            ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        val margin = if (keyboard) {
+            val visible = Rect().also { window.decorView.getWindowVisibleDisplayFrame(it) }
+            val location = IntArray(2).also { parent.getLocationOnScreen(it) }
+            (location[1] + parent.height - visible.bottom).coerceAtLeast(0)
+        } else {
+            0
+        }
+        if (params.bottomMargin != margin) {
+            params.bottomMargin = margin
+            webView.layoutParams = params
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -297,7 +317,12 @@ class MainActivity : AppCompatActivity() {
         webView = findViewById(R.id.webview)
         
         onBackPressedDispatcher.addCallback(this, chatBack)
+        // Some systems resize the window for the keyboard, others (edge-to-edge on
+        // Android 11+) do not. Measure what is really visible and lift the WebView
+        // only by the part the keyboard still covers.
+        window.decorView.viewTreeObserver.addOnGlobalLayoutListener { fitWebViewAboveKeyboard() }
         ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
+            fitWebViewAboveKeyboard()
             val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val density = resources.displayMetrics.density
             val snapshot = JSONObject()

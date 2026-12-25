@@ -1,3 +1,8 @@
+import { AgentPanel } from "../agent/ThinkCard";
+import { openImageServiceSetup } from "../agent/ImageServiceSetup";
+import { SetupBanner } from "../setup/SetupBanner";
+import { isImageServiceConfigured } from "../setup/setupState";
+import { cancelAgent, understand, useAgent } from "../../../../state/androidAgent";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, Camera, Images, ListPlus, Pencil, ScanSearch, Sparkles } from "lucide-react";
 import { Modal } from "../../../../components/common/Modal";
@@ -19,20 +24,45 @@ export function Composer({ chips }: { chips: ReactNode }) {
 
 function SessionComposer({ chips }: { chips: ReactNode }) {
   const { chat, bridge, nav } = useChat();
-  const { prompt, currentImage, isRunning, isOptimizingPrompt, isInferringPrompt, errorMessage,
+  const { prompt, isRunning, isOptimizingPrompt, isInferringPrompt, errorMessage,
     setField, pushToast, optimizePrompt, inferPromptFromCanvas } = useStudioFields([
-    "prompt", "currentImage", "isRunning", "isOptimizingPrompt", "isInferringPrompt", "errorMessage",
+    "prompt", "isRunning", "isOptimizingPrompt", "isInferringPrompt", "errorMessage",
     "setField", "pushToast", "optimizePrompt", "inferPromptFromCanvas",
   ]);
   const aiReady = useStudioStore(s => !!pickAIProfile(s.profiles, s.aiProfileId, s.activeProfileId)?.baseURL.trim());
   const [menu, setMenu] = useState<"add" | "templates" | "manage" | null>(null);
+  const hasImage = useStudioStore(s => menu === "add" && !!s.currentImage);
   const [composing, setComposing] = useState(false);
   const [picking, setPicking] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const active = useRef(false);
-  const locked = chat.busy || isRunning || chat.running.has(chat.current) || picking
+  const thinking = useAgent(s => !!s.controller);
+  useLayoutEffect(() => () => {
+    cancelAgent();
+    useAgent.setState({ manual: {} });
+  }, []);
+  const locked = thinking || chat.busy || isRunning || chat.running.has(chat.current) || picking
     || isOptimizingPrompt || isInferringPrompt;
   const disabled = locked || composing || !prompt.trim();
+  function submit() {
+    if (disabled) return;
+    if (!isImageServiceConfigured(useStudioStore.getState())) {
+      openImageServiceSetup();
+      return;
+    }
+    void understand(prompt);
+  }
+  useLayoutEffect(() => {
+    if (typeof window === "undefined") return;
+    function shortcut(event: KeyboardEvent) {
+      if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.isComposing || event.defaultPrevented || nav.layer ||
+          document.querySelector('[role="dialog"]')) return;
+      event.preventDefault();
+      if (!disabled && !event.repeat) submit();
+    }
+    window.addEventListener("keydown", shortcut, true);
+    return () => window.removeEventListener("keydown", shortcut, true);
+  }, [disabled, prompt, nav.layer]);
   const close = () => setMenu(null);
 
   useLayoutEffect(() => {
@@ -112,12 +142,14 @@ function SessionComposer({ chips }: { chips: ReactNode }) {
   }
 
   return <div className="isc-dock">
+    <AgentPanel/>
+    <SetupBanner />
     <div className="isc-composer">
       <ReferenceTray />
       <div className="isc-input">
         <textarea ref={input} rows={1} aria-label="画面描述" placeholder="说说你想要什么画面…"
-          value={prompt} readOnly={chat.busy || isOptimizingPrompt || isInferringPrompt}
-          onChange={event => setField("prompt", event.target.value)}
+          value={prompt} readOnly={thinking || chat.busy || isOptimizingPrompt || isInferringPrompt}
+          onChange={event => { cancelAgent(); setField("prompt", event.target.value); }}
           onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
           onKeyDown={event => {
             // The shell handles Ctrl/Meta+Enter. Plain Enter inserts a newline.
@@ -144,7 +176,7 @@ function SessionComposer({ chips }: { chips: ReactNode }) {
             else if (!prompt.trim()) pushToast("先写下你的想法吧", "info");
           }}><Sparkles size={16} />{isOptimizingPrompt ? "在写了" : "帮我写"}</button>
         <button type="button" className="isc-send" aria-label="发送" disabled={disabled}
-          onClick={() => { if (!disabled) void chat.send(); }}><ArrowUp size={20} strokeWidth={1.9} /></button>
+          onClick={submit}><ArrowUp size={20} strokeWidth={1.9} /></button>
       </div>
     </div>
     {menu === "add" && <Modal open onClose={close} title="添加到对话">
@@ -152,7 +184,7 @@ function SessionComposer({ chips }: { chips: ReactNode }) {
         <button type="button" disabled={locked} onClick={() => void attach()}><Images size={20} />从相册选图</button>
         <button type="button" onClick={() => setMenu("templates")}><ListPlus size={20} />提示词模板与历史</button>
         <button type="button" onClick={() => { close(); nav.push({ kind: "canvas" }); }}><Pencil size={20} />打开画布</button>
-        {currentImage && <button type="button" disabled={locked || !aiReady}
+        {hasImage && <button type="button" disabled={locked || !aiReady}
           onClick={() => { close(); void inferPromptFromCanvas(); }}><ScanSearch size={20} />描述画布里的图</button>}
       </div>
     </Modal>}

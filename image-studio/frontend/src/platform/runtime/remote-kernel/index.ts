@@ -19,7 +19,7 @@ import {
   readRegisteredText,
   shouldUseAndroidNativeHTTP,
   sleepWithSignal,
-  sourceToDataURL,
+  readSourceDataURLs,
   validateRemoteBaseURL,
 } from "./common.ts";
 import { nativeHttpRequestText } from "./nativeHttp.ts";
@@ -158,11 +158,7 @@ export async function optimizePromptRemote(
         ...(input.imagePaths ?? []).map((path) => ({ path, name: fileNameFromPath(path) })),
         ...(input.imagePath ? [{ path: input.imagePath, name: fileNameFromPath(input.imagePath) }] : []),
       ];
-  const sourceDataURLs: string[] = [];
-  for (const source of mergedSources) {
-    const dataURL = await sourceToDataURL(source);
-    if (dataURL) sourceDataURLs.push(dataURL);
-  }
+  const sourceDataURLs = await readSourceDataURLs(mergedSources);
   const url = `${normalizeBaseURL(input.baseURL)}/v1/responses`;
   const headers = {
     Authorization: `Bearer ${input.apiKey}`,

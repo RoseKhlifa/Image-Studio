@@ -1,3 +1,4 @@
+import { streamUpdates } from "../../../lib/streamUpdates.ts";
 import { detectImageMimeTypeFromBase64 } from "../../../lib/images.ts";
 import { buildImagesRequestBody, type ImagesRequestProtocol } from "./requestPayloads.ts";
 import {
@@ -371,19 +372,24 @@ export async function requestImagesOnce(
   try {
     const proxyMode = request.payload.proxyMode === "none" || request.payload.proxyMode === "custom" ? request.payload.proxyMode : "system";
     if (shouldUseAndroidNativeHTTP()) {
-      let rawFromLines = "";
+      const lines: string[] = [];
+      const report = ({ bytes }: { bytes: number }) =>
+        callbacks.onProgress?.("已收到 Images API 流式事件", nowSeconds(startedAt), bytes);
+      const updates = typeof document !== "undefined" && document.documentElement?.dataset?.androidUi === "chat"
+        ? streamUpdates(report) : undefined;
+      const progress = updates?.push ?? report;
       let nativeStreamResult: ExtractedImageResult | null = null;
       let nativeBytesReceived = 0;
       const streamDecoder = new ImageStreamDecoder(allowEmptyKeepAlive);
       const consumeNativePayload = (payload: unknown) => {
         const parsedPayload = parseNativeProgressPayload(payload, streamDecoder);
         if (parsedPayload.line) {
-          rawFromLines += `${parsedPayload.line}\n`;
+          lines.push(parsedPayload.line, "\n");
           nativeBytesReceived += parsedPayload.line.length + 1;
         }
         const parsed = parsedPayload.event ? parseImagesStreamEvent(parsedPayload.event, callbacks) : null;
         if (parsed) nativeStreamResult = parsed;
-        callbacks.onProgress?.("已收到 Images API 流式事件", nowSeconds(startedAt), nativeBytesReceived);
+        progress({ bytes: nativeBytesReceived });
       };
       const response = await nativeHttpRequestText(
         built.url,
@@ -402,8 +408,8 @@ export async function requestImagesOnce(
           keepAlive: true,
           allowInsecureConnection: request.payload.allowInsecureConnection === true,
         },
-      );
-      const rawBody = response.body || rawFromLines;
+      ).finally(() => updates?.flush());
+      const rawBody = response.body || (response.rawPath && response.resultImageB64 ? "" : lines.join(""));
       const rawPath = response.rawPath || registerRawText("images", attempt, rawBody);
       const isStream = String(response.contentType || "").toLowerCase().includes("text/event-stream");
       if (response.resultImageB64) {

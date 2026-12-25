@@ -1,7 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { ReadImageAsBase64 } from "../../../runtime/host";
+import { ThinkCard } from "../agent/ThinkCard";
+import { openImageServiceSetup } from "../agent/ImageServiceSetup";
+import { isImageServiceConfigured } from "../setup/setupState";
+import { understand, useAgent } from "../../../../state/androidAgent";
+import { useEffect, useState } from "react";
 import { Download, Ellipsis, Heart, Image, Pencil, RefreshCw, RotateCcw, Sparkles, Square } from "lucide-react";
 import { qualityLabel, sizeLabel } from "../../../../components/history/historyLabels";
-import { historyPreviewSrc, useBlobURL, dataURLFromBase64 } from "../../../../lib/images";
+import { ThumbnailImage as Thumb } from "../ThumbnailImage";
 import { describeUpstreamError, upstreamErrorHeadline } from "../../../../lib/upstreamErrors";
 import { buildLiveRunSlots, buildFinishedRunSlots, type BatchGridSlot } from "../../../../state/runGridSlots";
 import { latestStreamPreview, streamPreviewItemsFromPreviews } from "../../../../state/studioStore.streamPreview";
@@ -10,34 +15,8 @@ import { useStudioFields } from "../../../../state/useStudioFields";
 import type { HistoryItem, SourceImage } from "../../../../types/domain";
 import { useChat, type Turn } from "../contracts";
 import { historyReferencePaths } from "../../../../lib/historyReferences";
-import { ReadImageAsBase64 } from "../../../runtime/host";
 import logo from "../brand-icon.png";
 import { useResultActions } from "./Viewer";
-
-function Thumb({ item }: { item: HistoryItem | SourceImage }) {
-  const url = useBlobURL(("previewBlob" in item && item.previewBlob) || item.imageBlob);
-  return <img loading="lazy" alt="" src={historyPreviewSrc(item, url) || undefined}/>;
-}
-
-// Imported photos have no parent history item. Load only visible references.
-function PhotoReference({ path }: { path: string }) {
-  const image = useRef<HTMLImageElement>(null);
-  const [src, setSrc] = useState("");
-  useEffect(() => {
-    if (!image.current) return;
-    let request = 0;
-    const observer = new IntersectionObserver(([entry]) => {
-      const current = ++request;
-      if (!entry.isIntersecting) return setSrc("");
-      void ReadImageAsBase64(path).then(raw => {
-        if (request === current && raw) setSrc(dataURLFromBase64(raw));
-      }).catch(() => { /* The original file may have been removed. */ });
-    });
-    observer.observe(image.current);
-    return () => { request++; observer.disconnect(); };
-  }, [path]);
-  return <img ref={image} alt="原图" src={src || undefined}/>;
-}
 
 function Failure({ message, path, onRetry }: { message: string, path?: string, onRetry?: () => void }) {
   const { chat } = useChat();
@@ -54,30 +33,30 @@ function Failure({ message, path, onRetry }: { message: string, path?: string, o
   </div>;
 }
 
-function Suggestions({ item }: { item: HistoryItem }) {
+function Suggestions({ item, prompts }: { item: HistoryItem; prompts: string[] }) {
   const { chat } = useChat();
+  const pending = useAgent(s => !!s.controller);
   async function suggest(prompt: string) {
+    if (!isImageServiceConfigured(useStudioStore.getState())) return openImageServiceSetup();
     const workspace = useStudioStore.getState().activeWorkspaceId;
     if (!await chat.attach(item)) return;
     const s = useStudioStore.getState();
     if (workspace !== s.activeWorkspaceId || s.currentImage?.id !== item.id ||
         !s.sources[0] || s.sources[0].path !== s.currentImage.savedPath) return;
     s.setField("prompt", prompt);
-    await chat.send();
+    await understand(prompt);
   }
-  const prompts = [/秋/.test(item.prompt) ? "换成冬天" : "换成秋天",
-    /水彩/.test(item.prompt) ? "改成油画" : "改成水彩画",
-    /学校|小学/.test(item.prompt) ? "加几个小朋友" : "换成暖色调"];
   return <div className="isc-tools isc-suggest">{prompts.map(prompt =>
-    <button type="button" key={prompt} disabled={chat.busy || chat.running.has(chat.current)} onClick={() => suggest(prompt)}>
+    <button type="button" key={prompt} disabled={pending || chat.busy || chat.running.has(chat.current)} onClick={() => suggest(prompt)}>
       <Sparkles size={14}/>{prompt}
     </button>)}</div>;
 }
 
-function ResultGrid({ slots, path }: { slots: BatchGridSlot[], path?: string }) {
+function ResultGrid({ slots, path, suggestions }: { suggestions?: string[]; slots: BatchGridSlot[], path?: string }) {
   const { chat, nav } = useChat();
   const actions = useResultActions();
-  const [selected, select] = useState("");
+  const liked = useAgent(s => s.liked?.[chat.current]);
+  const [selected, select] = useState(liked || "");
   const [limit, setLimit] = useState(9);
   const items = slots.slice(0, limit).flatMap(slot => slot.type === "result" ? [slot.item] : []);
   const item = items.find(i => i.id === selected) ?? items[0];
@@ -97,7 +76,10 @@ function ResultGrid({ slots, path }: { slots: BatchGridSlot[], path?: string }) 
         return <div className="isc-tile" key={target.id}>
           <button type="button" aria-label={`查看第 ${i + 1} 张`} onClick={() => actions.open(target)}><Thumb item={target}/></button>
           {slots.length > 1 && <button type="button" className="isc-pick" aria-label={`选择第 ${i + 1} 张`}
-            aria-pressed={picked} onClick={() => select(target.id)}>
+            aria-pressed={picked} onClick={() => {
+              select(target.id);
+              useAgent.setState(s => ({ liked: { ...s.liked, [chat.current]: target.id } }));
+            }}>
             <Heart size={14} strokeWidth={2} />{picked && <span>喜欢</span>}
           </button>}
         </div>;
@@ -107,11 +89,14 @@ function ResultGrid({ slots, path }: { slots: BatchGridSlot[], path?: string }) 
     {item && <>
       <div className="isc-tools isc-result-actions">
         <button type="button" data-primary disabled={blocked} onClick={() => actions.edit(item, false)}><Pencil size={16}/>接着改</button>
-        <button type="button" disabled={blocked} onClick={() => chat.rerun(item)}><RefreshCw size={16}/>再画一次</button>
+        <button type="button" disabled={blocked} onClick={() => {
+          if (!isImageServiceConfigured(useStudioStore.getState())) return openImageServiceSetup();
+          void chat.rerun(item);
+        }}><RefreshCw size={16}/>再画一次</button>
         <button type="button" aria-label={items.length > 1 ? `保存全部 ${items.length} 张` : "保存"} onClick={() => actions.save(items)}><Download size={20}/></button>
         <button type="button" aria-label="更多" onClick={() => nav.show({ kind: "actions", item })}><Ellipsis size={20}/></button>
       </div>
-      <Suggestions item={item}/>
+      {!!suggestions?.length && <Suggestions item={item} prompts={suggestions}/>}
     </>}
   </>;
 }
@@ -175,17 +160,21 @@ export function TurnCard({ turn, references }: { turn: Turn, references: Map<str
     <div className="isc-user">
       {(thumb || id || first?.mode === "edit") && <span><Image size={14}/>{ref ? `改第 ${ref.number} 张` : id ? "原图不可用" : "修改图片"}</span>}
       <div className="isc-bubble">{thumb && <Thumb item={thumb}/>}
-        {photo && <PhotoReference key={photo} path={photo}/>}<span>{turn.prompt}</span></div>
+        {photo && <Thumb key={photo} item={{ path: photo, name: photo, size: 0 }} readPhoto={ReadImageAsBase64}/>}<span>{turn.userText || turn.prompt}</span></div>
       {first && <small>{sizeLabel(first.size)} · {qualityLabel(first.quality)} · {count} 张</small>}
     </div>
     <div className="isc-answer">
       <span className="isc-avatar"><img src={logo} alt="画图助手"/></span>
       <div className="isc-response">
+        {turn.agent && <ThinkCard turn={turn}/>}
         {running ? <Running turn={turn}/> : <>
           {say && <div className="isc-say">{say}</div>}
-          {results.length > 0 && <ResultGrid slots={slots} path={turn.rawPath}/>}
+          {results.length > 0 && <ResultGrid suggestions={turn.agent?.suggestions} slots={slots} path={turn.rawPath}/>}
           {failed && <Failure message={turn.error || Object.values(turn.failures).join("\n") || "绘制失败"}
-            path={turn.rawPath} onRetry={() => chat.retry(turn.id)}/>}
+            path={turn.rawPath} onRetry={() => {
+              if (!isImageServiceConfigured(useStudioStore.getState())) return openImageServiceSetup();
+              void chat.retry(turn.id);
+            }}/>}
         </>}
       </div>
     </div>

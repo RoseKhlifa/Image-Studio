@@ -34,3 +34,10 @@ test("formatUpstreamModelLabel prefers display name when available", () => {
     "GPT Image 2 (gpt-image-2)",
   );
 });
+
+test("text models rank by numeric version and omit code and review models", () => {
+  const ids = ["gpt-6.10", "gpt-6.3-astra", "gpt-6.2", "gpt-6.1", "gpt-6", "gpt-5.6", "gpt-5.5"];
+  const catalog = upstreamModels.buildUpstreamModelCatalog([...ids, "gpt-Codex", "auto-review"].reverse().map(id => ({ id })));
+  assert.deepEqual(catalog.text.map(m => m.id), ids);
+  assert.equal(catalog.all.length, 9);
+});

@@ -1,4 +1,4 @@
-import { Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Info } from "lucide-react";
 import logo from "./brand-icon.png";
 import { isModalDialogOpen } from "../../../components/common/modalState";
@@ -16,12 +16,19 @@ import { ParameterChips } from "./params/ParameterChips";
 import { ParameterSheet } from "./params/ParameterSheet";
 import { Conversation } from "./stream/Conversation";
 import { Actions, Viewer, useResultActions } from "./stream/Viewer";
-import { CanvasScreen } from "./stream/CanvasScreen";
+import { AgentSetup } from "./agent/AgentSetup";
+import { SettingsPages } from "./settings/pages";
+import { ImageServiceSetup, openImageServiceSetup } from "./agent/ImageServiceSetup";
+import { isImageServiceConfigured, markSetupCompleted, markSetupSkipped, readSetupDismissed } from "./setup/setupState";
 import { SessionList } from "./library/SessionList";
-import { Gallery } from "./library/Gallery";
 import { useApplyThemeColor } from "./useThemeColor";
 import "./styles/tokens.css";
 import "./styles/shell.css";
+import "./setup/setup.css";
+
+const BenchScreen = lazy(() => import("./bench/BenchScreen").then(m => ({ default: m.BenchScreen })));
+const Gallery = lazy(() => import("./library/Gallery").then(m => ({ default: m.Gallery })));
+const CanvasScreen = lazy(() => import("./stream/CanvasScreen").then(m => ({ default: m.CanvasScreen })));
 
 type ShellProps = { ready: boolean; children: ReactNode; bootstrapFailed?: boolean };
 
@@ -85,10 +92,25 @@ function Workspace() {
   const { width, nav, chat } = context;
   const fullscreen = useStudioStore(s => s.fullscreen);
   const settingsOpen = useStudioStore(s => s.settingsOpen);
-  const configured = useStudioStore(s => !!s.apiKey.trim() &&
-    s.profiles.some(p => p.id === s.activeProfileId && p.baseURL.trim()));
+  const configured = useStudioStore(isImageServiceConfigured);
+  const [setupDismissed, setSetupDismissed] = useState(readSetupDismissed);
+  useEffect(() => {
+    if (!configured) return;
+    markSetupCompleted();
+    setSetupDismissed(true);
+  }, [configured]);
+  const showGuide = !configured && !setupDismissed;
   const { screen, layer } = nav;
   const actions = useResultActions();
+  // The stream uses navigation actions, but never the overlay stack. Keep its
+  // context stable when a sheet opens or closes over a long conversation.
+  const conversation = useMemo(() => (
+    <ChatContext.Provider value={{ width, chat, bridge: chatBridge, nav: { ...nav, layer: undefined } }}>
+      <Conversation />
+    </ChatContext.Provider>
+  ), [width, chat, screen, nav.show, nav.push, nav.close, nav.back, nav.home, nav.register]);
+  // Each session keeps the mode it was created with; re-read when the list changes.
+  const bench = useSessionMode(chat) === "bench";
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -100,13 +122,13 @@ function Workspace() {
       if (event.repeat) return;
       if (key === "w") nav.back();
       else if (key === "n") void newSession(context);
-      else if (screen.kind === "chat" && configured && !chat.busy && !chat.running.has(chat.current)) void chat.send();
+      else if (screen.kind === "chat" && configured && !bench && !chat.busy && !chat.running.has(chat.current)) void chat.send();
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, [context, configured, settingsOpen]);
+  }, [context, configured, settingsOpen, bench]);
 
-  const showHeader = !fullscreen && !(screen.kind === "chat" && !configured);
+  const showHeader = !fullscreen && !(screen.kind === "chat" && showGuide) && !(screen.kind === "chat" && bench);
 
   return <div className="isc-shell" data-width={fullscreen ? "compact" : width}>
     {!fullscreen && width !== "compact" && <aside className="isc-side">
@@ -115,12 +137,16 @@ function Workspace() {
     <main className="isc-main">
       {showHeader && <ChatHeader />}
       <div className="isc-content">
-        {screen.kind === "gallery" ? <Gallery scope={screen.scope} actions={actions} />
-          : screen.kind === "viewer" ? <Viewer item={screen.item} />
-          : screen.kind === "canvas" ? <CanvasScreen />
-          : configured ? <Conversation /> : <Setup />}
+        <Suspense fallback={<div className="isc-center"><span className="isc-spinner" /></div>}>
+          {screen.kind === "gallery" ? <Gallery scope={screen.scope} actions={actions} />
+            : screen.kind === "viewer" ? <Viewer item={screen.item} />
+            : screen.kind === "canvas" ? <CanvasScreen />
+            : showGuide ? <Setup onSkip={() => setSetupDismissed(true)} />
+            : bench ? <BenchScreen />
+            : conversation}
+        </Suspense>
       </div>
-      {screen.kind === "chat" && configured && <Composer chips={<ParameterChips />} />}
+      {screen.kind === "chat" && !showGuide && !bench && <Composer chips={<ParameterChips />} />}
     </main>
     {layer?.kind === "drawer" && <>
       <div className="isc-scrim" onClick={nav.close} aria-hidden="true" />
@@ -130,7 +156,14 @@ function Workspace() {
     {layer?.kind === "profiles" && <ProfileSheet />}
     {layer?.kind === "reference" && <ReferenceTray previewIndex={layer.index} />}
     {layer?.kind === "actions" && <Actions item={layer.item} />}
+    <AgentSetup />
+    <ImageServiceSetup />
+    <SettingsPages />
   </div>;
+}
+
+function useSessionMode(chat: ReturnType<typeof useChat>["chat"]) {
+  return chat.sessions.find(s => s.id === chat.current)?.mode ?? "agent";
 }
 
 const SETUP_STEPS = [
@@ -139,8 +172,7 @@ const SETUP_STEPS = [
   ["保存到相册", "满意就存，不满意就接着改"],
 ] as const;
 
-export function Setup() {
-  const configure = useStudioStore(s => s.openUpstreamConfig);
+export function Setup({ onSkip }: { onSkip?: () => void }) {
   const restore = useStudioStore(s => s.restoreConfigBackup);
   const [restoring, setRestoring] = useState(false);
   return <section className="isc-setup">
@@ -157,11 +189,15 @@ export function Setup() {
         </li>
       ))}
     </ol>
-    <button className="isc-btn" data-tone="solid" data-block="true" disabled={restoring} onClick={() => configure("app")}>开始连接</button>
+    <button className="isc-btn" data-tone="solid" data-block="true" disabled={restoring} onClick={() => openImageServiceSetup()}>开始连接</button>
     <button className="isc-btn" data-tone="plain" data-block="true" disabled={restoring} onClick={async () => {
       setRestoring(true);
       try { await restore(); } finally { setRestoring(false); }
     }}>{restoring ? "正在恢复…" : "我换过手机，恢复之前的设置"}</button>
+    <button type="button" className="isc-setup-skip" disabled={restoring} onClick={() => {
+      markSetupSkipped();
+      onSkip?.();
+    }}>先逛逛，稍后再连</button>
     <p className="isc-tip"><Info size={16} /><span>还没有 API Key？可以问给你提供服务的人，或者看看「使用帮助」。支持 OpenAI、Gemini、Grok 和各类中转。</span></p>
   </section>;
 }

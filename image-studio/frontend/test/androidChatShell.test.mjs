@@ -34,13 +34,14 @@ async function bundle(target, flag) {
     loader: { ".css": "empty", ".png": "dataurl", ".svg": "dataurl" }, jsx: "automatic",
     define: { "import.meta.env": JSON.stringify({ VITE_TARGET_PLATFORM: target, VITE_ANDROID_CHAT: flag }) },
     plugins: [{ name: "shell-fixture", setup(builder) {
-      builder.onResolve({ filter: /\/(studioStore|context|Conversation|Viewer|CanvasScreen|SessionList|Gallery|chatBridge|stack|LayerHost|sessions|Composer|ReferenceTray|ParameterChips|ParameterSheet|useThemeColor)$/ }, args => ({ path: args.path.split("/").pop(), namespace: "mock" }));
+      builder.onResolve({ filter: /\/(studioStore|context|Conversation|Viewer|CanvasScreen|BenchScreen|SessionList|Gallery|chatBridge|stack|LayerHost|sessions|Composer|ReferenceTray|ParameterChips|ParameterSheet|useThemeColor|ImageServiceSetup|AgentSetup|pages)$/ }, args => ({ path: args.path.split("/").pop(), namespace: "mock" }));
       builder.onLoad({ filter: /.*/, namespace: "mock" }, ({ path }) => ({ contents: {
         studioStore: "export const useStudioStore = selector => selector(fixture.store)",
         context: "export const usePlatform = () => fixture.platform()",
         Conversation: 'export const Conversation = "conversation"',
         Viewer: 'export const Viewer = "viewer", Actions = "actions", useResultActions = () => ({})',
         CanvasScreen: 'export const CanvasScreen = "canvas"',
+        BenchScreen: 'export const BenchScreen = "bench"',
         SessionList: "export const SessionList = p => p.variant",
         Gallery: 'export const Gallery = "gallery"',
         sessions: "export const useSessions = () => fixture.chat",
@@ -52,6 +53,9 @@ async function bundle(target, flag) {
         ParameterChips: 'export const ParameterChips = "chips"',
         ParameterSheet: 'export const ParameterSheet = "sheet"',
         useThemeColor: "export const useApplyThemeColor = () => {}",
+        ImageServiceSetup: 'export const ImageServiceSetup = () => null; export const openImageServiceSetup = (id) => fixture.openImageService?.(id)',
+        AgentSetup: 'export const AgentSetup = () => null; export const openAgentSetup = () => {}',
+        pages: 'export const SettingsPages = () => null; export const openSettingsPage = () => {}; export const openAppearancePage = () => {}',
       }[path] }));
     }}],
   });
@@ -136,10 +140,12 @@ test("header status opens profile bottom sheet instead of native select", async 
       { id: "p2", name: "备用", imageModelID: "gpt-image-1.5", baseURL: "https://b.test" },
     ],
     activeProfileId: "p1",
+    apiKey: "sk-test",
     imageModelID: "gpt-image-2.6",
     setActiveProfile: id => calls.push(["profile", id]),
     openUpstreamConfig: source => calls.push(["config", source]),
   };
+  fixture.openImageService = () => calls.push(["image-service"]);
   const nav = { screen: { kind: "chat" }, show: layer => calls.push(["show", layer]), close: () => calls.push(["close"]) };
   const chat = { busy: false, sessions: [], current: "" };
   let tree;
@@ -163,6 +169,6 @@ test("header status opens profile bottom sheet instead of native select", async 
   assert.deepEqual(calls.splice(0, 2), [["close"], ["profile", "p2"]]);
   const manage = tree.root.findByProps({ className: "isc-profile-row isc-profile-manage" });
   await act(async () => manage.props.onClick());
-  assert.deepEqual(calls.splice(0, 2), [["close"], ["config", "app"]]);
+  assert.deepEqual(calls.splice(0, 2), [["close"], ["image-service"]]);
   await act(async () => tree.unmount());
 });

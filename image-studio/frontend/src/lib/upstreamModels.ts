@@ -52,18 +52,13 @@ function looksLikeImageModel(model: UpstreamModelDescriptor): boolean {
 }
 
 function looksLikeTextModel(model: UpstreamModelDescriptor): boolean {
-  return !looksLikeImageModel(model);
+  return !looksLikeImageModel(model) && !/codex|review/i.test(model.id);
 }
 
 function scoreTextModel(model: UpstreamModelDescriptor): number {
   const id = model.id.toLowerCase();
-  // gpt-6-sol is the default text model (pkg/client TextModel), so it ranks first.
-  if (id === "gpt-6-sol") return 0;
-  if (id.startsWith("gpt-6")) return 1;
-  if (id === "gpt-5.5") return 2;
-  if (id.startsWith("gpt-5.5")) return 3;
-  if (id.startsWith("gpt-5")) return 4;
-  if (id.startsWith("gpt-4.1")) return 5;
+  const version = /^gpt-(\d+)(?:\.(\d+))?/.exec(id);
+  if (version) return -(Number(version[1]) * 10000 + Number(version[2] || 0));
   if (id.startsWith("o3")) return 6;
   if (id.startsWith("o4")) return 7;
   return 100;
@@ -105,7 +100,7 @@ export function preferredModelsForAPIMode(catalog: UpstreamModelCatalog, apiMode
   return apiMode === "images"
     ? { text: [], image: catalog.image.length > 0 ? catalog.image : catalog.all }
     : {
-        text: catalog.text.length > 0 ? catalog.text : catalog.all,
+        text: catalog.text,
         image: catalog.image.length > 0 ? catalog.image : catalog.all,
       };
 }

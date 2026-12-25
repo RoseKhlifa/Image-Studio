@@ -42,7 +42,7 @@ function modalRegistry(portal: HTMLElement, register: Nav["register"]) {
     dialogs.splice(index, 0, dialog);
     for (const item of dialogs.slice(index)) {
       item.remove();
-      item.remove = register(item.id, item.dismiss);
+      item.remove = register(item.id, item.dismiss, () => item.node.isConnected);
     }
     sync();
     focusInside(dialogs[dialogs.length - 1].node);

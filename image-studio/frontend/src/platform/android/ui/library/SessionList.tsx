@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { Archive, KeyRound, LayoutGrid, Palette, Pencil, Pin, Settings } from "lucide-react";
+import { Archive, Bot, Grid2x2, KeyRound, LayoutGrid, Palette, Pencil, Pin, Settings } from "lucide-react";
 import { Modal } from "../../../../components/common/Modal";
 import { useStudioStore } from "../../../../state/studioStore";
 import { useChat, type Chat } from "../contracts";
 import { newSession } from "../ChatHeader";
 import logo from "../brand-icon.png";
 import { dayLabel, Thumbnail, usePress, useSummary } from "./filters";
-import { AppearanceSettings } from "./AppearanceSettings";
+import { openAppearancePage, openSettingsPage } from "../settings/pages";
+import { openAgentSetup } from "../agent/AgentSetup";
+import { openImageServiceSetup } from "../agent/ImageServiceSetup";
+import { isImageServiceConfigured } from "../setup/setupState";
+import { pickAIProfile, aiTextModelOf } from "../../../../lib/profiles";
+import { agentVerified } from "../../../../state/androidAgent";
+import type { SessionMode } from "../../../../types/domain";
+
 
 type Session = Chat["sessions"][number];
 
@@ -56,6 +63,9 @@ function SessionRow({ session, options }: { session: Session; options: () => voi
         <small>{running ? <><i className="isc-run" />正在画…</> : time}</small>
       </span>
       {session.pinned && <Pin size={16} />}
+      <em className="isc-kind" aria-label={session.mode === "bench" ? "工作台" : "助手"}>
+        {session.mode === "bench" ? <Grid2x2 size={13} strokeWidth={2} /> : <Bot size={13} strokeWidth={2} />}
+      </em>
     </button>
   );
 }
@@ -65,7 +75,7 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
   const { chat, nav } = context;
   const profile = useStudioStore((s) => s.profiles.find((p) => p.id === s.activeProfileId));
   const configured = useStudioStore((s) => !!s.apiKey.trim());
-  const [appearance, setAppearance] = useState(false);
+  const agentProfile = useStudioStore((s) => agentVerified(s) ? pickAIProfile(s.profiles, s.aiProfileId, s.activeProfileId) : null);
   const [editing, setEditing] = useState<Session>();
   const [title, setTitle] = useState("");
   const result = useSummary(chat);
@@ -93,16 +103,17 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
         <img src={logo} alt="" />
         <b>Image Studio</b>
       </div>
+      <ModeSwitch />
       <button
         type="button"
         className="isc-btn isc-new"
         data-tone="solid"
-        aria-label="画一张新的"
+        aria-label={chat.mode === "bench" ? "新建画布" : "新对话"}
         disabled={chat.busy}
         onClick={() => newSession(context)}
       >
         <Pencil size={16} />
-        <span>画一张新的</span>
+        <span>{chat.mode === "bench" ? "新建画布" : "新对话"}</span>
       </button>
       <button type="button" className="isc-entry" aria-label="我的作品" onClick={() => gallery("all")}>
         <LayoutGrid size={20} strokeWidth={1.75} />
@@ -127,7 +138,7 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
         ))}
       </div>
       <footer>
-        <button type="button" className="isc-entry" aria-label="外观" onClick={() => setAppearance(true)}>
+        <button type="button" className="isc-entry" aria-label="外观" onClick={() => { closeDrawer(); openAppearancePage(); }}>
           <Palette size={20} strokeWidth={1.75} />
           <span>外观</span>
         </button>
@@ -141,7 +152,7 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
           aria-label="画图服务"
           onClick={() => {
             closeDrawer();
-            useStudioStore.getState().openUpstreamConfig("app");
+            openImageServiceSetup();
           }}
         >
           <KeyRound size={20} strokeWidth={1.75} />
@@ -154,17 +165,29 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
         <button
           type="button"
           className="isc-entry"
-          aria-label="设置"
+          aria-label="助手服务"
           onClick={() => {
             closeDrawer();
-            useStudioStore.getState().openSettings();
+            openAgentSetup();
           }}
+        >
+          <Bot size={20} strokeWidth={1.75} />
+          <span>助手服务</span>
+          <small className="isc-status-ok">
+            <i className="isc-dot" data-on={!!agentProfile} />
+            {agentProfile ? aiTextModelOf(agentProfile) : "未连接"}
+          </small>
+        </button>
+        <button
+          type="button"
+          className="isc-entry"
+          aria-label="设置"
+          onClick={() => { closeDrawer(); openSettingsPage(); }}
         >
           <Settings size={20} strokeWidth={1.75} />
           <span>设置</span>
         </button>
       </footer>
-      {appearance && <AppearanceSettings onClose={() => setAppearance(false)} />}
       {editing && (
         <Modal open title="管理对话" onClose={close} backdropClassName="isc-library-sheet">
           <form
@@ -203,6 +226,50 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
           </form>
         </Modal>
       )}
+    </div>
+  );
+}
+
+const MODES: { mode: SessionMode; title: string; note: string; Icon: typeof Bot }[] = [
+  { mode: "agent", title: "助手", note: "聊着画，记得前面说的", Icon: Bot },
+  { mode: "bench", title: "工作台", note: "画布、蒙版、参数全在", Icon: Grid2x2 },
+];
+
+// Decides the mode of the next new session. Switching also opens a fresh
+// session in that mode unless the current one already matches.
+function ModeSwitch() {
+  const context = useChat();
+  const { chat } = context;
+  const configured = useStudioStore(isImageServiceConfigured);
+  const agentReady = useStudioStore(agentVerified);
+  async function choose(mode: SessionMode) {
+    if (chat.busy) return;
+    if (mode === "agent" && configured && !agentReady) {
+      openAgentSetup();
+      return;
+    }
+    chat.setMode(mode);
+    if (chat.currentMode() !== mode) await newSession(context);
+  }
+  return (
+    <div className="isc-modes" role="radiogroup" aria-label="模式">
+      {MODES.map(({ mode, title, note, Icon }) => (
+        <button
+          key={mode}
+          type="button"
+          role="radio"
+          aria-checked={chat.mode === mode}
+          aria-label={title}
+          disabled={chat.busy}
+          onClick={() => void choose(mode)}
+        >
+          <Icon size={16} strokeWidth={1.85} />
+          <span>
+            <b>{title}</b>
+            <small>{note}</small>
+          </span>
+        </button>
+      ))}
     </div>
   );
 }

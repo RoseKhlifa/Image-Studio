@@ -5,7 +5,7 @@ import { useStudioStore } from "../../../../state/studioStore";
 import { useThemeColor } from "../useThemeColor";
 import { THEME_COLORS, applyThemeColor, resolveThemeColor } from "../themeColors";
 import logo from "../brand-icon.png";
-import cat from "../samples/cat-sq.jpg";
+import cat from "../samples/scene-pet.jpg";
 import "./library.css";
 
 export function AppearanceSettings({ onClose }: { onClose: () => void }) {

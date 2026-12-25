@@ -26,6 +26,17 @@ async function loadComposer() {
       plugins: [{
         name: "composer-fixture",
         setup(builder) {
+          builder.onLoad({ filter: /\/ImageServiceSetup\.tsx$/ }, () => ({ contents: `
+            import {state} from "../../../../state/studioStore";
+            export const ImageServiceSetup = () => null;
+            export const openImageServiceSetup = () => state.onOpenSetup?.();
+          ` }));
+          builder.onLoad({ filter: /\/androidAgent\.ts$/ }, () => ({ contents: `
+            import {state} from "./studioStore";
+            export const useAgent = Object.assign(fn=>fn({}),{setState(){}});
+            export const cancelAgent=()=>{}, shareImages=()=>true, drawIntent=()=>{};
+            export const understand = text => state.onUnderstand(text);
+          ` }));
           builder.onLoad({ filter: /\/studioStore\.ts$/ }, () => ({ contents: `
             export const state = {};
             export const useStudioStore = Object.assign(fn => fn(state), {getState: () => state});
@@ -58,7 +69,7 @@ function fixture(t) {
   const calls = [];
   const record = name => (...args) => calls.push([name, ...args]);
   Object.assign(state, {
-    sources: [], prompt: "", profiles: [], activeProfileId: "p", isInferringPrompt: false,
+    onUnderstand: record("understand"), onOpenSetup: record("setup"), sources: [], prompt: "", profiles: [], activeProfileId: "p", apiKey: "", isInferringPrompt: false,
     isOptimizingPrompt: false, activeWorkspaceId: "a", pushToast: record("toast"),
     optimizePrompt: record("optimize"), selectSourceImage: record("legacy"),
     clearSources: record("clear"), removeSource: record("remove"), reorderSources: record("move"),
@@ -83,6 +94,9 @@ function fixture(t) {
 
 test("empty, composing and running drafts cannot send", t => {
   const { calls, chat, input, button, click, render } = fixture(t);
+  state.profiles = [{ id: "p", baseURL: "https://example.test" }];
+  state.apiKey = "sk-test";
+  render();
   assert.equal(button("发送").disabled, true);
   state.prompt = "山谷";
   render();
@@ -102,7 +116,7 @@ test("empty, composing and running drafts cannot send", t => {
   chat.running.clear();
   render();
   click("发送");
-  assert.deepEqual(calls, [["send"]]);
+  assert.deepEqual(calls, [["understand", "山谷"]]);
 });
 
 test("reference tray supports paste, remove, clear, preview and promotion", t => {
@@ -158,4 +172,14 @@ test("AI needs a profile and cannot overlap optimization or inference", t => {
   render();
   click("帮我写");
   assert.deepEqual(calls, [["optimize"]]);
+});
+
+test("unconfigured composer shows banner and opens setup on send without submitting", t => {
+  const { calls, click, render } = fixture(t);
+  state.prompt = "一只戴帽子的橘猫";
+  render();
+  click("去连接");
+  click("发送");
+  assert.deepEqual(calls, [["setup"], ["setup"]]);
+  assert.equal(state.prompt, "一只戴帽子的橘猫");
 });

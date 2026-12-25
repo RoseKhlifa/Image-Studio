@@ -210,12 +210,28 @@ export interface ChatSession {
   updatedAt: number;
   coverItemId?: string;
   pinned?: boolean;
+  // 助手（读上下文、理解后再画）或工作台（画布、蒙版、参数）。创建时定下，之后不变；
+  // 旧会话没有这个字段，按助手处理。
+  mode?: SessionMode;
+}
+
+export type SessionMode = "agent" | "bench";
+
+// 助手模式下，这张图是怎么从用户的话理解出来的。旧记录没有。
+export interface AgentNote {
+  summary: string;       // 「我理解为」那一句
+  base?: string;         // 基于哪张图（历史 id）；新画时为空
+  tags?: string[];       // 卡片上的标签，比如「9:16 · 壁纸」「沿用：水彩风」
+  suggestions?: string[];
 }
 
 export interface HistoryItem {
   sessionId?: string;
   turnId?: string;
   parentItemId?: string;
+  // 助手模式：用户的原话（prompt 是理解后发给画图模型的完整提示词）和理解结果。
+  userText?: string;
+  agent?: AgentNote;
   id: string;
   imageId?: string;
   previewUrl?: string;

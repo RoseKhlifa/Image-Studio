@@ -1,6 +1,6 @@
 import { createElement, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { Image } from "lucide-react";
-import { historyFullSrc, historyPreviewSrc, useBlobURL } from "../../../../lib/images";
+import { ThumbnailImage } from "../ThumbnailImage";
 import type { HistoryItem } from "../../../../types/domain";
 import type { Chat } from "../contracts";
 import "./library.css";
@@ -41,10 +41,8 @@ export function useSummary({ query, revision }: Chat, sessionId?: string) {
 }
 
 export function Thumbnail({ item }: { item?: HistoryItem }) {
-  const url = useBlobURL(item?.previewBlob ?? item?.imageBlob ?? null, item?.imageB64 ?? null);
-  const src = historyPreviewSrc(item, url) || historyFullSrc(item, url);
-  return src
-    ? createElement("img", { src, alt: "", loading: "lazy", draggable: false })
+  return item && (item.previewUrl || item.previewBlob || item.imageBlob || item.imageB64 || item.fullUrl || item.imageId)
+    ? createElement(ThumbnailImage, { item })
     : createElement(Image, { size: 20 });
 }
 

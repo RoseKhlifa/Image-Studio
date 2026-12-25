@@ -230,7 +230,7 @@ export function AppUpdateModal() {
           </p>
         )}
 
-        {actions && <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
+        {actions && <div className="app-update-actions flex flex-wrap items-center justify-end gap-2">{actions}</div>}
       </div>
     </Modal>
   );
