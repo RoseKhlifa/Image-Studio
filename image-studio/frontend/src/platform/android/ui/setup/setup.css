@@ -1,0 +1,85 @@
+/* First-run skip action and unconfigured service banner (Android chat UI). */
+
+html[data-android-ui="chat"] .isc-setup-skip {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 20px;
+  margin-top: -6px;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--isc-text-2);
+  font-size: 0.9375em;
+  font-weight: 550;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s var(--isc-ease), color 0.15s var(--isc-ease);
+}
+html[data-android-ui="chat"] .isc-setup-skip:active {
+  background: var(--isc-surface-2);
+  color: var(--isc-text);
+}
+html[data-android-ui="chat"] .isc-setup-skip:disabled {
+  opacity: 0.5;
+}
+
+html[data-android-ui="chat"] .isc-setup-banner {
+  max-width: 680px;
+  margin: 0 auto 8px;
+  padding: 6px 6px 6px 14px;
+  border-radius: var(--isc-r-lg);
+  background: var(--isc-t-soft);
+  box-shadow: inset 0 0 0 1px var(--isc-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+html[data-android-ui="chat"] .isc-setup-banner[data-variant="bench"] {
+  flex: none;
+  max-width: none;
+  margin: 8px 12px -2px;
+}
+html[data-android-ui="chat"] .isc-bench[data-tablet="true"] .isc-setup-banner[data-variant="bench"] {
+  margin: 8px 0 -2px;
+}
+html[data-android-ui="chat"] .isc-setup-banner-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.4;
+  color: var(--isc-text);
+}
+html[data-android-ui="chat"] .isc-setup-banner-text svg {
+  flex: none;
+  color: var(--isc-t-ink);
+}
+html[data-android-ui="chat"] .isc-setup-banner-btn {
+  flex: none;
+  height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 19px;
+  background: var(--isc-t);
+  color: var(--isc-t-on);
+  font-size: 13.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s var(--isc-ease), opacity 0.15s;
+}
+html[data-android-ui="chat"] .isc-setup-banner-btn:active {
+  transform: scale(0.97);
+}
+@media (max-height: 540px) {
+  html[data-android-ui="chat"] .isc-setup-banner[data-variant="bench"] {
+    margin: 6px 12px 0;
+  }
+}

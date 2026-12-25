@@ -1,4 +1,7 @@
 import { AgentPanel } from "../agent/ThinkCard";
+import { openImageServiceSetup } from "../agent/ImageServiceSetup";
+import { SetupBanner } from "../setup/SetupBanner";
+import { isImageServiceConfigured } from "../setup/setupState";
 import { cancelAgent, understand, useAgent } from "../../../../state/androidAgent";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, Camera, Images, ListPlus, Pencil, ScanSearch, Sparkles } from "lucide-react";
@@ -41,13 +44,21 @@ function SessionComposer({ chips }: { chips: ReactNode }) {
   const locked = thinking || chat.busy || isRunning || chat.running.has(chat.current) || picking
     || isOptimizingPrompt || isInferringPrompt;
   const disabled = locked || composing || !prompt.trim();
+  function submit() {
+    if (disabled) return;
+    if (!isImageServiceConfigured(useStudioStore.getState())) {
+      openImageServiceSetup();
+      return;
+    }
+    void understand(prompt);
+  }
   useLayoutEffect(() => {
     if (typeof window === "undefined") return;
     function shortcut(event: KeyboardEvent) {
       if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.isComposing || event.defaultPrevented || nav.layer ||
           document.querySelector('[role="dialog"]')) return;
       event.preventDefault();
-      if (!disabled && !event.repeat) void understand(prompt);
+      if (!disabled && !event.repeat) submit();
     }
     window.addEventListener("keydown", shortcut, true);
     return () => window.removeEventListener("keydown", shortcut, true);
@@ -132,6 +143,7 @@ function SessionComposer({ chips }: { chips: ReactNode }) {
 
   return <div className="isc-dock">
     <AgentPanel/>
+    <SetupBanner />
     <div className="isc-composer">
       <ReferenceTray />
       <div className="isc-input">
@@ -164,7 +176,7 @@ function SessionComposer({ chips }: { chips: ReactNode }) {
             else if (!prompt.trim()) pushToast("先写下你的想法吧", "info");
           }}><Sparkles size={16} />{isOptimizingPrompt ? "在写了" : "帮我写"}</button>
         <button type="button" className="isc-send" aria-label="发送" disabled={disabled}
-          onClick={() => { if (!disabled) void understand(prompt); }}><ArrowUp size={20} strokeWidth={1.9} /></button>
+          onClick={submit}><ArrowUp size={20} strokeWidth={1.9} /></button>
       </div>
     </div>
     {menu === "add" && <Modal open onClose={close} title="添加到对话">

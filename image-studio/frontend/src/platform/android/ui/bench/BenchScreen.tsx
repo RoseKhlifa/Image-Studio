@@ -5,6 +5,8 @@ import { useStudioStore } from "../../../../state/studioStore";
 import { createImageActions } from "../../../../state/studioStore.images";
 import { useStudioFields } from "../../../../state/useStudioFields";
 import { useChat } from "../contracts";
+import { openImageServiceSetup } from "../agent/ImageServiceSetup";
+import { isImageServiceConfigured, UNCONFIGURED_STATUS_TEXT } from "../setup/setupState";
 import { useSummary } from "../library/filters";
 import { useParameters } from "../params/useParameters";
 import { useResultActions } from "../stream/Viewer";
@@ -76,13 +78,11 @@ export function BenchScreen() {
   const summary = useSummary(chat, chat.current);
   const historyCount = summary?.total ?? chat.turns.reduce((n, t) => n + (t.status !== "running" ? t.results.length : 0), 0);
 
+  const configured = useStudioStore(isImageServiceConfigured);
   const title = session?.title && session.title !== "新对话" ? session.title : "新画布";
-  const statusText = [
-    "工作台",
-    imageModelID || profile?.name || "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const statusText = !configured
+    ? UNCONFIGURED_STATUS_TEXT
+    : ["工作台", imageModelID || profile?.name || ""].filter(Boolean).join(" · ");
 
   useLayoutEffect(() => {
     activeRef.current = !chat.busy;
@@ -214,11 +214,11 @@ export function BenchScreen() {
             <button
               type="button"
               className="isc-status"
-              aria-label="切换画图服务"
+              aria-label={configured ? "切换画图服务" : "去连接画图服务"}
               disabled={chat.busy}
-              onClick={() => nav.show({ kind: "profiles" })}
+              onClick={() => (configured ? nav.show({ kind: "profiles" }) : openImageServiceSetup())}
             >
-              <i className="isc-dot" data-on={!!profile} />
+              <i className="isc-dot" data-on={configured} />
               <span>{statusText}</span>
             </button>
           </div>

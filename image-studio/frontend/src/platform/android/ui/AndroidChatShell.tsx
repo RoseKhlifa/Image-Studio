@@ -18,10 +18,12 @@ import { Conversation } from "./stream/Conversation";
 import { Actions, Viewer, useResultActions } from "./stream/Viewer";
 import { AgentSetup } from "./agent/AgentSetup";
 import { ImageServiceSetup, openImageServiceSetup } from "./agent/ImageServiceSetup";
+import { isImageServiceConfigured, markSetupCompleted, markSetupSkipped, readSetupDismissed } from "./setup/setupState";
 import { SessionList } from "./library/SessionList";
 import { useApplyThemeColor } from "./useThemeColor";
 import "./styles/tokens.css";
 import "./styles/shell.css";
+import "./setup/setup.css";
 
 const BenchScreen = lazy(() => import("./bench/BenchScreen").then(m => ({ default: m.BenchScreen })));
 const Gallery = lazy(() => import("./library/Gallery").then(m => ({ default: m.Gallery })));
@@ -89,8 +91,14 @@ function Workspace() {
   const { width, nav, chat } = context;
   const fullscreen = useStudioStore(s => s.fullscreen);
   const settingsOpen = useStudioStore(s => s.settingsOpen);
-  const configured = useStudioStore(s => !!s.apiKey.trim() &&
-    s.profiles.some(p => p.id === s.activeProfileId && p.baseURL.trim()));
+  const configured = useStudioStore(isImageServiceConfigured);
+  const [setupDismissed, setSetupDismissed] = useState(readSetupDismissed);
+  useEffect(() => {
+    if (!configured) return;
+    markSetupCompleted();
+    setSetupDismissed(true);
+  }, [configured]);
+  const showGuide = !configured && !setupDismissed;
   const { screen, layer } = nav;
   const actions = useResultActions();
   // The stream uses navigation actions, but never the overlay stack. Keep its
@@ -119,7 +127,7 @@ function Workspace() {
     return () => window.removeEventListener("keydown", shortcut);
   }, [context, configured, settingsOpen, bench]);
 
-  const showHeader = !fullscreen && !(screen.kind === "chat" && !configured) && !(screen.kind === "chat" && bench);
+  const showHeader = !fullscreen && !(screen.kind === "chat" && showGuide) && !(screen.kind === "chat" && bench);
 
   return <div className="isc-shell" data-width={fullscreen ? "compact" : width}>
     {!fullscreen && width !== "compact" && <aside className="isc-side">
@@ -132,12 +140,12 @@ function Workspace() {
           {screen.kind === "gallery" ? <Gallery scope={screen.scope} actions={actions} />
             : screen.kind === "viewer" ? <Viewer item={screen.item} />
             : screen.kind === "canvas" ? <CanvasScreen />
-            : !configured ? <Setup />
+            : showGuide ? <Setup onSkip={() => setSetupDismissed(true)} />
             : bench ? <BenchScreen />
             : conversation}
         </Suspense>
       </div>
-      {screen.kind === "chat" && configured && !bench && <Composer chips={<ParameterChips />} />}
+      {screen.kind === "chat" && !showGuide && !bench && <Composer chips={<ParameterChips />} />}
     </main>
     {layer?.kind === "drawer" && <>
       <div className="isc-scrim" onClick={nav.close} aria-hidden="true" />
@@ -162,7 +170,7 @@ const SETUP_STEPS = [
   ["保存到相册", "满意就存，不满意就接着改"],
 ] as const;
 
-export function Setup() {
+export function Setup({ onSkip }: { onSkip?: () => void }) {
   const restore = useStudioStore(s => s.restoreConfigBackup);
   const [restoring, setRestoring] = useState(false);
   return <section className="isc-setup">
@@ -184,6 +192,10 @@ export function Setup() {
       setRestoring(true);
       try { await restore(); } finally { setRestoring(false); }
     }}>{restoring ? "正在恢复…" : "我换过手机，恢复之前的设置"}</button>
+    <button type="button" className="isc-setup-skip" disabled={restoring} onClick={() => {
+      markSetupSkipped();
+      onSkip?.();
+    }}>先逛逛，稍后再连</button>
     <p className="isc-tip"><Info size={16} /><span>还没有 API Key？可以问给你提供服务的人，或者看看「使用帮助」。支持 OpenAI、Gemini、Grok 和各类中转。</span></p>
   </section>;
 }
