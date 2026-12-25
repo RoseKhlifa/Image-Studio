@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Archive, Bot, Grid2x2, KeyRound, LayoutGrid, Palette, Pencil, Pin, Settings } from "lucide-react";
 import { Modal } from "../../../../components/common/Modal";
 import { useStudioStore } from "../../../../state/studioStore";
@@ -6,7 +6,7 @@ import { useChat, type Chat } from "../contracts";
 import { newSession } from "../ChatHeader";
 import logo from "../brand-icon.png";
 import { dayLabel, Thumbnail, usePress, useSummary } from "./filters";
-import { AppearanceSettings } from "./AppearanceSettings";
+import { openAppearancePage, openSettingsPage } from "../settings/pages";
 import { openAgentSetup } from "../agent/AgentSetup";
 import { openImageServiceSetup } from "../agent/ImageServiceSetup";
 import { isImageServiceConfigured } from "../setup/setupState";
@@ -14,7 +14,6 @@ import { pickAIProfile, aiTextModelOf } from "../../../../lib/profiles";
 import { agentVerified } from "../../../../state/androidAgent";
 import type { SessionMode } from "../../../../types/domain";
 
-const ChatSettings = lazy(() => import("../settings/ChatSettings").then(m => ({ default: m.ChatSettings })));
 
 type Session = Chat["sessions"][number];
 
@@ -77,8 +76,6 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
   const profile = useStudioStore((s) => s.profiles.find((p) => p.id === s.activeProfileId));
   const configured = useStudioStore((s) => !!s.apiKey.trim());
   const agentProfile = useStudioStore((s) => agentVerified(s) ? pickAIProfile(s.profiles, s.aiProfileId, s.activeProfileId) : null);
-  const [appearance, setAppearance] = useState(false);
-  const [settings, setSettings] = useState(false);
   const [editing, setEditing] = useState<Session>();
   const [title, setTitle] = useState("");
   const result = useSummary(chat);
@@ -141,7 +138,7 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
         ))}
       </div>
       <footer>
-        <button type="button" className="isc-entry" aria-label="外观" onClick={() => setAppearance(true)}>
+        <button type="button" className="isc-entry" aria-label="外观" onClick={() => { closeDrawer(); openAppearancePage(); }}>
           <Palette size={20} strokeWidth={1.75} />
           <span>外观</span>
         </button>
@@ -185,14 +182,12 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
           type="button"
           className="isc-entry"
           aria-label="设置"
-          onClick={() => setSettings(true)}
+          onClick={() => { closeDrawer(); openSettingsPage(); }}
         >
           <Settings size={20} strokeWidth={1.75} />
           <span>设置</span>
         </button>
       </footer>
-      {appearance && <AppearanceSettings onClose={() => setAppearance(false)} />}
-      {settings && <Suspense fallback={null}><ChatSettings onClose={() => setSettings(false)} /></Suspense>}
       {editing && (
         <Modal open title="管理对话" onClose={close} backdropClassName="isc-library-sheet">
           <form

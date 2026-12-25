@@ -17,6 +17,7 @@ import { ParameterSheet } from "./params/ParameterSheet";
 import { Conversation } from "./stream/Conversation";
 import { Actions, Viewer, useResultActions } from "./stream/Viewer";
 import { AgentSetup } from "./agent/AgentSetup";
+import { SettingsPages } from "./settings/pages";
 import { ImageServiceSetup, openImageServiceSetup } from "./agent/ImageServiceSetup";
 import { isImageServiceConfigured, markSetupCompleted, markSetupSkipped, readSetupDismissed } from "./setup/setupState";
 import { SessionList } from "./library/SessionList";
@@ -157,6 +158,7 @@ function Workspace() {
     {layer?.kind === "actions" && <Actions item={layer.item} />}
     <AgentSetup />
     <ImageServiceSetup />
+    <SettingsPages />
   </div>;
 }
 

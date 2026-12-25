@@ -139,3 +139,23 @@ test("opening the viewer twice still closes with one back press", () => {
   read().back();
   assert.equal(read().screen.kind, "gallery");
 });
+
+test("a dialog that left the page without unregistering does not swallow back", () => {
+  const { read } = createStack(() => ({ fullscreen: false }));
+  read().push({ kind: "gallery", scope: "all" });
+  let alive = true;
+  read().register("settings", () => {}, () => alive);
+  alive = false;
+  assert.equal(read().back(), true);
+  assert.equal(read().screen.kind, "chat");
+});
+
+test("a page pushed after a dead dialog still closes with one back press", () => {
+  const { read } = createStack(() => ({ fullscreen: false }));
+  let alive = true;
+  read().register("settings", () => {}, () => alive);
+  alive = false;
+  read().push({ kind: "gallery", scope: "all" });
+  assert.equal(read().back(), true);
+  assert.equal(read().screen.kind, "chat");
+});

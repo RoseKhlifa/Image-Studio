@@ -45,7 +45,7 @@ async function bundleBench() {
     format: "cjs",
     platform: "node",
     packages: "external",
-    loader: { ".css": "empty", ".png": "dataurl", ".svg": "dataurl" },
+    loader: { ".css": "empty", ".png": "dataurl", ".jpg": "dataurl", ".svg": "dataurl" },
     jsx: "automatic",
     define: { "import.meta.env": JSON.stringify({ VITE_TARGET_PLATFORM: "android", VITE_ANDROID_CHAT: "1" }) },
     plugins: [
@@ -55,7 +55,7 @@ async function bundleBench() {
           builder.onResolve(
             {
               filter:
-                /\/(studioStore|context|AndroidCanvasStage|Conversation|Viewer|CanvasScreen|AgentSetup|androidAgent|SessionList|Gallery|chatBridge|LayerHost|sessions|Composer|ReferenceTray|ParameterChips|ParameterSheet|useThemeColor|useParameters|studioStore\.images|images)$/,
+                /\/(studioStore|context|AndroidCanvasStage|Conversation|Viewer|CanvasScreen|AgentSetup|androidAgent|SessionList|Gallery|chatBridge|LayerHost|sessions|Composer|ReferenceTray|ParameterChips|ParameterSheet|useThemeColor|useParameters|studioStore\.images|images|pages)$/,
             },
             (args) => {
               const name = args.path.split("/").pop();
@@ -87,7 +87,8 @@ async function bundleBench() {
                 export const useResultActions = () => fixture.actions;
               `,
               CanvasScreen: `export const CanvasScreen = () => React.createElement("canvas-screen");`,
-              AgentSetup: `export const AgentSetup = () => React.createElement("agent-setup");`,
+              AgentSetup: `export const AgentSetup = () => React.createElement("agent-setup"); export const openAgentSetup = () => {};`,
+              pages: `export const SettingsPages = () => null; export const openSettingsPage = () => {}; export const openAppearancePage = () => {};`,
               androidAgent: `export const agentVerified = () => false;`,
               SessionList: `export const SessionList = (p) => React.createElement("session-list", p);`,
               Gallery: `export const Gallery = () => React.createElement("gallery");`,

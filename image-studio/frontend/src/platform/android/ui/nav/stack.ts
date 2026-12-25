@@ -6,7 +6,7 @@ import { createBack } from "./back";
 type Entry =
   | { type: "screen"; key: number; screen: Screen }
   | { type: "layer"; key: number; layer: Layer }
-  | { type: "registered"; key: number; id: string; dismiss: () => void };
+  | { type: "registered"; key: number; id: string; dismiss: () => void; alive?: () => boolean };
 
 // Back can run several times before React renders. Always read the live stack.
 export function createStack(store = useStudioStore.getState) {
@@ -33,7 +33,14 @@ export function createStack(store = useStudioStore.getState) {
     return true;
   }
 
-  function close() {
+  // A dialog whose page is already gone must never stay on the stack: it would
+  // swallow back presses and sit above every page pushed after it.
+  function prune() {
+    entries = entries.filter(entry => entry.type !== "registered" || !entry.alive || entry.alive());
+  }
+
+  function close(): boolean {
+    prune();
     const top = entries[entries.length - 1];
     if (top.type === "screen") return false;
     // Only unmount/open=false can remove a registered dialog. Dismiss may be vetoed.
@@ -47,11 +54,13 @@ export function createStack(store = useStudioStore.getState) {
     close,
     back: createBack(close, store, pop),
     show(layer) {
+      prune();
       entries.push({ type: "layer", key: ++key, layer });
       publish();
     },
     push(screen) {
       if (screen.kind === "chat") return snapshot.home();
+      prune();
       entries = entries.filter(entry => entry.type !== "layer");
       // A double tap (or opening another image from the viewer) must not stack a
       // second copy of the same page: one back press should always leave it.
@@ -67,12 +76,13 @@ export function createStack(store = useStudioStore.getState) {
       publish();
     },
     home() {
+      prune();
       entries = entries.filter(entry => entry === root || entry.type === "registered");
       publish();
     },
-    register(id, dismiss) {
+    register(id, dismiss, alive) {
       entries = entries.filter(entry => entry.type !== "registered" || entry.id !== id);
-      const registration = { type: "registered", key: ++key, id, dismiss } as const;
+      const registration = { type: "registered", key: ++key, id, dismiss, alive } as const;
       entries.push(registration);
       return () => { entries = entries.filter(entry => entry.key !== registration.key); };
     },

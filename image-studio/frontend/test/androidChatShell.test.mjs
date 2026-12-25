@@ -34,7 +34,7 @@ async function bundle(target, flag) {
     loader: { ".css": "empty", ".png": "dataurl", ".svg": "dataurl" }, jsx: "automatic",
     define: { "import.meta.env": JSON.stringify({ VITE_TARGET_PLATFORM: target, VITE_ANDROID_CHAT: flag }) },
     plugins: [{ name: "shell-fixture", setup(builder) {
-      builder.onResolve({ filter: /\/(studioStore|context|Conversation|Viewer|CanvasScreen|BenchScreen|SessionList|Gallery|chatBridge|stack|LayerHost|sessions|Composer|ReferenceTray|ParameterChips|ParameterSheet|useThemeColor|ImageServiceSetup|AgentSetup)$/ }, args => ({ path: args.path.split("/").pop(), namespace: "mock" }));
+      builder.onResolve({ filter: /\/(studioStore|context|Conversation|Viewer|CanvasScreen|BenchScreen|SessionList|Gallery|chatBridge|stack|LayerHost|sessions|Composer|ReferenceTray|ParameterChips|ParameterSheet|useThemeColor|ImageServiceSetup|AgentSetup|pages)$/ }, args => ({ path: args.path.split("/").pop(), namespace: "mock" }));
       builder.onLoad({ filter: /.*/, namespace: "mock" }, ({ path }) => ({ contents: {
         studioStore: "export const useStudioStore = selector => selector(fixture.store)",
         context: "export const usePlatform = () => fixture.platform()",
@@ -55,6 +55,7 @@ async function bundle(target, flag) {
         useThemeColor: "export const useApplyThemeColor = () => {}",
         ImageServiceSetup: 'export const ImageServiceSetup = () => null; export const openImageServiceSetup = (id) => fixture.openImageService?.(id)',
         AgentSetup: 'export const AgentSetup = () => null; export const openAgentSetup = () => {}',
+        pages: 'export const SettingsPages = () => null; export const openSettingsPage = () => {}; export const openAppearancePage = () => {}',
       }[path] }));
     }}],
   });

@@ -10,7 +10,7 @@ export type Layer = {kind:"drawer"} | {kind:"params",section:Section}
 export type Nav = {
   screen:Screen, layer?:Layer, push:(s:Screen)=>void, show:(l:Layer)=>void,
   close:()=>void, home:()=>void, back:()=>boolean,
-  register:(id:string, dismiss:()=>void)=>()=>void
+  register:(id:string, dismiss:()=>void, alive?:()=>boolean)=>()=>void
 }
 export type Turn = {id:string, sessionId:string, prompt:string, at:number,
   status:"running"|"done"|"partial"|"failed"|"cancelled", results:HistoryItem[],
