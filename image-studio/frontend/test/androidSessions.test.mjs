@@ -54,3 +54,18 @@ test("scan v3 across page boundaries, bootstrap takes priority and archive stays
   await index.scan([], () => {});
   assert.equal(index.summaries().get("session").last.id, "216");
 });
+
+test("session mode survives a round trip and old sessions read as agent", () => {
+  const raw = JSON.stringify({ version: 1, sessions: [
+    { id: "old", title: "旧", createdAt: 1, updatedAt: 1 },
+    { id: "b", title: "工作台", createdAt: 2, updatedAt: 2, mode: "bench" },
+    { id: "x", title: "未知", createdAt: 3, updatedAt: 3, mode: "weird" },
+  ] });
+  let stored = raw;
+  globalThis.localStorage = { getItem: () => stored, setItem(_k, v) { stored = v; } };
+  const storage = metadataStorage(() => assert.fail("must not warn"));
+  const meta = storage.read();
+  assert.deepEqual(meta.sessions.map(s => s.mode), ["agent", "bench", "agent"]);
+  storage.write(meta);
+  assert.deepEqual(storage.read().sessions.map(s => s.mode), ["agent", "bench", "agent"]);
+});

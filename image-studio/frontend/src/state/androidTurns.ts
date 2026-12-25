@@ -20,6 +20,7 @@ export function mergeTurns(sessionId: string, history: HistoryItem[], live: Iter
     const id = typeof item.turnId === "string" && item.turnId.trim() || item.id;
     const turn: Turn = turns.get(id) ?? {
       id, sessionId, at: item.createdAt, prompt: item.prompt, status: "done", results: [], failures: {},
+      ...(item.userText ? { userText: item.userText } : {}), ...(item.agent ? { agent: item.agent } : {}),
     };
     turn.results.push(item);
     turns.set(id, turn);

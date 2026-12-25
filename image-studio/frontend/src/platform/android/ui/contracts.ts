@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactElement, type ReactNode } from "react";
-import type { ChatSession, HistoryItem, SourceImage } from "../../../types/domain";
+import type { AgentNote, ChatSession, HistoryItem, SessionMode, SourceImage } from "../../../types/domain";
 
 export type Width = "compact"|"medium"|"expanded"
 export type Section = "size"|"quality"|"count"|"style"|"advanced"
@@ -14,14 +14,19 @@ export type Nav = {
 }
 export type Turn = {id:string, sessionId:string, prompt:string, at:number,
   status:"running"|"done"|"partial"|"failed"|"cancelled", results:HistoryItem[],
+  userText?:string, agent?:AgentNote,
   error?:string, rawPath?:string, failures:Record<number,string>}
 export type Query = {scope:"all"|"archive"|"session",sessionId?:string,keyword:string,
   mode:"all"|"generate"|"edit",from?:number,to?:number,offset:number,limit:number}
+// What the agent understood before drawing. Bench sessions and plain sends leave it empty.
+export type SendIntent = { prompt:string, userText:string, agent:AgentNote }
 export type Chat = {
   ready:boolean, busy:boolean, current:string, sessions:ChatSession[], turns:Turn[],
+  // Mode for new sessions (drawer switch); each session keeps the mode it was created with.
+  mode:SessionMode, setMode:(mode:SessionMode)=>void, currentMode:()=>SessionMode,
   running:ReadonlySet<string>, revision:number, init:()=>Promise<void>,
   activate:(id?:string)=>Promise<boolean>, rename:(id:string,title:string)=>void,
-  pin:(id:string,value:boolean)=>void, send:()=>Promise<void>, retry:(id:string)=>Promise<void>,
+  pin:(id:string,value:boolean)=>void, send:(intent?:SendIntent)=>Promise<void>, retry:(id:string)=>Promise<void>,
   rerun:(item:HistoryItem)=>Promise<void>, attach:(item:HistoryItem)=>Promise<boolean>,
   append:(images:SourceImage[])=>void, cancel:()=>Promise<void>,
   query:(q:Query)=>Promise<{items:HistoryItem[],total:number,complete:boolean}>

@@ -1,5 +1,5 @@
 import type { HistoryItem } from "../types/domain";
-import type { Chat } from "../platform/android/ui/contracts";
+import type { Chat, SendIntent } from "../platform/android/ui/contracts";
 import { appendSourceImages } from "./studioStore.images";
 import { useStudioStore as store } from "./studioStore";
 import { genId } from "./studioStore.shared";
@@ -19,13 +19,14 @@ export function retryDraft(input: SubmitInput) {
   const fields = Object.fromEntries(creativeKeys.map(key => [key, input[key]])) as Pick<SubmitInput, typeof creativeKeys[number]>;
   return { ...fields, currentImage: input.annotations.length ? input.currentImage : null };
 }
-export type Draft = ReturnType<typeof retryDraft>;
+export type Draft = ReturnType<typeof retryDraft> & { intent?: SendIntent };
 
 export function hasEdits(state: StudioState) {
   return !!(state.maskDataURL || state.strokes.length || state.annotations.length);
 }
 
-export function captureChat(state: StudioState, draft?: Draft) {
+export function captureChat(state: StudioState, saved?: Draft) {
+  const { intent: _intent, ...draft } = saved ?? {};
   const input = { ...captureSubmitInput(state), ...draft };
   const first = input.sources[0];
   input.mode = first ? "edit" : "generate";
@@ -53,7 +54,7 @@ export function chatActions(controller: Controller) {
     return !chat.ready || chat.busy || chat.running.has(chat.current) || store.getState().isRunning;
   };
 
-  async function send(retryId?: string, item?: HistoryItem) {
+  async function send(retryId?: string, item?: HistoryItem, intent?: SendIntent) {
     if (blocked()) return;
     controller.lock(true);
     let release: (() => void) | undefined;
@@ -69,14 +70,20 @@ export function chatActions(controller: Controller) {
       const sessionId = controller.chat().current;
       const draft = retryId ? controller.retry(retryId) : undefined;
       if (retryId && !draft) return warn("找不到这次的参数，请重新发送");
+      // A retry repeats what the agent understood instead of asking it again.
+      intent ??= draft?.intent;
       if (item && hasEdits(state)) return warn("请先完成或清除画布上的编辑");
-      const input = item ? undefined : captureChat(state, draft);
+      const captured = item ? undefined : captureChat(state, draft);
+      // The agent rewrote the user's words into a full prompt; the turn and the
+      // history keep the original so the conversation reads the way it was said.
+      const input = captured && intent ? { ...captured, prompt: intent.prompt } : captured;
       const parentItemId = item ? (item.mode === "edit" ? item.parentItemId : undefined) : input?.sources[0]?.originHistoryId;
-      const chat = { sessionId, turnId: genId(), ...(parentItemId ? { parentItemId } : {}) };
+      const chat: ChatRun = { sessionId, turnId: genId(), ...(parentItemId ? { parentItemId } : {}),
+        ...(intent ? { userText: intent.userText, agent: intent.agent } : {}) };
       const run: SubmitRunOptions = {
         workspaceId, chat,
         onStarted() {
-          controller.start(chat, retryDraft(input ?? captureChat(store.getState())), workspaceId);
+          controller.start(chat, { ...retryDraft(input ?? captureChat(store.getState())), ...(intent ? { intent } : {}) }, workspaceId);
           // Like any chat, the message leaves the box once it is sent. The turn
           // keeps its own copy for retries; prompt history still records it.
           if (!item && !retryId && store.getState().activeWorkspaceId === workspaceId) {
@@ -104,7 +111,7 @@ export function chatActions(controller: Controller) {
   }
 
   return {
-    send: () => send(),
+    send: (intent?: SendIntent) => send(undefined, undefined, intent),
     retry: (id: string) => send(id),
     rerun: (item: HistoryItem) => send(undefined, item),
     append(images) {

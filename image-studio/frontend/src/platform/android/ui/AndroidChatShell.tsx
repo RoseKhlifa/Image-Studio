@@ -17,6 +17,7 @@ import { ParameterSheet } from "./params/ParameterSheet";
 import { Conversation } from "./stream/Conversation";
 import { Actions, Viewer, useResultActions } from "./stream/Viewer";
 import { CanvasScreen } from "./stream/CanvasScreen";
+import { BenchScreen } from "./bench/BenchScreen";
 import { SessionList } from "./library/SessionList";
 import { Gallery } from "./library/Gallery";
 import { useApplyThemeColor } from "./useThemeColor";
@@ -89,6 +90,8 @@ function Workspace() {
     s.profiles.some(p => p.id === s.activeProfileId && p.baseURL.trim()));
   const { screen, layer } = nav;
   const actions = useResultActions();
+  // Each session keeps the mode it was created with; re-read when the list changes.
+  const bench = useSessionMode(chat) === "bench";
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -100,13 +103,13 @@ function Workspace() {
       if (event.repeat) return;
       if (key === "w") nav.back();
       else if (key === "n") void newSession(context);
-      else if (screen.kind === "chat" && configured && !chat.busy && !chat.running.has(chat.current)) void chat.send();
+      else if (screen.kind === "chat" && configured && !bench && !chat.busy && !chat.running.has(chat.current)) void chat.send();
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, [context, configured, settingsOpen]);
+  }, [context, configured, settingsOpen, bench]);
 
-  const showHeader = !fullscreen && !(screen.kind === "chat" && !configured);
+  const showHeader = !fullscreen && !(screen.kind === "chat" && !configured) && !(screen.kind === "chat" && bench);
 
   return <div className="isc-shell" data-width={fullscreen ? "compact" : width}>
     {!fullscreen && width !== "compact" && <aside className="isc-side">
@@ -118,9 +121,11 @@ function Workspace() {
         {screen.kind === "gallery" ? <Gallery scope={screen.scope} actions={actions} />
           : screen.kind === "viewer" ? <Viewer item={screen.item} />
           : screen.kind === "canvas" ? <CanvasScreen />
-          : configured ? <Conversation /> : <Setup />}
+          : !configured ? <Setup />
+          : bench ? <BenchScreen />
+          : <Conversation />}
       </div>
-      {screen.kind === "chat" && configured && <Composer chips={<ParameterChips />} />}
+      {screen.kind === "chat" && configured && !bench && <Composer chips={<ParameterChips />} />}
     </main>
     {layer?.kind === "drawer" && <>
       <div className="isc-scrim" onClick={nav.close} aria-hidden="true" />
@@ -131,6 +136,10 @@ function Workspace() {
     {layer?.kind === "reference" && <ReferenceTray previewIndex={layer.index} />}
     {layer?.kind === "actions" && <Actions item={layer.item} />}
   </div>;
+}
+
+function useSessionMode(chat: ReturnType<typeof useChat>["chat"]) {
+  return chat.sessions.find(s => s.id === chat.current)?.mode ?? "agent";
 }
 
 const SETUP_STEPS = [

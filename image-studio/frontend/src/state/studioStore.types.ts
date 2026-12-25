@@ -65,7 +65,8 @@ export interface RunSlotState {
 
 // submit 的可选参数。队列轮到某一项时用它的快照出图，并且不再问确认
 // （入队时已经问过了）。
-export type ChatRun = { sessionId: string; turnId: string; parentItemId?: string };
+export type ChatRun = { sessionId: string; turnId: string; parentItemId?: string;
+  userText?: string; agent?: import("../types/domain").AgentNote };
 
 export interface SubmitRunOptions {
   chat?: ChatRun;

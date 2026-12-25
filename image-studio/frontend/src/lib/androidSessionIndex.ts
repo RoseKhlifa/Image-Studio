@@ -34,11 +34,12 @@ export function metadataStorage(warn: () => void) {
           if (value.version !== 1 || !Array.isArray(value.sessions)) throw Error();
           const seen = new Set<string>();
           const sessions = value.sessions.map((s: ChatSession) => {
-            const { id, title, createdAt, updatedAt, coverItemId, pinned } = s;
+            const { id, title, createdAt, updatedAt, coverItemId, pinned, mode } = s;
             if (!validId(id) || seen.has(id) || typeof title !== "string" || !Number.isFinite(createdAt)
               || !Number.isFinite(updatedAt)) throw Error();
             seen.add(id);
-            return { id, title, createdAt, updatedAt, coverItemId: validId(coverItemId) ? coverItemId : undefined, pinned: pinned === true };
+            return { id, title, createdAt, updatedAt, coverItemId: validId(coverItemId) ? coverItemId : undefined, pinned: pinned === true,
+              mode: mode === "bench" ? "bench" as const : "agent" as const };
           });
           const last = value.last;
           if (last !== undefined && (!validId(last.id) || !Number.isFinite(last.activeAt))) throw Error();
