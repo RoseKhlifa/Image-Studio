@@ -17,7 +17,7 @@ const bundle = await build({
   write: false, bundle: true, format: "cjs", platform: "node", external: ["react", "zustand"], jsx: "automatic",
   loader: { ".css": "empty", ".png": "dataurl", ".jpg": "dataurl" },
   plugins: [{ name: "conversation", setup(builder) {
-    builder.onResolve({ filter: /\/(androidAgent|studioStore|studioStore\.runtime|AndroidCanvasWorkspace|host|saveResultImage)$/ },
+    builder.onResolve({ filter: /\/(androidAgent|studioStore|studioStore\.runtime|AndroidCanvasWorkspace|host|saveResultImage|ImageServiceSetup)$/ },
       args => ({ path: args.path.split("/").pop(), namespace: "fixture" }));
     builder.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path }) => ({ contents: {
       androidAgent: `export const useAgent = Object.assign(fn=>fn({}),{setState(){}});
@@ -27,6 +27,7 @@ const bundle = await build({
       AndroidCanvasWorkspace: 'export const AndroidCanvasWorkspace = "canvas"',
       host: "export const ReadImageAsBase64 = async () => ''",
       saveResultImage: "export const saveGallery = async items => (fixture.saved = items).length",
+      ImageServiceSetup: "export const openImageServiceSetup = () => { fixture.state.setupOpened = (fixture.state.setupOpened || 0) + 1; }",
     }[path] }));
   }}],
 });
@@ -39,6 +40,7 @@ const turn = { sessionId: "one", id: "t", status: "done", prompt: "山", results
 function mount(t, value = turn, options) {
   const state = fixture.state = {
     activeWorkspaceId: "w", sources: [], setField(key, v) { state[key] = v; },
+    apiKey: "sk-test", activeProfileId: "p1", profiles: [{ id: "p1", baseURL: "https://a.test" }],
     pushToast() {}, showRawError(view) { state.raw = view; },
     runSlots: { w: { count: 4 } }, runningJobs: ["job"], jobsTotal: 4, jobsCompleted: 1,
     recentDurations: [], streamPreviews: {
@@ -115,6 +117,28 @@ test("raw failure opens the gate only on demand and retry addresses the turn", a
   assert.deepEqual(state.raw, { text: "HTTP 429", path: "/raw" });
   await click("再试一次");
   assert.equal(state.retry, turn.id);
+});
+
+test("unconfigured suggestions, rerun and retry open setup without calling the store", async t => {
+  const { state, click } = mount(t, {
+    ...turn,
+    status: "partial",
+    error: "HTTP 500",
+    agent: { summary: "山景", suggestions: ["多一片云"] },
+  });
+  state.apiKey = "";
+  state.profiles = [];
+  state.activeProfileId = "";
+  state.prompt = "保留这段提示词";
+  await click("多一片云");
+  await click("再画一次");
+  await click("再试一次");
+  assert.equal(state.setupOpened, 3);
+  assert.equal(state.sent, undefined);
+  assert.equal(state.rerun, undefined);
+  assert.equal(state.retry, undefined);
+  assert.equal(state.currentImage, undefined);
+  assert.equal(state.prompt, "保留这段提示词");
 });
 
 test("viewer ignores late loads, canvas guards the mask target and returns with draft", async t => {

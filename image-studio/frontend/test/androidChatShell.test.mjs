@@ -139,6 +139,7 @@ test("header status opens profile bottom sheet instead of native select", async 
       { id: "p2", name: "备用", imageModelID: "gpt-image-1.5", baseURL: "https://b.test" },
     ],
     activeProfileId: "p1",
+    apiKey: "sk-test",
     imageModelID: "gpt-image-2.6",
     setActiveProfile: id => calls.push(["profile", id]),
     openUpstreamConfig: source => calls.push(["config", source]),
