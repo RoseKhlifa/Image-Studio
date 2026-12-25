@@ -9,6 +9,7 @@ import { dayLabel, Thumbnail, usePress, useSummary } from "./filters";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { openAgentSetup } from "../agent/AgentSetup";
 import { pickAIProfile, aiTextModelOf } from "../../../../lib/profiles";
+import { agentVerified } from "../../../../state/androidAgent";
 import type { SessionMode } from "../../../../types/domain";
 
 type Session = Chat["sessions"][number];
@@ -71,7 +72,7 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
   const { chat, nav } = context;
   const profile = useStudioStore((s) => s.profiles.find((p) => p.id === s.activeProfileId));
   const configured = useStudioStore((s) => !!s.apiKey.trim());
-  const agentProfile = useStudioStore((s) => pickAIProfile(s.profiles, s.aiProfileId, s.activeProfileId));
+  const agentProfile = useStudioStore((s) => agentVerified(s) ? pickAIProfile(s.profiles, s.aiProfileId, s.activeProfileId) : null);
   const [appearance, setAppearance] = useState(false);
   const [editing, setEditing] = useState<Session>();
   const [title, setTitle] = useState("");
@@ -241,7 +242,7 @@ const MODES: { mode: SessionMode; title: string; note: string; Icon: typeof Bot 
 function ModeSwitch() {
   const context = useChat();
   const { chat } = context;
-  const agentReady = useStudioStore((s) => !!pickAIProfile(s.profiles, s.aiProfileId, s.activeProfileId));
+  const agentReady = useStudioStore(agentVerified);
   async function choose(mode: SessionMode) {
     if (chat.busy) return;
     if (mode === "agent" && !agentReady) {

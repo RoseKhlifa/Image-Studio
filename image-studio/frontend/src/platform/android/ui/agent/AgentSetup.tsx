@@ -6,7 +6,7 @@ import { requestAgentJSON } from "../../../../lib/agentTransport";
 import { cleanBaseURL } from "../../../../lib/security";
 import { GetStoredAPIKey, probeCurrentUpstream } from "../../../runtime/host";
 import { useStudioStore } from "../../../../state/studioStore";
-import { shareImages, useAgent } from "../../../../state/androidAgent";
+import { markAgentVerified, shareImages, useAgent } from "../../../../state/androidAgent";
 import { useChat } from "../contracts";
 import "./agent.css";
 
@@ -108,6 +108,7 @@ function SetupForm() {
         });
       }
       if (!(await s.setAIProfile(id))) throw new Error("助手服务未保存");
+      markAgentVerified();
       shareImages(images);
       close();
       s.pushToast("助手服务已连接", "success");

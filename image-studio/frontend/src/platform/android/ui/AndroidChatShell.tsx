@@ -18,6 +18,7 @@ import { Conversation } from "./stream/Conversation";
 import { Actions, Viewer, useResultActions } from "./stream/Viewer";
 import { CanvasScreen } from "./stream/CanvasScreen";
 import { BenchScreen } from "./bench/BenchScreen";
+import { AgentSetup } from "./agent/AgentSetup";
 import { SessionList } from "./library/SessionList";
 import { Gallery } from "./library/Gallery";
 import { useApplyThemeColor } from "./useThemeColor";
@@ -135,6 +136,7 @@ function Workspace() {
     {layer?.kind === "profiles" && <ProfileSheet />}
     {layer?.kind === "reference" && <ReferenceTray previewIndex={layer.index} />}
     {layer?.kind === "actions" && <Actions item={layer.item} />}
+    <AgentSetup />
   </div>;
 }
 

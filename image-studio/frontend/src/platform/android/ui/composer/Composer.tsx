@@ -1,4 +1,3 @@
-import { AgentSetup } from "../agent/AgentSetup";
 import { AgentPanel } from "../agent/ThinkCard";
 import { cancelAgent, understand, useAgent } from "../../../../state/androidAgent";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -131,7 +130,6 @@ function SessionComposer({ chips }: { chips: ReactNode }) {
   }
 
   return <div className="isc-dock">
-    <AgentSetup/>
     <AgentPanel/>
     <div className="isc-composer">
       <ReferenceTray />
