@@ -404,3 +404,49 @@ html[data-android-ui="chat"] .isc-work button + button svg { background: var(--i
 html[data-android-ui="chat"] .isc-work b { position: absolute; left: 6px; top: 6px; background: var(--isc-t); color: var(--isc-t-on); border-radius: 12px; padding: 4px 8px; font-size: 0.78em; }
 html[data-android-ui="chat"] .isc-library-sheet > [role="dialog"] { min-height: 0; max-width: 100%; border-radius: var(--isc-r-xl) var(--isc-r-xl) 0 0; background: var(--isc-surface); }
 html[data-android-ui="chat"] .isc-gallery-bar button:disabled { opacity: 0.45; }
+
+/* Mode switch at the top of the drawer (design v3 .modesw). */
+html[data-android-ui="chat"] .isc-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin: 0 4px 12px;
+  border-radius: 16px;
+  background: var(--isc-surface-2);
+  flex: none;
+}
+html[data-android-ui="chat"] .isc-modes button {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 9px 10px;
+  border-radius: 12px;
+  color: var(--isc-text-2);
+  text-align: left;
+  min-height: 44px;
+}
+html[data-android-ui="chat"] .isc-modes svg { margin-top: 2px; flex: none; }
+html[data-android-ui="chat"] .isc-modes b { display: block; font-size: 14px; font-weight: 650; line-height: 1.3; }
+html[data-android-ui="chat"] .isc-modes small { display: block; font-size: 11px; line-height: 1.35; color: var(--isc-text-3); margin-top: 1px; }
+html[data-android-ui="chat"] .isc-modes [aria-checked="true"] {
+  background: var(--isc-surface);
+  color: var(--isc-text);
+  box-shadow: var(--isc-shadow-sm), 0 0 0 1px var(--isc-line);
+}
+html[data-android-ui="chat"].dark .isc-modes [aria-checked="true"] { background: var(--isc-surface-3); }
+html[data-android-ui="chat"] .isc-kind {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  color: var(--isc-text-3);
+  background: var(--isc-surface-2);
+  font-style: normal;
+}
+html[data-android-ui="chat"] .isc-session[aria-current="true"] .isc-kind { background: var(--isc-surface); }
+html[data-android-ui="chat"] .isc-library[data-variant="rail"] .isc-modes { grid-template-columns: 1fr; padding: 3px; margin-inline: 0; }
+html[data-android-ui="chat"] .isc-library[data-variant="rail"] :is(.isc-modes span, .isc-kind) { display: none; }
+html[data-android-ui="chat"] .isc-library[data-variant="rail"] .isc-modes button { justify-content: center; padding: 10px 0; }
