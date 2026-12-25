@@ -159,3 +159,14 @@ test("stream failure with an unknown model is terminal", async (t) => {
   await assert.rejects(h.run(), /文字模型/);
   assert.equal(h.mock.mock.callCount(), 1);
 });
+
+test("「第一轮的第二张」 picks that turn's image, not the latest turn's", async () => {
+  const { numberedImage } = await import("../src/state/androidAgentRules.ts");
+  const turn = (id, n) => ({ id, results: Array.from({ length: n }, (_, i) => ({ id: id + i, prompt: id })) });
+  const turns = [turn("a", 2), turn("b", 2), turn("c", 1)];
+  assert.equal(numberedImage("回到第一轮的第二张，背景换成海边", turns).id, "a1");
+  assert.equal(numberedImage("把第2轮第1张改亮一点", turns).id, "b0");
+  assert.equal(numberedImage("第二张背景换成海边", turns).id, "b1");
+  assert.equal(numberedImage("第五轮的第一张", turns), undefined);
+  assert.equal(numberedImage("换成晚上", turns), undefined);
+});

@@ -41,10 +41,27 @@ export type Params = {
 };
 export type Manual = Partial<Record<keyof Params | "advanced", boolean>>;
 // A concrete image number is more reliable than a model copying opaque history ids.
+const DIGITS = "一二三四五六七八九";
+function count(value: string) {
+  if (/^\d+$/.test(value)) return Number(value);
+  if (value === "十") return 10;
+  if (value.startsWith("十")) return 10 + DIGITS.indexOf(value[1]) + 1;
+  if (value.endsWith("十")) return (DIGITS.indexOf(value[0]) + 1) * 10;
+  if (value.includes("十")) return (DIGITS.indexOf(value[0]) + 1) * 10 + DIGITS.indexOf(value[2]) + 1;
+  return DIGITS.indexOf(value) + 1;
+}
+// 「第一轮的第二张」 names a turn and an image; a leading 「第二张」 means the most
+// recent turn that has that many images.
 export function numberedImage(text: string, turns: Turn[]) {
+  const n = "([一二三四五六七八九十]{1,3}|\\d{1,2})";
+  const round = new RegExp("第\\s*" + n + "\\s*(?:轮|次)\\s*(?:的|里的|中的)?\\s*第\\s*" + n + "\\s*张").exec(text);
+  if (round) {
+    const turn = turns[count(round[1]) - 1];
+    return turn?.results[count(round[2]) - 1];
+  }
   const match = /^\s*(?:把|将|用|选|基于)?第\s*([一二三四1-4])\s*张/.exec(text);
   if (!match) return;
-  const number = Number(match[1]) || "一二三四".indexOf(match[1]) + 1;
+  const number = count(match[1]);
   return turns.findLast((turn) => turn.results.length >= number)?.results[number - 1];
 }
 
