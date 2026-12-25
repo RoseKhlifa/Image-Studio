@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Background of the Image Studio logo (docs/picture/image-studio-icon-2160.png). -->
+    <color name="ic_launcher_background">#FDFDFF</color>
+</resources>
