@@ -1,0 +1,111 @@
+html[data-android-ui="chat"] .isc-settings-group {
+  flex: none;
+  font: calc(15px * var(--font-scale, 1)) / 1.45 var(--isc-font);
+  color: var(--isc-text);
+}
+html[data-android-ui="chat"] .isc-settings-group h3 {
+  margin: 0 12px 6px;
+  color: var(--isc-text-2);
+  font-size: .84em;
+  font-weight: 550;
+}
+html[data-android-ui="chat"] .isc-settings-group > div {
+  background: var(--isc-surface);
+  border-radius: var(--isc-r-md);
+  box-shadow: var(--isc-shadow-sm);
+  padding-inline: 15px;
+}
+html[data-android-ui="chat"] .isc-settings-group > div > * + * {
+  border-top: 1px solid var(--isc-line);
+}
+html[data-android-ui="chat"] .isc-settings-row {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 0;
+  gap: 6px;
+  font: inherit;
+  color: inherit;
+}
+html[data-android-ui="chat"] .isc-settings-row > span:first-child { margin-right: auto; font-weight: 500; overflow-wrap: anywhere; }
+html[data-android-ui="chat"] .isc-settings-row > svg { color: var(--isc-text-3); flex: none; }
+html[data-android-ui="chat"] .isc-settings-row small {
+  display: block;
+  font-weight: 400;
+  font-size: .8em;
+  color: var(--isc-text-2);
+  margin-top: 3px;
+}
+html[data-android-ui="chat"] .isc-settings-row[data-danger="true"] { color: var(--isc-danger); }
+html[data-android-ui="chat"] .isc-settings-value {
+  color: var(--isc-text-2);
+  max-width: 71%;
+  font-size: .88em;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+html[data-android-ui="chat"] .isc-settings-value b {
+  padding: 4px 8px;
+  background: var(--isc-surface-2);
+  border-radius: var(--isc-r-xs);
+  font-weight: 550;
+}
+html[data-android-ui="chat"] .isc-settings-switch {
+  flex: none;
+  display: flex;
+  width: 42px;
+  height: 25px;
+  padding: 3px;
+  border-radius: 14px;
+  background: var(--isc-line-strong);
+}
+html[data-android-ui="chat"] .isc-settings-switch::before {
+  content: "";
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--isc-surface);
+  box-shadow: var(--isc-shadow-sm);
+}
+html[data-android-ui="chat"] [aria-checked="true"] > .isc-settings-switch { background: var(--isc-t); justify-content: flex-end; }
+html[data-android-ui="chat"] [aria-checked="true"] > .isc-settings-switch::before { background: var(--isc-t-on); }
+html[data-android-ui="chat"] .isc-settings-retry { position: relative; }
+html[data-android-ui="chat"] .isc-settings-retry [aria-checked="true"] > span { padding-right: 116px; }
+html[data-android-ui="chat"] .isc-settings-retry .isc-settings-options {
+  position: absolute;
+  right: 54px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+html[data-android-ui="chat"] .isc-settings-options {
+  display: flex;
+  flex: none;
+  align-items: center;
+  background: var(--isc-surface-2);
+  border-radius: var(--isc-r-sm);
+  font-size: .88em;
+}
+html[data-android-ui="chat"] .isc-settings-options button {
+  display: grid;
+  place-items: center;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0 8px;
+  border-radius: var(--isc-r-sm);
+}
+html[data-android-ui="chat"] .isc-settings-options [aria-pressed="true"] { background: var(--isc-t-soft); color: var(--isc-t-ink); font-weight: 650; }
+html[data-android-ui="chat"] .isc-settings-group button:disabled { opacity: .42; }
+html[data-android-ui="chat"] .isc-settings-group button:active { opacity: .65; }
+html[data-android-ui="chat"] .isc-settings-group input.isc-settings-url {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 10px;
+  border: none;
+  border-radius: var(--isc-r-xs);
+  background: var(--isc-surface-2);
+  color: var(--isc-text);
+}
+html[data-android-ui="chat"] .isc-settings-sheet .isc-settings-body { padding: 0 4px 14px; }
+html[data-android-ui="chat"] .isc-settings-body .isc-settings-group > div { box-shadow: none; }
