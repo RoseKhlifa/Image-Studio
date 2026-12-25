@@ -34,13 +34,14 @@ async function bundle(target, flag) {
     loader: { ".css": "empty", ".png": "dataurl", ".svg": "dataurl" }, jsx: "automatic",
     define: { "import.meta.env": JSON.stringify({ VITE_TARGET_PLATFORM: target, VITE_ANDROID_CHAT: flag }) },
     plugins: [{ name: "shell-fixture", setup(builder) {
-      builder.onResolve({ filter: /\/(studioStore|context|Conversation|Viewer|CanvasScreen|SessionList|Gallery|chatBridge|stack|LayerHost|sessions|Composer|ReferenceTray|ParameterChips|ParameterSheet|useThemeColor)$/ }, args => ({ path: args.path.split("/").pop(), namespace: "mock" }));
+      builder.onResolve({ filter: /\/(studioStore|context|Conversation|Viewer|CanvasScreen|BenchScreen|SessionList|Gallery|chatBridge|stack|LayerHost|sessions|Composer|ReferenceTray|ParameterChips|ParameterSheet|useThemeColor)$/ }, args => ({ path: args.path.split("/").pop(), namespace: "mock" }));
       builder.onLoad({ filter: /.*/, namespace: "mock" }, ({ path }) => ({ contents: {
         studioStore: "export const useStudioStore = selector => selector(fixture.store)",
         context: "export const usePlatform = () => fixture.platform()",
         Conversation: 'export const Conversation = "conversation"',
         Viewer: 'export const Viewer = "viewer", Actions = "actions", useResultActions = () => ({})',
         CanvasScreen: 'export const CanvasScreen = "canvas"',
+        BenchScreen: 'export const BenchScreen = "bench"',
         SessionList: "export const SessionList = p => p.variant",
         Gallery: 'export const Gallery = "gallery"',
         sessions: "export const useSessions = () => fixture.chat",
