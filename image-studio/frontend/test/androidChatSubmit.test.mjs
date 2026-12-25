@@ -94,6 +94,14 @@ test("empty tray generates, background fallback stays in its session, legacy sub
   assert.equal(requests[0].imagePaths?.length ?? 0, 0);
   assert.doesNotMatch(JSON.stringify([requests, state().lastPayload]), /sessionId|turnId|parentItemId/);
   assert.equal(chat().sessions[0].title, "user title");
+  await Promise.resolve();
+  const turns = chat().turns;
+  const id = requests[0].requestedJobId;
+  emit("progress:" + id, { elapsed: 1 });
+  emit("log:" + id, "receiving");
+  store.setState({ streamPreviews: { [id]: { jobId: id, previewUrl: "/live" } } });
+  await Promise.resolve();
+  assert.equal(chat().turns, turns, "live status must not rebuild conversation history");
   await chat().activate();
   const b = chat().current;
   assert.notEqual(a,b);

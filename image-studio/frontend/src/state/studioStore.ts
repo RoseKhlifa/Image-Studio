@@ -1,3 +1,4 @@
+import { streamUpdates } from "../lib/streamUpdates.ts";
 import { mergeHistoryItems } from "../lib/history";
 import { createFailureAlertGate } from "../lib/failureAlert";
 import { cleanReferencePaths } from "../lib/historyReferences";
@@ -3421,7 +3422,17 @@ async function launchOneJob(
   let offPreview = () => {};
   let offResult = () => {};
   let offError = () => {};
-  const cleanup = () => { offProgress(); offLog(); offPreview(); offResult(); offError(); };
+  function publishStatus(patch: WorkspacePatch) {
+    // Cancellation can unregister the event handlers while a timer is pending.
+    if (!store.getState().runningJobMeta[jobId]) return;
+    store.setState((state) => ({
+      workspaces: patchWorkspaceRuntime(state.workspaces, snapshot.workspaceId, patch),
+      ...(state.activeWorkspaceId === snapshot.workspaceId ? activeRuntimePatch(patch) : {}),
+    } as Partial<StudioState>));
+  }
+  const updates = snapshot.chat ? streamUpdates(publishStatus) : undefined;
+  const status = updates?.push ?? publishStatus;
+  const cleanup = () => { updates?.flush(); offProgress(); offLog(); offPreview(); offResult(); offError(); };
   let settled = false;
   const settle = (status: "success" | "error") => {
     if (settled) return;
@@ -3476,19 +3487,11 @@ async function launchOneJob(
     };
 
     offProgress = EventsOn(`progress:${jobId}`, (p: ProgressInfo) => {
-      const patch: WorkspacePatch = { progress: p };
-      store.setState((state) => ({
-        workspaces: patchWorkspaceRuntime(state.workspaces, snapshot.workspaceId, patch),
-        ...(state.activeWorkspaceId === snapshot.workspaceId ? activeRuntimePatch(patch) : {}),
-      } as Partial<StudioState>));
+      status({ progress: p });
     });
     offLog = EventsOn(`log:${jobId}`, (line: string) => {
       runTracker.onLog(line);
-      const patch: WorkspacePatch = { lastLogLine: line };
-      store.setState((state) => ({
-        workspaces: patchWorkspaceRuntime(state.workspaces, snapshot.workspaceId, patch),
-        ...(state.activeWorkspaceId === snapshot.workspaceId ? activeRuntimePatch(patch) : {}),
-      } as Partial<StudioState>));
+      status({ lastLogLine: line });
     });
     if (!payload.disablePreview) {
       offPreview = EventsOn(`preview:${jobId}`, (preview: StreamPreviewPayload) => {

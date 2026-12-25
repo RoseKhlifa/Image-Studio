@@ -5,7 +5,6 @@ import { metadataStorage, resumeId, SessionIndex, titleFor, type Metadata } from
 import { useStudioStore as store } from "./studioStore";
 import { genId } from "./studioStore.shared";
 import type { StudioState } from "./studioStore.types";
-import { streamPreviewItemsFromPreviews } from "./studioStore.streamPreview";
 import { workspaceRuntimeFromState } from "./workspaceRuntime";
 import { chatActions, type Draft } from "./androidChatActions";
 import { mergeTurns } from "./androidTurns";
@@ -219,12 +218,8 @@ export const useSessions = create<Chat>((set, get) => {
     const state = store.getState();
     for (const [workspace, turn] of running) {
       const runtime = workspaceRuntimeFromState(state, workspace);
-      const draft = retries.get(turn.id)!;
       const failures = { ...turn.failures, ...state.runSlots[workspace]?.failures };
-      const results = runtime.isRunning ? streamPreviewItemsFromPreviews(runtime.streamPreviews, {
-        ...draft, workspaceId: workspace, mode: draft.sources.length ? "edit" : "generate",
-      }) : [];
-      const next = { ...turn, results, failures, error: runtime.errorMessage ?? undefined, rawPath: runtime.errorRawPath ?? undefined };
+      const next = { ...turn, failures, error: runtime.errorMessage ?? undefined, rawPath: runtime.errorRawPath ?? undefined };
       if (runtime.isRunning) running.set(workspace, next);
       else {
         running.delete(workspace);
@@ -261,7 +256,15 @@ export const useSessions = create<Chat>((set, get) => {
       || state.negativePrompt !== prev.negativePrompt || state.size !== prev.size || state.quality !== prev.quality
       || state.sources !== prev.sources || state.maskDataURL !== prev.maskDataURL
       || state.annotations !== prev.annotations || state.strokes !== prev.strokes)) touch(true);
-    if (running.size && !scheduled) {
+    // Running and BenchStage subscribe directly to previews and progress.
+    // Only changes to the persisted turn outcome need a session-wide update.
+    if (running.size && !scheduled && [...running.keys()].some(workspace => {
+      const before = workspaceRuntimeFromState(prev, workspace);
+      const after = workspaceRuntimeFromState(state, workspace);
+      return before.isRunning !== after.isRunning
+        || before.errorMessage !== after.errorMessage || before.errorRawPath !== after.errorRawPath
+        || prev.runSlots[workspace]?.failures !== state.runSlots[workspace]?.failures;
+    })) {
       scheduled = true;
       queueMicrotask(observeRuns);
     }
