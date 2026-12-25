@@ -29,8 +29,8 @@ const imageKey = "gptcodex.android.agent.images";
 const verifiedKey = "gptcodex.android.agent.verified";
 type ProfileState = Pick<ReturnType<typeof studio.getState>, "profiles" | "aiProfileId" | "activeProfileId">;
 function verifiedId(state: ProfileState) {
-  const profile = pickAIProfile(state.profiles, state.aiProfileId, state.activeProfileId);
-  return profile?.baseURL.trim() ? profile.id + "\n" + aiTextModelOf(profile) : "";
+  const profile = pickAIProfile(state.profiles ?? [], state.aiProfileId ?? "", state.activeProfileId ?? "");
+  return profile?.baseURL?.trim() ? profile.id + "\n" + aiTextModelOf({ textModelID: profile.textModelID ?? "" }) : "";
 }
 export function agentVerified(state: ProfileState) {
   const id = verifiedId(state);

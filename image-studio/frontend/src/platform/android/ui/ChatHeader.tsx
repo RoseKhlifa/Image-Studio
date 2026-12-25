@@ -1,6 +1,7 @@
 import { AlignLeft, Check, ChevronLeft, ChevronRight, KeyRound, Pencil, X } from "lucide-react";
 import { useStudioStore } from "../../../state/studioStore";
 import { useChat } from "./contracts";
+import { agentVerified } from "../../../state/androidAgent";
 
 export async function newSession({ chat, nav }: ReturnType<typeof useChat>) {
   if (!chat.busy && await chat.activate()) nav.home();
@@ -20,7 +21,11 @@ export function ChatHeader() {
   const title = onChat
     ? session?.title || "新的画"
     : nav.screen.kind === "gallery" && nav.screen.scope === "archive" ? "以前的记录" : SCREEN_TITLES[nav.screen.kind];
-  const status = profile ? [model || profile.name, "已连接"].filter(Boolean).join(" · ") : "还没连上画图服务";
+  const agentReady = useStudioStore(agentVerified);
+  const agent = (session?.mode ?? "agent") === "agent";
+  const status = !profile ? "还没连上画图服务"
+    : agent ? (agentReady ? "助手 · 记得这段对话 · " + (model || profile.name) : "助手 · 还没连上助手服务")
+    : [model || profile.name, "已连接"].filter(Boolean).join(" · ");
 
   return (
     <header className="isc-header">
