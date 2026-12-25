@@ -7,6 +7,7 @@ import { newSession } from "../ChatHeader";
 import logo from "../brand-icon.png";
 import { dayLabel, Thumbnail, usePress, useSummary } from "./filters";
 import { AppearanceSettings } from "./AppearanceSettings";
+import { ChatSettings } from "../settings/ChatSettings";
 import { openAgentSetup } from "../agent/AgentSetup";
 import { openImageServiceSetup } from "../agent/ImageServiceSetup";
 import { pickAIProfile, aiTextModelOf } from "../../../../lib/profiles";
@@ -75,6 +76,7 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
   const configured = useStudioStore((s) => !!s.apiKey.trim());
   const agentProfile = useStudioStore((s) => agentVerified(s) ? pickAIProfile(s.profiles, s.aiProfileId, s.activeProfileId) : null);
   const [appearance, setAppearance] = useState(false);
+  const [settings, setSettings] = useState(false);
   const [editing, setEditing] = useState<Session>();
   const [title, setTitle] = useState("");
   const result = useSummary(chat);
@@ -181,16 +183,14 @@ export function SessionList({ variant }: { variant: "rail" | "sidebar" | "drawer
           type="button"
           className="isc-entry"
           aria-label="设置"
-          onClick={() => {
-            closeDrawer();
-            useStudioStore.getState().openSettings();
-          }}
+          onClick={() => setSettings(true)}
         >
           <Settings size={20} strokeWidth={1.75} />
           <span>设置</span>
         </button>
       </footer>
       {appearance && <AppearanceSettings onClose={() => setAppearance(false)} />}
+      {settings && <ChatSettings onClose={() => setSettings(false)} />}
       {editing && (
         <Modal open title="管理对话" onClose={close} backdropClassName="isc-library-sheet">
           <form
