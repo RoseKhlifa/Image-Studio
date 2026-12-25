@@ -1,5 +1,10 @@
 import { useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Minus, Plus } from "lucide-react";
+import {
+  Archive, BellRing, Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CloudUpload, Download, Eraser, FolderOpen,
+  Github, History as HistoryIcon, Info, KeyRound, Minus, Music, Palette, Plus, RefreshCw, RotateCcw, ShieldCheck,
+  SlidersHorizontal, Trash2, Wand2, type LucideIcon,
+} from "lucide-react";
+import logo from "../brand-icon.png";
 import { Modal } from "../../../../components/common/Modal";
 import { ReleaseHistoryModal } from "../../../../components/common/ReleaseHistoryModal";
 import { AboutImageStudioModal } from "../../../../components/panel/AboutImageStudioModal";
@@ -31,12 +36,13 @@ function Group({ title, children }: { title?: string; children: ReactNode }) {
   </section>;
 }
 
-function Row({ label, note, value, action, checked, disabled, danger, children }: {
-  label: string; note?: string; value?: ReactNode; action?: () => void;
+function Row({ icon: Icon, label, note, value, action, checked, disabled, danger, children }: {
+  icon?: LucideIcon; label: string; note?: string; value?: ReactNode; action?: () => void;
   checked?: boolean; disabled?: boolean; danger?: boolean; children?: ReactNode;
 }) {
   const toggle = checked !== undefined;
   const content = <>
+    {Icon && <em className="isc-settings-icon" aria-hidden="true"><Icon size={17} strokeWidth={1.9} /></em>}
     <span>{label}{note && <small>{note}</small>}</span>
     {value && <span className="isc-settings-value">{value}</span>}
     {children}
@@ -52,7 +58,8 @@ function Advanced() {
   const s = useStudioFields(["proxyMode", "proxyURL", "setProxyConfig", "kernelRuntimeMode", "setField"]);
   return <Group>
     <button type="button" className="isc-settings-row" aria-expanded={open} onClick={() => expand(!open)}>
-      <span>高级</span>{open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+      <em className="isc-settings-icon" aria-hidden="true"><SlidersHorizontal size={17} strokeWidth={1.9} /></em>
+      <span>高级<small>代理服务器、内核执行</small></span>{open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
     </button>
     {open && <>
       <Row label="代理服务器">
@@ -85,9 +92,9 @@ function Output() {
     scheduleCompatibilityExport(useStudioStore.getState());
   }
   return <Group title="出图">
-    <Row label="生成后保存提示" checked={!s.savePromptSuppressed} action={() => toggle("savePromptSuppressed")} />
+    <Row icon={Download} label="生成后保存提示" note="画好后问一下要不要存到相册" checked={!s.savePromptSuppressed} action={() => toggle("savePromptSuppressed")} />
     <div className="isc-settings-retry">
-      <Row label="失败自动重试" checked={s.autoRetryEnabled} action={() => toggle("autoRetryEnabled")} />
+      <Row icon={RotateCcw} label="失败自动重试" note="网络抖动或服务繁忙时自动再试" checked={s.autoRetryEnabled} action={() => toggle("autoRetryEnabled")} />
       {s.autoRetryEnabled && <div className="isc-settings-options">
         <button type="button" aria-label="减少重试次数" disabled={count <= 1}
           onClick={() => s.setField("autoRetryCount", Math.min(5, count - 1))}><Minus size={16} /></button>
@@ -96,9 +103,9 @@ function Output() {
           onClick={() => s.setField("autoRetryCount", count + 1)}><Plus size={16} /></button>
       </div>}
     </div>
-    <Row label="流式预览保护" note="高并发或大尺寸时自动关闭预览，优先保最终图"
+    <Row icon={ShieldCheck} label="流式预览保护" note="高并发或大尺寸时自动关闭预览，优先保最终图"
       checked={s.protectStreamPreview} action={() => toggle("protectStreamPreview")} />
-    <Row label="保存位置" value="系统相册 / Pictures/ImageStudio" />
+    <Row icon={FolderOpen} label="保存位置" value="相册 › ImageStudio" />
   </Group>;
 }
 
@@ -182,39 +189,49 @@ export function ChatSettings({ onClose }: { onClose: () => void }) {
       <h2>设置</h2>
     </header>
     <div className="isc-look-scroll">
+      <section className="isc-settings-hero">
+        <img src={logo} alt="" />
+        <div>
+          <b>Image Studio</b>
+          <span>v{appVersion}{latest ? " · 有新版本 v" + latest : ""}</span>
+        </div>
+        <span className="isc-settings-status" data-on={!!profile}>
+          <i />{profile ? (agent ? "画图和助手已连接" : "画图已连接") : "还没连上画图服务"}
+        </span>
+      </section>
       <Group title="服务">
-        <Row label="画图服务" value={profile?.name || "未连接"} action={() => openImageServiceSetup()} />
-        <Row label="助手服务" value={agent ? aiTextModelOf(agent) : "未连接"} action={openAgentSetup} />
+        <Row icon={KeyRound} label="画图服务" note={profile ? profile.imageModelID || "默认模型" : "填 BASE_URL 和 API Key"} value={profile?.name || "未连接"} action={() => openImageServiceSetup()} />
+        <Row icon={Bot} label="助手服务" note="助手模式用来理解你说的话" value={agent ? aiTextModelOf(agent) : "未连接"} action={openAgentSetup} />
       </Group>
       <Output />
       <Group title="提醒">
-        <Row label="任务提示音" checked={sound.enabled} action={() => s.setCompletionSoundEnabled(!sound.enabled)} />
-        {sound.enabled && <Row label="提示音" value={sound.mode === "custom" ? "自定义" : "默认"} action={() => show("提示音")} />}
+        <Row icon={BellRing} label="任务提示音" note="画好或失败时响一声" checked={sound.enabled} action={() => s.setCompletionSoundEnabled(!sound.enabled)} />
+        {sound.enabled && <Row icon={Music} label="提示音" value={sound.mode === "custom" ? "自定义" : "默认"} action={() => show("提示音")} />}
       </Group>
-      <Group><Row label="外观" value="主题色、深浅、字号" action={() => show("外观")} /></Group>
+      <Group title="外观"><Row icon={Palette} label="外观" note="主题色、深浅模式、文字大小" action={() => show("外观")} /></Group>
       <Group title="数据">
-        <Row label="本地历史" value={summary ? `${summary.total}${summary.complete ? "" : "+"} 条` : "…"} action={() => show("本地历史")} />
-        {s.configBackup.available && <Row label="配置备份" value={s.configBackup.error ? "备份失败" : undefined} action={() => show("配置备份")} />}
-        <Row label="退出时清理预览缓存" checked={s.cleanupPreviewCacheOnExit}
+        <Row icon={HistoryIcon} label="本地历史" note="导出、导入或清理旧记录" value={summary ? `${summary.total}${summary.complete ? "" : "+"} 条` : "…"} action={() => show("本地历史")} />
+        {s.configBackup.available && <Row icon={CloudUpload} label="配置备份" note="换手机时一键恢复服务配置" value={s.configBackup.error ? "备份失败" : undefined} action={() => show("配置备份")} />}
+        <Row icon={Eraser} label="退出时清理预览缓存" note="省空间，下次打开预览会慢一点" checked={s.cleanupPreviewCacheOnExit}
           action={() => void s.setCleanupPreviewCacheOnExit(!s.cleanupPreviewCacheOnExit).catch(report)} />
       </Group>
       <Advanced />
       <Group title="应用">
-        <Row label="当前版本" value={`v${appVersion}`} />
+        
         {canCheck && <>
-          <Row label={s.appUpdateChecking ? "正在检查…" : "检查更新"} disabled={s.appUpdateChecking}
+          <Row icon={RefreshCw} label={s.appUpdateChecking ? "正在检查…" : "检查更新"} disabled={s.appUpdateChecking}
             value={latest && <b>有新版本 v{latest}</b>}
             action={() => latest ? s.openAppUpdateModal() : void s.checkForAppUpdatesManually()} />
-          <Row label="自动检查更新" checked={s.autoCheckAppUpdates} action={() => s.setAutoCheckAppUpdates(!s.autoCheckAppUpdates)} />
+          <Row icon={Wand2} label="自动检查更新" checked={s.autoCheckAppUpdates} action={() => s.setAutoCheckAppUpdates(!s.autoCheckAppUpdates)} />
         </>}
-        <Row label="版本历史" action={() => canReadAppReleaseHistory() ? show("版本历史") : external(repo + "/releases")} />
-        <Row label="关于" action={() => show("关于")} />
-        <Row label="GitHub" action={() => external(repo)} />
-        <Row label="反馈" action={() => external(repo + "/issues")} />
+        <Row icon={Archive} label="版本历史" action={() => canReadAppReleaseHistory() ? show("版本历史") : external(repo + "/releases")} />
+        <Row icon={Info} label="关于" action={() => show("关于")} />
+        <Row icon={Github} label="GitHub" note="源码、问题反馈和下载" action={() => external(repo)} />
+        
       </Group>
       <Group title="危险操作">
-        <Row label="清除 API Key" danger action={() => void clear(false).catch(report)} />
-        <Row label="清空历史" danger action={() => void clear(true).catch(report)} />
+        <Row icon={KeyRound} label="清除 API Key" note="从本机移除保存的密钥" danger action={() => void clear(false).catch(report)} />
+        <Row icon={Trash2} label="清空历史" note="删除所有作品记录，无法撤销" danger action={() => void clear(true).catch(report)} />
       </Group>
     </div>
     {detail === "外观" && <AppearanceSettings onClose={close} />}

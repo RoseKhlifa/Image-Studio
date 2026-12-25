@@ -34,7 +34,7 @@ const result = await build({
     export * from "./src/state/uiConfirm";
   ` },
   bundle: true, write: false, format: "cjs", platform: "node", packages: "external", jsx: "automatic",
-  loader: { ".css": "empty" }, define: { "import.meta.env": "{}" },
+  loader: { ".css": "empty", ".png": "empty", ".jpg": "empty" }, define: { "import.meta.env": "{}" },
   plugins: [{ name: "settings", setup(builder) {
     builder.onResolve({filter: new RegExp("/(" + Object.keys(mocks).join("|") + ")$")}, args =>
       ({path: args.path.split("/").pop(), namespace:"mock"}));
@@ -74,7 +74,7 @@ function render() {
 
 test("grouped settings open both services and expose advanced controls on demand", () => {
   const { tree, click, calls } = render();
-  assert.deepEqual(tree.root.findAllByType("h3").map(n => n.children[0]), ["服务","出图","提醒","数据","应用","危险操作"]);
+  assert.deepEqual(tree.root.findAllByType("h3").map(n => n.children[0]), ["服务","出图","提醒","外观","数据","应用","危险操作"]);
   assert.equal(tree.root.findAllByProps({"aria-pressed":false}).length, 0);
   click("高级");
   assert.equal(tree.root.findAllByProps({"aria-pressed":false}).length, 5);
