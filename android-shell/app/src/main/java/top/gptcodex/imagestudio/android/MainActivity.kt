@@ -14,6 +14,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -298,6 +299,20 @@ class MainActivity : AppCompatActivity() {
         
         onBackPressedDispatcher.addCallback(this, chatBack)
         ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
+            // Edge-to-edge windows are not resized for the keyboard on Android 11+,
+            // even with adjustResize. Shrink the WebView ourselves so the page
+            // viewport ends at the top of the keyboard and focused fields stay visible.
+            val imeBottom = if (insets.isVisible(WindowInsetsCompat.Type.ime())) {
+                insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            } else {
+                0
+            }
+            (webView.layoutParams as? ViewGroup.MarginLayoutParams)?.let { params ->
+                if (params.bottomMargin != imeBottom) {
+                    params.bottomMargin = imeBottom
+                    webView.layoutParams = params
+                }
+            }
             val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val density = resources.displayMetrics.density
             val snapshot = JSONObject()
