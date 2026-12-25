@@ -7,6 +7,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -17,6 +18,8 @@ import androidx.core.content.ContextCompat
 
 class GenerationForegroundService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
+    // Some systems power Wi-Fi down for background apps; keep it up while drawing.
+    private var wifiLock: WifiManager.WifiLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -91,6 +94,22 @@ class GenerationForegroundService : Service() {
             setReferenceCounted(false)
             acquire(wakeLockTimeoutMs)
         }
+        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        @Suppress("DEPRECATION")
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+        } else {
+            WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        }
+        wifiLock = try {
+            wifi?.createWifiLock(mode, "$packageName:active-image-task")?.apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (error: RuntimeException) {
+            Log.w("ImageStudioKeepAlive", "Unable to hold Wi-Fi lock", error)
+            null
+        }
     }
 
     private fun releaseWakeLock() {
@@ -98,6 +117,10 @@ class GenerationForegroundService : Service() {
             if (lock.isHeld) lock.release()
         }
         wakeLock = null
+        wifiLock?.let { lock ->
+            if (lock.isHeld) lock.release()
+        }
+        wifiLock = null
     }
 
     companion object {

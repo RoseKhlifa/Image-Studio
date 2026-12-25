@@ -107,3 +107,14 @@ test("Android stream disconnects count as transport errors so auto-retry kicks i
   }
   assert.equal(isTransportishError(new Error("HTTP 401 invalid api key")), false);
 });
+
+test("Android background aborts count as transport errors", async () => {
+  const result = await build({
+    stdin: { resolveDir: process.cwd(), contents: 'export { isTransportishError } from "./src/platform/runtime/remote-kernel/common";' },
+    bundle: true, write: false, format: "cjs", platform: "node", packages: "external",
+    define: { "import.meta.env": "{}" },
+  });
+  const module = { exports: {} };
+  new Function("module", "exports", "require", result.outputFiles[0].text)(module, module.exports, () => ({}));
+  assert.equal(module.exports.isTransportishError(new Error("Software caused connection abort")), true);
+});

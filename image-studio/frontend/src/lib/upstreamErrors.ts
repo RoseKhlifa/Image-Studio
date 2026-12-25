@@ -149,7 +149,7 @@ const COPY: Record<UpstreamErrorKind, { title: string; hint: string; fix?: Upstr
   },
   connection_dropped: {
     title: "连接中途断开",
-    hint: "上游还没返回完连接就断了，常见于网络波动或中转站超时。再试一次。",
+    hint: "上游还没返回完连接就断了，常见于网络波动、中转站超时，或手机在后台断了网。再试一次；画图时尽量留在前台，或在系统设置里允许 Image Studio 后台运行。",
   },
   network_failed: {
     title: "连不上画图服务",
@@ -274,7 +274,7 @@ const NETWORK_RULES: Rule[] = [
   ["proxy_failed", (p) => /proxyconnect|proxy authentication required|\bsocks ?5?\b|代理连接失败|无法连接到代理/.test(p.text)],
   ["dns_failed", (p) => /no such host|dial tcp: lookup |getaddrinfo|name or service not known|server misbehaving|name resolution|nodename nor servname|unable to resolve host|unknownhostexception|no address associated with hostname|不知道这样的主机/.test(p.text)],
   ["network_unreachable", (p) => /connection refused|actively refused|积极拒绝|network is unreachable|no route to host|unreachable (?:network|host)|failed to connect to|connectexception|无法访问的(?:网络|主机)/.test(p.text)],
-  ["connection_dropped", (p) => /connection reset|forcibly closed|强迫关闭|unexpected eof|\beof\b|eofexception|unexpected end of stream|broken pipe|stream error|connection (?:was )?aborted|中止了一个已建立的连接/.test(p.text)],
+  ["connection_dropped", (p) => /connection reset|forcibly closed|强迫关闭|unexpected eof|\beof\b|eofexception|unexpected end of stream|broken pipe|stream error|connection (?:was )?aborted|connection abort|中止了一个已建立的连接/.test(p.text)],
   ["network_timeout", (p) => /deadline exceeded|client\.timeout|awaiting (?:response )?headers|tls handshake timeout|i\/o timeout|timed out|did not properly respond|没有正确答复|连接尝试失败/.test(p.text)],
   ["tls_failed", (p) => /x509|tls: |tls handshake|certificate|\bssl|first record does not look like a tls/.test(p.text)],
   ["network_failed", (p) => /failed to fetch|networkerror|err_connection|econnrefused|\btimeout\b/.test(p.text)],

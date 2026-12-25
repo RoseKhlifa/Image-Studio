@@ -119,6 +119,10 @@ export function isTransportishError(error: unknown): boolean {
     "unexpected end of stream",
     "sockettimeoutexception",
     "socketexception",
+    // Android closes sockets of apps it suspends in the background.
+    "software caused connection abort",
+    "connection abort",
+    "broken pipe",
     "gateway",
     "只返回了流式预览帧",
   ].some((marker) => message.includes(marker));
