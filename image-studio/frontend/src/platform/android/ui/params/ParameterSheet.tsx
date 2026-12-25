@@ -7,21 +7,22 @@ import { findMatchingPresetId } from "../../../../lib/presets";
 import { AndroidAdvancedSection } from "../../AndroidAdvancedSection";
 import { ANDROID_BATCH_COUNT_OPTIONS } from "../../parameters/parameterOptions";
 import { useChat, type Section } from "../contracts";
-import landscape from "../samples/mountain-2.jpg";
-import cat from "../samples/cat-sq.jpg";
-import noodles from "../samples/noodles-sq.jpg";
-import valley from "../samples/mountain-6.jpg";
+import cyberpunk from "../samples/style-cyberpunk.jpg";
+import anime from "../samples/style-anime.jpg";
+import illust from "../samples/style-illust.jpg";
+import render3d from "../samples/style-3d.jpg";
+import chinese from "../samples/style-chinese.jpg";
 import { useParameters } from "./useParameters";
 import "./params.css";
 
 const uses: Record<string, string> = { "1:1": "头像", "2:3": "竖版", "9:16": "壁纸", "3:2": "横版", "16:9": "电脑" };
 const notes: Record<string, string> = { auto: "默认", "1k": "出图快", "2k": "推荐", "4k": "超清·慢" };
 const styleThumbs: Record<string, string> = {
-  cyberpunk: landscape,
-  anime: cat,
-  illust: valley,
-  "3d": noodles,
-  chinese: landscape,
+  cyberpunk,
+  anime,
+  illust,
+  "3d": render3d,
+  chinese,
 };
 const styles = [{ id: "", label: "默认", hint: "不指定风格" }, ...STYLE_CHIPS];
 

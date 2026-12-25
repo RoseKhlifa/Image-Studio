@@ -2,10 +2,10 @@ import { useLayoutEffect, useRef } from "react";
 import { useStudioStore } from "../../../../state/studioStore";
 import { useChat } from "../contracts";
 import logo from "../brand-icon.png";
-import landscape from "../samples/mountain-2.jpg";
-import cat from "../samples/cat-sq.jpg";
-import noodles from "../samples/noodles-sq.jpg";
-import photo from "../samples/mountain-6.jpg";
+import landscape from "../samples/scene-landscape.jpg";
+import cat from "../samples/scene-pet.jpg";
+import noodles from "../samples/scene-food.jpg";
+import photo from "../samples/scene-restore.jpg";
 import { TurnCard } from "./TurnCard";
 import "./stream.css";
 
