@@ -53,6 +53,15 @@ export function createStack(store = useStudioStore.getState) {
     push(screen) {
       if (screen.kind === "chat") return snapshot.home();
       entries = entries.filter(entry => entry.type !== "layer");
+      // A double tap (or opening another image from the viewer) must not stack a
+      // second copy of the same page: one back press should always leave it.
+      const top = entries.filter(entry => entry.type === "screen").at(-1);
+      if (top && top !== root && top.screen.kind === screen.kind) {
+        top.screen = screen;
+        top.key = ++key;
+        publish();
+        return;
+      }
       const index = entries.findIndex(entry => entry.type === "registered");
       entries.splice(index < 0 ? entries.length : index, 0, { type: "screen", key: ++key, screen });
       publish();

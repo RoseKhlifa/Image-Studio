@@ -126,3 +126,16 @@ test("visual viewport and native IME use one height and no duplicate bottom inse
   assert.equal(values.get("--isc-vh"), "900px");
   cleanup();
 });
+
+test("opening the viewer twice still closes with one back press", () => {
+  const { read } = createStack(() => ({ fullscreen: false }));
+  read().push({ kind: "viewer", item: { id: "a" } });
+  read().push({ kind: "viewer", item: { id: "b" } });
+  assert.equal(read().screen.item.id, "b");
+  assert.equal(read().back(), true);
+  assert.equal(read().screen.kind, "chat");
+  read().push({ kind: "gallery", scope: "all" });
+  read().push({ kind: "viewer", item: { id: "c" } });
+  read().back();
+  assert.equal(read().screen.kind, "gallery");
+});
