@@ -102,7 +102,7 @@ export function ParameterSheet({ section }: { section: Section }) {
             const thumb = styleThumbs[id];
             return <button type="button" key={id} title={hint} aria-pressed={id === p.styleTag} onClick={() => p.setField("styleTag", id === p.styleTag ? "" : id)}>
               {thumb
-                ? <img src={thumb} alt="" />
+                ? <img decoding="async" loading="lazy" src={thumb} alt="" />
                 : <span className="isc-style-none"><X size={16} /></span>}
               {label}
             </button>;

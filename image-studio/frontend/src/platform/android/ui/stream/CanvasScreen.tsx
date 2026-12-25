@@ -1,15 +1,9 @@
 import { useState } from "react";
 import { AndroidCanvasWorkspace } from "../../canvas/AndroidCanvasWorkspace";
 import { useStudioStore } from "../../../../state/studioStore";
-import type { StudioState } from "../../../../state/studioStore.types";
+import { canvasTarget } from "./canvasTarget";
 import { useChat } from "../contracts";
 import "./stream.css";
-
-export function canvasTarget(state: StudioState) {
-  const path = state.sources[0]?.path;
-  return path && path === state.currentImage?.savedPath &&
-    (!state.maskTargetPath || state.maskTargetPath === path) ? path : null;
-}
 
 export function CanvasScreen() {
   const { nav } = useChat();

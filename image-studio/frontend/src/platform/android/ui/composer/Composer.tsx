@@ -21,13 +21,14 @@ export function Composer({ chips }: { chips: ReactNode }) {
 
 function SessionComposer({ chips }: { chips: ReactNode }) {
   const { chat, bridge, nav } = useChat();
-  const { prompt, currentImage, isRunning, isOptimizingPrompt, isInferringPrompt, errorMessage,
+  const { prompt, isRunning, isOptimizingPrompt, isInferringPrompt, errorMessage,
     setField, pushToast, optimizePrompt, inferPromptFromCanvas } = useStudioFields([
-    "prompt", "currentImage", "isRunning", "isOptimizingPrompt", "isInferringPrompt", "errorMessage",
+    "prompt", "isRunning", "isOptimizingPrompt", "isInferringPrompt", "errorMessage",
     "setField", "pushToast", "optimizePrompt", "inferPromptFromCanvas",
   ]);
   const aiReady = useStudioStore(s => !!pickAIProfile(s.profiles, s.aiProfileId, s.activeProfileId)?.baseURL.trim());
   const [menu, setMenu] = useState<"add" | "templates" | "manage" | null>(null);
+  const hasImage = useStudioStore(s => menu === "add" && !!s.currentImage);
   const [composing, setComposing] = useState(false);
   const [picking, setPicking] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -171,7 +172,7 @@ function SessionComposer({ chips }: { chips: ReactNode }) {
         <button type="button" disabled={locked} onClick={() => void attach()}><Images size={20} />从相册选图</button>
         <button type="button" onClick={() => setMenu("templates")}><ListPlus size={20} />提示词模板与历史</button>
         <button type="button" onClick={() => { close(); nav.push({ kind: "canvas" }); }}><Pencil size={20} />打开画布</button>
-        {currentImage && <button type="button" disabled={locked || !aiReady}
+        {hasImage && <button type="button" disabled={locked || !aiReady}
           onClick={() => { close(); void inferPromptFromCanvas(); }}><ScanSearch size={20} />描述画布里的图</button>}
       </div>
     </Modal>}

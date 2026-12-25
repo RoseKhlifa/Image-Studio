@@ -18,9 +18,7 @@ html[data-android-ui="chat"] .isc-bench-topbar {
   gap: 4px;
   height: calc(56px + var(--isc-inset-top, 0px));
   padding: var(--isc-inset-top, 0px) 8px 0;
-  background: var(--isc-blur-bg);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: var(--isc-bg);
   box-shadow: 0 1px 0 var(--isc-line);
   position: relative;
   z-index: 6;
@@ -32,8 +30,6 @@ html[data-android-ui="chat"] .isc-shell[data-width="expanded"] .isc-bench-topbar
   height: calc(64px + var(--isc-inset-top, 0px));
   padding: var(--isc-inset-top, 0px) 20px 0;
   background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   box-shadow: none;
 }
 
@@ -365,8 +361,6 @@ html[data-android-ui="chat"] .isc-bench-stop {
 }
 html[data-android-ui="chat"] .isc-bench-running[data-preview="true"] .isc-bench-stop {
   background: rgba(255, 255, 255, 0.2);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   color: #fff;
   box-shadow: none;
 }
@@ -386,7 +380,8 @@ html[data-android-ui="chat"] .isc-bench-running-bar i {
   display: block;
   height: 100%;
   background: var(--isc-t);
-  transition: width 0.3s var(--isc-ease);
+  transform-origin: left;
+  transition: transform 0.3s var(--isc-ease);
 }
 html[data-android-ui="chat"] .isc-bench-running[data-preview="true"] .isc-bench-running-bar i {
   background: rgba(255, 255, 255, 0.92);
@@ -895,8 +890,6 @@ html[data-android-ui="chat"] .isc-bench-tag2 {
   padding: 0 7px;
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   color: #fff;
   font-size: 10.5px;
   font-weight: 600;

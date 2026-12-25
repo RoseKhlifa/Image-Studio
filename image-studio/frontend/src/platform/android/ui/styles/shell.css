@@ -64,9 +64,7 @@ html[data-android-ui="chat"] .isc-header {
   gap: 4px;
   height: calc(56px + var(--isc-inset-top, 0px));
   padding: var(--isc-inset-top, 0px) 8px 0;
-  background: var(--isc-blur-bg);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: var(--isc-bg);
   box-shadow: 0 1px 0 var(--isc-line);
   position: relative;
   z-index: 6;
@@ -75,8 +73,6 @@ html[data-android-ui="chat"] .isc-shell[data-width="expanded"] .isc-header {
   height: calc(64px + var(--isc-inset-top, 0px));
   padding: var(--isc-inset-top, 0px) 20px 0;
   background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   box-shadow: none;
 }
 html[data-android-ui="chat"] .isc-title { flex: 1; min-width: 0; padding: 0 4px; }
