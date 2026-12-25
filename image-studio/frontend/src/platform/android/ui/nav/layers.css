@@ -72,7 +72,9 @@ html[data-android-ui="chat"] .isc-portals .app-update-dialog .liquid-primary-but
 html[data-android-ui="chat"] .isc-portals .app-update-dialog .liquid-primary-button > span {
   color: var(--isc-t-on);
 }
-html[data-android-ui="chat"] .isc-portals .app-update-dialog .app-modal-body button {
+/* Only the action row gets the 44px touch height. A blanket rule here also
+   stretched small controls such as the 中文 / English switch. */
+html[data-android-ui="chat"] .isc-portals .app-update-dialog .app-update-actions > button {
   min-height: 44px;
 }
 /* Keep WebView from reusing stale tiles when scrolling the long settings sheet. */

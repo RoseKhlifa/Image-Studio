@@ -75,7 +75,9 @@ export function ReleaseNotesLanguageToggle({
           type="button"
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
-          className="focus-ring rounded-full"
+          // A compact switch, not a touch-height button: platform rules that
+          // give dialog buttons a 44px minimum must not stretch it.
+          className="focus-ring !min-h-0 !min-w-0 rounded-full"
         >
           <span
             className={`block rounded-full px-2.5 py-0.5 text-[11.5px] ${
