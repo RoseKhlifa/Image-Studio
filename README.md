@@ -22,7 +22,7 @@
 
 [下载](#下载) · [核心特性](#核心特性) · [防超时保活](#防超时保活) · [快速开始](#快速开始) · [Image-Prompts](#配套项目-image-prompts) · [交流群](#社区与反馈) · [文档](#文档)
 
-<img src="./docs/picture/mac.png" alt="Image Studio macOS 版：按日期分组的历史记录" width="72%" />&nbsp;<img src="./docs/picture/android.jpg" alt="Image Studio Android 版：画布与参考图" width="23%" />
+<img src="./docs/picture/mac.png" alt="Image Studio macOS 版：参数面板、画布和按日期分组的历史记录" width="72%" />&nbsp;<img src="./docs/picture/android.jpg" alt="Image Studio Android 版：助手模式，会记住前面聊过的内容" width="23%" />
 
 </div>
 
