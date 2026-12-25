@@ -17,9 +17,11 @@ const bundle = await build({
   write: false, bundle: true, format: "cjs", platform: "node", external: ["react", "zustand"], jsx: "automatic",
   loader: { ".css": "empty", ".png": "dataurl", ".jpg": "dataurl" },
   plugins: [{ name: "conversation", setup(builder) {
-    builder.onResolve({ filter: /\/(studioStore|studioStore\.runtime|AndroidCanvasWorkspace|host|saveResultImage)$/ },
+    builder.onResolve({ filter: /\/(androidAgent|studioStore|studioStore\.runtime|AndroidCanvasWorkspace|host|saveResultImage)$/ },
       args => ({ path: args.path.split("/").pop(), namespace: "fixture" }));
     builder.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path }) => ({ contents: {
+      androidAgent: `export const useAgent = Object.assign(fn=>fn({}),{setState(){}});
+        export const cancelAgent=()=>{}, drawIntent=()=>{}, understand=text=>{fixture.state.sent=text};`,
       studioStore: "export const useStudioStore = Object.assign(fn => fn(fixture.state), {getState: () => fixture.state})",
       "studioStore.runtime": "export const ensureFullHistoryItem = item => fixture.load(item)",
       AndroidCanvasWorkspace: 'export const AndroidCanvasWorkspace = "canvas"',
@@ -68,7 +70,7 @@ function mount(t, value = turn, options) {
 }
 
 test("deduplication, target selection, save, rerun, more, edit and suggestions", async t => {
-  const { tree, click, state } = mount(t);
+  const { tree, click, state } = mount(t, {...turn, agent:{summary:"山景", suggestions:["多一片云"]}});
   assert.equal(tree.root.findAllByProps({ className: "isc-tile" }).length, 2);
   await click("选择第 2 张");
   await click("保存全部 2 张");
@@ -79,8 +81,8 @@ test("deduplication, target selection, save, rerun, more, edit and suggestions",
   assert.equal(state.layer.item, second);
   await click("接着改");
   assert.equal(state.currentImage, second);
-  await click("换成秋天");
-  assert.equal(state.sent, "换成秋天");
+  await click("多一片云");
+  assert.equal(state.sent, "多一片云");
   await click("查看第 2 张");
   assert.equal(state.screen.item, second);
 });

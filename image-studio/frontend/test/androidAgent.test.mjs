@@ -138,3 +138,24 @@ test("explicit second image wins over a copied liked id even after a single-imag
   const result = applyAgentRules({ ...reply, base: "liked" }, [pair, turns[1]], {}, "第二张背景换成海边");
   assert.equal(result.item.id, "second");
 });
+
+test("five retries exhaust the budget with exponential backoff and jitter", async (t) => {
+  const h = harness(t, () => {});
+  h.mock.mock.mockImplementation(() => new Response("", { status: 503 }));
+  await assert.rejects(h.run(), (e) => e instanceof AgentError && e.status === 503);
+  assert.equal(h.mock.mock.callCount(), 6);
+  assert.deepEqual(
+    h.status.map((s) => s.attempt),
+    [0, 1, 2, 3, 4, 5],
+  );
+  h.delays.forEach((delay, i) => assert.ok(delay >= 1000 * 2 ** i && delay <= 1200 * 2 ** i));
+});
+
+test("stream failure with an unknown model is terminal", async (t) => {
+  const h = harness(
+    t,
+    () => new Response('data: {"type":"response.failed","response":{"error":{"code":"model_not_found"}}}\n\n'),
+  );
+  await assert.rejects(h.run(), /文字模型/);
+  assert.equal(h.mock.mock.callCount(), 1);
+});

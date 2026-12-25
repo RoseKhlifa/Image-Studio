@@ -1,3 +1,6 @@
+import { AgentSetup } from "../agent/AgentSetup";
+import { AgentPanel } from "../agent/ThinkCard";
+import { cancelAgent, understand, useAgent } from "../../../../state/androidAgent";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, Camera, Images, ListPlus, Pencil, ScanSearch, Sparkles } from "lucide-react";
 import { Modal } from "../../../../components/common/Modal";
@@ -30,9 +33,25 @@ function SessionComposer({ chips }: { chips: ReactNode }) {
   const [picking, setPicking] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const active = useRef(false);
-  const locked = chat.busy || isRunning || chat.running.has(chat.current) || picking
+  const thinking = useAgent(s => !!s.controller);
+  useLayoutEffect(() => () => {
+    cancelAgent();
+    useAgent.setState({ manual: {} });
+  }, []);
+  const locked = thinking || chat.busy || isRunning || chat.running.has(chat.current) || picking
     || isOptimizingPrompt || isInferringPrompt;
   const disabled = locked || composing || !prompt.trim();
+  useLayoutEffect(() => {
+    if (typeof window === "undefined") return;
+    function shortcut(event: KeyboardEvent) {
+      if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.isComposing || event.defaultPrevented || nav.layer ||
+          document.querySelector('[role="dialog"]')) return;
+      event.preventDefault();
+      if (!disabled && !event.repeat) void understand(prompt);
+    }
+    window.addEventListener("keydown", shortcut, true);
+    return () => window.removeEventListener("keydown", shortcut, true);
+  }, [disabled, prompt, nav.layer]);
   const close = () => setMenu(null);
 
   useLayoutEffect(() => {
@@ -112,12 +131,14 @@ function SessionComposer({ chips }: { chips: ReactNode }) {
   }
 
   return <div className="isc-dock">
+    <AgentSetup/>
+    <AgentPanel/>
     <div className="isc-composer">
       <ReferenceTray />
       <div className="isc-input">
         <textarea ref={input} rows={1} aria-label="画面描述" placeholder="说说你想要什么画面…"
-          value={prompt} readOnly={chat.busy || isOptimizingPrompt || isInferringPrompt}
-          onChange={event => setField("prompt", event.target.value)}
+          value={prompt} readOnly={thinking || chat.busy || isOptimizingPrompt || isInferringPrompt}
+          onChange={event => { cancelAgent(); setField("prompt", event.target.value); }}
           onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
           onKeyDown={event => {
             // The shell handles Ctrl/Meta+Enter. Plain Enter inserts a newline.
@@ -144,7 +165,7 @@ function SessionComposer({ chips }: { chips: ReactNode }) {
             else if (!prompt.trim()) pushToast("先写下你的想法吧", "info");
           }}><Sparkles size={16} />{isOptimizingPrompt ? "在写了" : "帮我写"}</button>
         <button type="button" className="isc-send" aria-label="发送" disabled={disabled}
-          onClick={() => { if (!disabled) void chat.send(); }}><ArrowUp size={20} strokeWidth={1.9} /></button>
+          onClick={() => { if (!disabled) void understand(prompt); }}><ArrowUp size={20} strokeWidth={1.9} /></button>
       </div>
     </div>
     {menu === "add" && <Modal open onClose={close} title="添加到对话">

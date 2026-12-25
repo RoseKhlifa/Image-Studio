@@ -1,0 +1,172 @@
+html[data-android-ui="chat"] .isc-think {
+  border-radius: var(--isc-r-md);
+  background: var(--isc-surface);
+  box-shadow: 0 0 0 1px var(--isc-line-strong);
+  padding: 11px 13px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--isc-text);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+html[data-android-ui="chat"].dark .isc-think {
+  background: var(--isc-surface-2);
+}
+html[data-android-ui="chat"] .isc-th-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--isc-text-2);
+}
+html[data-android-ui="chat"] .isc-th-head button {
+  margin: -10px 0 -10px auto;
+  height: 38px;
+  color: var(--isc-text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--isc-line-strong);
+}
+html[data-android-ui="chat"] .isc-think p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+html[data-android-ui="chat"] .isc-th-tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+html[data-android-ui="chat"] .isc-th-tags span {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 12px;
+  background: var(--isc-surface-2);
+  color: var(--isc-text-2);
+  font-size: 12px;
+  font-weight: 550;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+html[data-android-ui="chat"].dark .isc-th-tags span {
+  background: var(--isc-surface-3);
+}
+html[data-android-ui="chat"] .isc-agent-status {
+  max-width: 680px;
+  margin: 0 auto 10px;
+  max-height: 32dvh;
+  overflow: auto;
+}
+html[data-android-ui="chat"] .isc-agent-status div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+html[data-android-ui="chat"] .isc-agent-status button {
+  min-height: 38px;
+  padding: 0 14px;
+  background: var(--isc-surface-2);
+  border-radius: 20px;
+}
+html[data-android-ui="chat"] .isc-agent-status button:first-child {
+  color: var(--isc-t-on);
+  background: var(--isc-t);
+}
+html[data-android-ui="chat"] .isc-agent-status button:only-of-type {
+  margin-left: auto;
+}
+html[data-android-ui="chat"] .isc-portals .isc-agent-sheet {
+  border-radius: 28px 28px 0 0;
+  padding: 0;
+}
+html[data-android-ui="chat"] .isc-agent-sheet .isc-agent-body {
+  padding: 8px 20px max(22px, var(--isc-inset-bottom));
+}
+html[data-android-ui="chat"] .isc-agent-body::before {
+  content: "";
+  display: block;
+  width: 36px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--isc-line-strong);
+  margin: 0 auto 18px;
+}
+html[data-android-ui="chat"] .isc-agent-body fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+html[data-android-ui="chat"] .isc-agent-body h2 {
+  font-size: 18px;
+  font-weight: 650;
+  margin: 0 0 12px;
+}
+html[data-android-ui="chat"] .isc-agent-body p {
+  font-size: 14px;
+  color: var(--isc-text-2);
+  line-height: 1.6;
+  margin: 0 0 14px;
+}
+html[data-android-ui="chat"] .isc-agent-body label {
+  font-size: 13px;
+  font-weight: 650;
+  display: block;
+  margin-bottom: 12px;
+}
+html[data-android-ui="chat"] .isc-agent-body :is(code, small) {
+  color: var(--isc-text-2);
+  font-size: 12px;
+  font-weight: 400;
+}
+html[data-android-ui="chat"] .isc-agent-body code {
+  background: var(--isc-surface-2);
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+html[data-android-ui="chat"] .isc-agent-body :is(input:not([type="checkbox"]), textarea, select, button) {
+  margin-top: 6px;
+  width: 100%;
+  display: block;
+  min-height: 46px;
+  border-radius: 14px;
+  background: var(--isc-surface-2);
+  padding: 10px 14px;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--isc-text);
+  border: 0;
+}
+html[data-android-ui="chat"] .isc-agent-body label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  margin: -5px 0 0;
+  gap: 8px;
+  color: var(--isc-text-2);
+  font-weight: 400;
+}
+html[data-android-ui="chat"] .isc-agent-body input[type="checkbox"] {
+  accent-color: var(--isc-t);
+  width: 16px;
+  height: 16px;
+}
+html[data-android-ui="chat"] .isc-portals .isc-agent-body button {
+  border-radius: 28px;
+  font-weight: 600;
+  margin-top: 10px;
+  min-height: 48px;
+}
+html[data-android-ui="chat"] .isc-agent-body button:first-of-type {
+  background: var(--isc-t);
+  color: var(--isc-t-on);
+  box-shadow: var(--isc-shadow-md);
+}
+html[data-android-ui="chat"] .isc-portals > .app-modal-backdrop:has(.isc-agent-sheet) {
+  backdrop-filter: none;
+}

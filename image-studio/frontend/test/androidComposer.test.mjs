@@ -26,6 +26,12 @@ async function loadComposer() {
       plugins: [{
         name: "composer-fixture",
         setup(builder) {
+          builder.onLoad({ filter: /\/androidAgent\.ts$/ }, () => ({ contents: `
+            import {state} from "./studioStore";
+            export const useAgent = Object.assign(fn=>fn({}),{setState(){}});
+            export const cancelAgent=()=>{}, shareImages=()=>true, drawIntent=()=>{};
+            export const understand = text => state.onUnderstand(text);
+          ` }));
           builder.onLoad({ filter: /\/studioStore\.ts$/ }, () => ({ contents: `
             export const state = {};
             export const useStudioStore = Object.assign(fn => fn(state), {getState: () => state});
@@ -58,7 +64,7 @@ function fixture(t) {
   const calls = [];
   const record = name => (...args) => calls.push([name, ...args]);
   Object.assign(state, {
-    sources: [], prompt: "", profiles: [], activeProfileId: "p", isInferringPrompt: false,
+    onUnderstand: record("understand"), sources: [], prompt: "", profiles: [], activeProfileId: "p", isInferringPrompt: false,
     isOptimizingPrompt: false, activeWorkspaceId: "a", pushToast: record("toast"),
     optimizePrompt: record("optimize"), selectSourceImage: record("legacy"),
     clearSources: record("clear"), removeSource: record("remove"), reorderSources: record("move"),
@@ -102,7 +108,7 @@ test("empty, composing and running drafts cannot send", t => {
   chat.running.clear();
   render();
   click("发送");
-  assert.deepEqual(calls, [["send"]]);
+  assert.deepEqual(calls, [["understand", "山谷"]]);
 });
 
 test("reference tray supports paste, remove, clear, preview and promotion", t => {
