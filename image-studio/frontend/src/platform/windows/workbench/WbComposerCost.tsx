@@ -12,7 +12,7 @@ import "./wb-spend.css";
 // 多渠道对比的花费在它自己的面板里显示，这里让位。
 const COST_FIELDS = [
   "profiles", "activeProfileId", "compareEnabled", "compareProfileIds", "batchCount",
-  "mode", "size", "editAutoAspectResolution", "customAspectRatios",
+  "mode", "editSourceMode", "batchProcess", "size", "editAutoAspectResolution", "customAspectRatios",
 ] as const satisfies ReadonlyArray<keyof StudioState>;
 
 export function WbComposerCost() {

@@ -154,7 +154,7 @@ function BatchGridTile({
           <img
             src={src}
             alt={item.prompt || `batch result ${index + 1}`}
-            loading="eager"
+            loading="lazy"
             decoding="async"
             draggable={false}
           />

@@ -16,7 +16,7 @@ export type RunGridInput = {
   isRunning: boolean;
   runningJobs: readonly string[];
   jobsTotal: number;
-  // 运行开始时定下的格子数(并发路数)。运行期间不变,下一次运行才重置。
+  // 已分配的格子数。批处理按源图递增，循环出图复用并发格。
   runSlotCount: number;
   failures: RunSlotFailures | undefined | null;
   // 本批已出的成品,按 createdAt 升序。

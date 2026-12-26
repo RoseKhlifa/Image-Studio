@@ -1,4 +1,7 @@
-import { BookmarkPlus, LayoutGrid, Plus, SquareDashedMousePointer, X } from "lucide-react";
+import { batchProcessEnabledFor } from "../../../state/submitInput";
+import { enterBatch, setBatchActive } from "./workbenchBatch";
+import { Flyout, MenuItem, useFlyout } from "./wbPrimitives";
+import { BookmarkPlus, ChevronDown, FolderOpen, LayoutGrid, Plus, SquareDashedMousePointer, X } from "lucide-react";
 import type { SourceImage } from "../../../types/domain";
 import { useBlobURL } from "../../../lib/images";
 import { annotationGuideNotice, countDrawableAnnotations } from "../../../lib/annotationGuide";
@@ -16,11 +19,11 @@ import "./wb-edit-inputs.css";
 // along as references. Hidden in 文生图.
 export function WbComposerSources() {
   const {
-    mode, sources, batchProcess, annotations, referenceBoardBusy,
+    mode, editSourceMode, sources, batchProcess, annotations, referenceBoardBusy,
     removeSource, selectSourceImage, viewSourceOnCanvas, compareSourceOnCanvas, openReferenceSave,
     setSourceRole, buildReferenceBoard,
   } = useStudioFields([
-    "mode", "sources", "batchProcess", "annotations", "referenceBoardBusy",
+    "mode", "editSourceMode", "sources", "batchProcess", "annotations", "referenceBoardBusy",
     "removeSource", "selectSourceImage", "viewSourceOnCanvas", "compareSourceOnCanvas", "openReferenceSave",
     "setSourceRole", "buildReferenceBoard",
   ]);
@@ -29,13 +32,22 @@ export function WbComposerSources() {
   if (mode !== "edit") return null;
 
   // Batch runs take their sources from the queue, so the tiles would be noise.
-  if (batchProcess.enabled) {
+  if (batchProcessEnabledFor({ mode, editSourceMode, batchProcess })) {
+    const { inputDir, discoveredSources } = batchProcess;
+    const folder = inputDir.split(/[\/]/).filter(Boolean).pop();
+    const previews = discoveredSources.slice(0, 6).filter((source) => source.previewUrl);
     return (
       <div className="wb-refs">
-        <span className="wb-ref-hint wb-ref-1line">
-          批处理模式，源图来自队列里的 {batchProcess.discoveredSources.length} 张图
+        {previews.length > 0 && (
+          <div className="wb-batch-previews">
+            {previews.map((source) => <img key={source.path} alt="" src={source.previewUrl} data-tip={source.name} />)}
+          </div>
+        )}
+        <span className="wb-ref-hint wb-ref-1line" data-tip={inputDir || undefined}>
+          已选 {discoveredSources.length} 张图片{folder && ` · ${folder}`}
         </span>
         <button type="button" className="wb-link" onClick={() => layout.revealInspector("batch")}>批处理设置</button>
+        <button type="button" className="wb-link" onClick={() => setBatchActive(false)}>退出批处理</button>
       </div>
     );
   }
@@ -74,6 +86,7 @@ export function WbComposerSources() {
         <button type="button" className="wb-ref-add" aria-label="添加图片" data-tip="添加图片" onClick={() => void selectSourceImage()}>
           <Plus />
         </button>
+        <BatchMenu count={batchProcess.discoveredSources.length} />
         {sources.length >= REFERENCE_BOARD_MIN_IMAGES ? (
           <button
             type="button"
@@ -96,6 +109,29 @@ export function WbComposerSources() {
           {annotationGuideNotice(annotationCount)}
         </div>
       ) : null}
+    </>
+  );
+}
+
+function BatchMenu({ count }: { count: number }) {
+  const flyout = useFlyout();
+  const { revealInspector } = useWorkbenchLayout();
+  function pick(choice: Parameters<typeof enterBatch>[0]) {
+    flyout.close();
+    void enterBatch(choice, revealInspector);
+  }
+  return (
+    <>
+      <button type="button" ref={flyout.anchorRef} className="wb-btn is-sm"
+        aria-haspopup aria-expanded={flyout.open} onClick={flyout.toggle}
+        data-tip="一批图各改一次|选一个文件夹或多张图，每张用同一套提示词和参数各出一张">
+        <FolderOpen className="wb-sm" />批量处理<ChevronDown className="wb-sm" />
+      </button>
+      <Flyout anchorRef={flyout.anchorRef} open={flyout.open} onClose={flyout.close} align="start" ariaLabel="批量处理">
+        <MenuItem onSelect={() => pick("folder")}>选择文件夹</MenuItem>
+        <MenuItem onSelect={() => pick("files")}>选择多张图片</MenuItem>
+        {count > 0 && <MenuItem onSelect={() => pick("resume")}>继续上次的 {count} 张</MenuItem>}
+      </Flyout>
     </>
   );
 }

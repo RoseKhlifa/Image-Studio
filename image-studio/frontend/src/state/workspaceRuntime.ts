@@ -136,6 +136,10 @@ export function normalizeBatchProcessConcurrency(value: unknown): number {
   return Math.max(1, Math.min(MAX_BATCH_PROCESS_CONCURRENCY, Math.floor(n)));
 }
 
+export function batchProcessEnabledFor(input: Pick<Workspace, "mode" | "editSourceMode" | "batchProcess">): boolean {
+  return input.mode === "edit" && input.editSourceMode === "batch" && input.batchProcess.enabled;
+}
+
 export function normalizeBatchProcessConfig(value: unknown): BatchProcessConfig {
   const source = value && typeof value === "object"
     ? value as Partial<BatchProcessConfig>
@@ -176,8 +180,8 @@ export function normalizeBatchProcessConfig(value: unknown): BatchProcessConfig 
     outputDir: typeof source.outputDir === "string" ? source.outputDir.trim() : "",
     concurrency: normalizeBatchProcessConcurrency(source.concurrency),
     retryOnFailure: source.retryOnFailure === true,
-    fileNamePrefix: typeof source.fileNamePrefix === "string" && source.fileNamePrefix.trim()
-      ? source.fileNamePrefix.trim()
+    fileNamePrefix: typeof source.fileNamePrefix === "string"
+      ? source.fileNamePrefix
       : "processed-",
     autoAspectResolution: normalizeBatchProcessAutoAspectResolution(source.autoAspectResolution),
     discoveredSources,

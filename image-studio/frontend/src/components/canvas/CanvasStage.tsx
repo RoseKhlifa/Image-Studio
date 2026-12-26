@@ -100,7 +100,7 @@ function CanvasStageContent({
     () => orderedNavigationItemsForCurrent(currentImage?.id, history, batchResults),
     [currentImage?.id, history, batchResults],
   );
-  // 运行中 / 本批结果的格子都由 deriveRunGrid 算:格子数在运行开始时定下来,
+  // 运行中 / 本批结果的格子都由 deriveRunGrid 算:批处理按源图逐个加格子,
   // 中途有任务结束也不缩小,失败的那一路留在自己的格子里。
   const runGrid = deriveRunGrid({
     isRunning,

@@ -15,9 +15,11 @@ import {
   promptVariantImageCount,
   promptVariantPlanSentence,
 } from "../lib/promptVariants";
+import { getForcedKernelRuntimeMode } from "../platform/runtime/hostEvents";
 import { runSpendHit } from "./runSpendGuard";
 import { requestUIConfirm } from "./uiConfirm";
 import {
+  batchProcessEnabledFor,
   normalizeBatchCount,
   normalizeBatchProcessConfig,
   normalizeLoopGenerationConfig,
@@ -58,14 +60,25 @@ export function captureSubmitInput(state: StudioState): SubmitInput {
   return input as SubmitInput;
 }
 
-// 批量目录处理、循环出图到底开没开。submit 和界面上算张数都用这里的判断，
-// 只有一处定义。
-export function batchProcessEnabledFor(input: SubmitInput): boolean {
-  const batchProcess = normalizeBatchProcessConfig(input.batchProcess);
-  const active = batchProcess.enabled
-    || !!batchProcess.inputDir.trim()
-    || batchProcess.discoveredSources.length > 0;
-  return input.mode === "edit" && input.editSourceMode === "batch" && active;
+export { batchProcessEnabledFor };
+
+export function batchConflictReason(input: SubmitInput): string | null {
+  if (!batchProcessEnabledFor(input)) return null;
+  if (input.loopGeneration.enabled) return "批处理不能和循环出图同时用，请先关闭其中一个。";
+  if (input.compareEnabled) return "对比出图不能和批量处理同时用，先关掉其中一个。";
+  if (input.maskDataURL || input.strokes.some((stroke) => !stroke.erase)) {
+    return "批量目录处理不支持复用同一张蒙版，请先清空蒙版或退出批处理。";
+  }
+  const batch = input.batchProcess;
+  if (input.kernelRuntimeMode === "remote" || getForcedKernelRuntimeMode() === "remote") {
+    return "批处理需要读取本地图片，请先切换到本地内核。";
+  }
+  if (!batch.discoveredSources.length) return "请先选择批处理文件夹或多张图片。";
+  if (batch.outputMode === "custom_dir" && !batch.outputDir.trim()) return "请先选择批处理输出文件夹。";
+  if (/[\\/:*?"<>|\x00-\x1f\x7f-\x9f]/.test(batch.fileNamePrefix)) {
+    return "文件名前缀不能包含路径分隔符或非法字符。";
+  }
+  return null;
 }
 
 export function loopEnabledFor(input: SubmitInput): boolean {

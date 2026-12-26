@@ -16,10 +16,34 @@ await build({
       export * as storage from "./src/lib/storage.ts";
       export * as runStore from "./src/lib/upstreamRunStore.ts";
       export { registerUIConfirm } from "./src/state/uiConfirm.ts";
-      export { plannedRunImageCount } from "./src/state/submitInput.ts";`,
+      export * from "./src/platform/windows/workbench/workbenchBatch.ts";
+      export { deriveRunGrid } from "./src/state/runGridSlots.ts";
+      export { estimateCurrentRunCost, runSpendHit } from "./src/state/runSpendGuard.ts";
+      export { saveUpstreamPricing } from "./src/lib/upstreamPricing.ts";
+      export { retryWithProfile } from "./src/state/retryWithProfile.ts";
+      export { readLastBatch } from "./src/state/batchPreferences.ts";
+      export { outpaintBlockedReason } from "./src/state/studioStore.outpaint.ts";
+      export { enqueueBlockReason } from "./src/state/studioStore.runQueue.ts";
+      import { PlatformProvider } from "./src/platform/context.tsx";
+      import { WbRunStage } from "./src/platform/windows/workbench/WbRunStage.tsx";
+      import { BatchResultGrid } from "./src/components/canvas/BatchResultGrid.tsx";
+      export function renderResults(items) {
+        return [WbRunStage, BatchResultGrid].map((grid) => renderToStaticMarkup(h(PlatformProvider, null, h(grid, { items }))));
+      }
+      import { WbBatchFold } from "./src/platform/windows/workbench/WbInspectorFields.tsx";
+      import { WorkbenchLayoutContext } from "./src/platform/windows/workbench/workbenchLayout.ts";
+      import { createElement as h } from "react";
+      import { renderToStaticMarkup } from "react-dom/server";
+      export function renderFold(state) {
+        return renderToStaticMarkup(h(WorkbenchLayoutContext.Provider, { value: {} },
+          h(WbBatchFold, { resolutions: [{ value: "1k", label: "1K" }], ...state, batch: state.batchProcess })));
+      }
+      export { plannedRunImageCount, batchProcessEnabledFor } from "./src/state/submitInput.ts";`,
     resolveDir: fileURLToPath(new URL("..", import.meta.url)),
   },
   outfile: `${output}/store.mjs`, bundle: true, format: "esm", platform: "node",
+  jsx: "automatic", loader: { ".css": "empty" },
+  banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
   define: { "import.meta.env": JSON.stringify({ VITE_TARGET_PLATFORM: "windows", PACKAGE_VERSION: "test" }) },
 });
 
@@ -89,6 +113,7 @@ test.beforeEach(async () => {
   for (const timer of timers) clearTimeout(timer);
   timers.clear(); requests.length = 0; confirmCalls = [];
   mode = "success"; confirmAnswer = true;
+  service.SaveBatchOutput = () => "/out/saved.png";
   storedKeys.clear();
   keyReadDelays.length = 0;
   await storage.clearHistoryStorage();
@@ -144,7 +169,7 @@ test("这次一共出几张：和真正发出去的一样，批量目录一张�
   ];
   const batchOn = { ...base, mode: "edit", editSourceMode: "batch", batchProcess: { ...batch, enabled: true, discoveredSources: three } };
   assert.equal(plannedRunImageCount(batchOn), 3);
-  // 批量处理压过循环出图（submit 里也是这个优先级）。
+  // 两者冲突时提交会被拦截，预估仍显示源图数。
   assert.equal(plannedRunImageCount({ ...batchOn, loopGeneration: { ...loop, enabled: true } }), 3);
 });
 
@@ -592,4 +617,352 @@ test("手动点的生成撞上刚起跑的一轮：说一声，不悄悄吞掉",
   await slow;
   assert.deepEqual(requests.map((request) => request.prompt), ["快的"]);
   assert.ok(toastTexts().some((text) => /已经有一轮在出图了/.test(text)), toastTexts().join(" | "));
+});
+
+const demoSources = ["a", "b", "c"].map((name) => ({ name: name + ".png", path: "/in/" + name + ".png", size: 10 }));
+const service = window.go.backend.Service;
+service.ChooseBatchInputDir = () => ({ directory: "/in", images: demoSources });
+service.ChooseBatchInputFiles = () => ({ files: demoSources.slice(0, 2) });
+
+test("文生图展示折叠入口，取消不改状态，选文件或目录切图生图并展开设置", async () => {
+  const html = bundle.renderFold(store.getState());
+  assert.match(html, /图生图可用/);
+  assert.match(html, /切到图生图并选择图片/);
+  assert.match(html, /切到图生图并选择文件夹/);
+  assert.doesNotMatch(html, /<details[^>]*open/);
+  for (const [choice, method, count] of [["files", "ChooseBatchInputFiles", 2], ["folder", "ChooseBatchInputDir", 3]]) {
+    store.setState({ mode: "generate" });
+    const before = store.getState();
+    const reveal = [];
+    const pick = service[method];
+    service[method] = () => ({});
+    await bundle.enterBatch(choice, (target) => reveal.push(target));
+    assert.equal(store.getState(), before);
+    assert.deepEqual(reveal, []);
+    service[method] = pick;
+    await bundle.enterBatch(choice, (target) => reveal.push(target));
+    assert.deepEqual(reveal, ["batch"]);
+    const state = store.getState();
+    assert.equal(state.mode, "edit");
+    assert.equal(bundle.batchProcessEnabledFor(state), true);
+    assert.equal(bundle.batchSubmitLabel(state), "批量编辑 " + count + " 张");
+    assert.match(bundle.renderFold(state), /<details[^>]*open/);
+  }
+});
+
+test("退出保留队列，目录和图片不会自行启用批处理，可恢复或另选", async () => {
+  await store.getState().chooseBatchInputDir();
+  assert.match(bundle.outpaintBlockedReason(store.getState()), /批量/);
+  bundle.setBatchActive(false);
+  const off = store.getState();
+  assert.equal(off.editSourceMode, "manual");
+  assert.equal(off.batchProcess.enabled, false);
+  assert.equal(bundle.batchSubmitLabel(off), null);
+  assert.equal(off.batchProcess.discoveredSources.length, 3);
+  const stale = { ...off, editSourceMode: "batch" };
+  assert.equal(bundle.batchProcessEnabledFor(stale), false);
+  assert.equal(plannedRunImageCount(stale), 1);
+  assert.equal(bundle.outpaintBlockedReason(stale), undefined);
+  await bundle.enterBatch("resume", () => {});
+  assert.equal(plannedRunImageCount(store.getState()), 3);
+  assert.deepEqual(store.getState().batchProcess.discoveredSources, off.batchProcess.discoveredSources);
+  bundle.setBatchActive(false);
+  await store.getState().chooseBatchInputFiles();
+  assert.equal(store.getState().batchProcess.inputDir, "");
+  assert.equal(plannedRunImageCount(store.getState()), 2);
+});
+
+test("批处理提交和排队都拦截循环、蒙版、对比和提示词变量", async () => {
+  await store.getState().chooseBatchInputDir();
+  const active = store.getState();
+  for (const [patch, reason] of [
+    [{ loopGeneration: { ...active.loopGeneration, enabled: true } }, /循环/],
+    [{ maskDataURL: "mask" }, /蒙版/],
+    [{ compareEnabled: true }, /对比/],
+    [{ prompt: "{A|B}" }, /变量/],
+  ]) {
+    store.setState({ ...active, ...patch });
+    assert.match(bundle.enqueueBlockReason(store.getState()), reason);
+    await store.getState().submit();
+    assert.match(store.getState().errorMessage || toastTexts().at(-1), reason);
+  }
+  assert.equal(requests.length, 0);
+});
+
+test("批处理每张源图一项，按原目录或自定义目录保存，允许空前缀", async () => {
+  const saved = [];
+  service.SaveBatchOutput = (_, path, dir, prefix) => saved.push([path, dir, prefix]);
+  await store.getState().chooseBatchInputDir();
+  for (const [outputMode, outputDir, fileNamePrefix] of [
+    ["source_dir", "", "processed-"], ["custom_dir", "/out", ""],
+  ]) {
+    saved.length = 0;
+    requests.length = 0;
+    const state = store.getState();
+    state.setField("batchProcess", { ...state.batchProcess, outputMode, outputDir, fileNamePrefix, retryOnFailure: !!fileNamePrefix, concurrency: 1 });
+    await store.getState().submit();
+    await waitFor(() => !store.getState().isRunning);
+    assert.deepEqual(requests.map((request) => request.imagePaths), demoSources.map(({ path }) => [path]));
+    assert.ok(requests.every((request) => request.autoRetryEnabled === !!fileNamePrefix));
+    assert.deepEqual(saved, demoSources.map(({ path }) => [path, outputDir, fileNamePrefix]));
+  }
+});
+
+test("批处理限制并发，停止时不再补发下一张", async () => {
+  mode = "hold";
+  await store.getState().chooseBatchInputDir();
+  const state = store.getState();
+  for (const [value, expected] of [[0, 1], [10, 9], [2, 2]]) {
+    state.setField("batchProcess", { ...state.batchProcess, concurrency: value });
+    assert.equal(store.getState().batchProcess.concurrency, expected);
+  }
+  await store.getState().submit();
+  await waitFor(() => requests.length >= 2);
+  await store.getState().cancel();
+  await delay(25);
+  assert.equal(requests.length, 2);
+  assert.equal(store.getState().isRunning, false);
+  assert.equal(store.getState().errorMessage, null);
+  assert.deepEqual(store.getState().runningJobs, []);
+});
+
+test("工作区独立保存批处理，重启恢复上次配置和列表但不自动启用", async () => {
+  store.getState().newWorkspace("A");
+  const first = store.getState().activeWorkspaceId;
+  await store.getState().chooseBatchInputDir();
+  const active = store.getState();
+  active.setField("batchProcess", { ...active.batchProcess, concurrency: 6, fileNamePrefix: "" });
+  store.getState().newWorkspace("B");
+  assert.equal(store.getState().batchProcess.discoveredSources.length, 0);
+  const restored = bundle.readLastBatch();
+  assert.equal(restored.enabled, false);
+  assert.equal(restored.concurrency, 6);
+  assert.equal(restored.fileNamePrefix, "");
+  assert.equal(restored.discoveredSources.length, 3);
+  store.getState().switchWorkspace(first);
+  assert.equal(bundle.batchProcessEnabledFor(store.getState()), true);
+  assert.equal(plannedRunImageCount(store.getState()), 3);
+});
+
+test("批处理提交与排队都检查源图、输出目录、前缀和本地内核", async () => {
+  await store.getState().chooseBatchInputDir();
+  const active = store.getState();
+  for (const [patch, reason] of [
+    [{ discoveredSources: [] }, /文件夹或多张图片/],
+    [{ outputMode: "custom_dir", outputDir: " " }, /输出文件夹/],
+    ...[...'/\\:*?"<>|\n'].map((char) => [{ fileNamePrefix: "bad" + char }, /前缀/]),
+    [null, /本地内核/],
+  ]) {
+    store.setState({ ...active, batchProcess: { ...active.batchProcess, ...patch }, kernelRuntimeMode: patch ? "auto" : "remote" });
+    assert.equal(await store.getState().enqueueRun(), false);
+    assert.match(toastTexts().at(-1), reason);
+    await store.getState().submit();
+    assert.match(store.getState().errorMessage, reason);
+  }
+  assert.equal(requests.length, 0);
+});
+
+test("批处理按源图保留生成与保存失败，等待落盘，暂停后续队列，只提示一次", async () => {
+  store.getState().newWorkspace("批处理");
+  await store.getState().chooseBatchInputDir();
+  const { activeWorkspaceId: id, batchProcess } = store.getState();
+  store.setState({ prompt: "测试", savePromptSuppressed: false, batchProcess: { ...batchProcess, concurrency: 1 } });
+  mode = "hold";
+  let release;
+  service.SaveBatchOutput = (_, path) => {
+    if (path === "/in/b.png") throw new Error("disk full in /canceled/");
+    return new Promise((resolve) => { release = resolve; });
+  };
+  await store.getState().submit();
+  assert.equal(store.getState().runSlots[id].count, 1);
+  store.setState({ mode: "generate", prompt: "稍后再跑" });
+  assert.equal(await store.getState().enqueueRun(), true);
+  mode = "success";
+  emitLocalEvent("error:" + requests[0].requestedJobId, { message: "HTTP 503" });
+  await waitFor(() => !!release);
+  assert.equal(store.getState().jobsCompleted, 2);
+  assert.equal(store.getState().isRunning, true);
+  release("/out/c.png");
+  await waitFor(() => !store.getState().isRunning);
+  await delay(20);
+  const state = store.getState();
+  assert.equal(requests.length, 3);
+  assert.equal(state.runQueuePaused[id], true);
+  assert.equal(state.history.length, 2);
+  assert.equal(state.batchResults.length, 1);
+  const { count, failures } = state.runSlots[id];
+  assert.equal(count, 3);
+  assert.match(failures[0], /a.png.*503/);
+  assert.match(failures[1], /b.png.*disk full/);
+  const grid = bundle.deriveRunGrid({ ...state, runSlotCount: count, failures, results: state.batchResults, previews: [] });
+  assert.equal(grid.failedCount, 2);
+  assert.deepEqual(grid.slots.map((slot) => slot.type), ["failed", "failed", "result"]);
+  assert.equal(state.savePromptRequest, null);
+  assert.deepEqual(toastTexts().filter((text) => /已完成|批处理完成|生成失败/.test(text)), ["批处理完成 · 已保存 1 张 · 失败 2 张"]);
+});
+
+test("保存失败不重画、不能整批重试：再存一次只补存；没画出来的只重画那几张", async () => {
+  store.getState().newWorkspace("补存");
+  await store.getState().chooseBatchInputDir();
+  const { activeWorkspaceId: id, batchProcess } = store.getState();
+  store.setState({ prompt: "测试", batchProcess: { ...batchProcess, concurrency: 1, retryOnFailure: true } });
+  let failSave = true;
+  const saved = [];
+  service.SaveBatchOutput = (_, path) => {
+    if (path === "/in/a.png" && failSave) throw new Error("disk full");
+    saved.push(path);
+    return "/out/" + path.split("/").pop();
+  };
+  const originalEdit = service.Edit;
+  service.Edit = (options) => {
+    if (options.imagePaths?.[0] === "/in/b.png" && requests.length < 3) {
+      requests.push(options);
+      setTimeout(() => emitLocalEvent("error:" + options.requestedJobId, { message: "HTTP 503" }), 5);
+      return { jobId: options.requestedJobId };
+    }
+    return startJob(options);
+  };
+  try {
+    await store.getState().submit();
+    await waitFor(() => !store.getState().isRunning);
+    await delay(20);
+    let state = store.getState();
+    // 三张各请求一次：a 画好了没存进去、b 上游失败、c 正常。保存失败不会再发请求。
+    assert.equal(requests.length, 3);
+    assert.equal(state.errorCanRetry, false);
+    assert.deepEqual(state.batchRetry[id].regenerate.map((source) => source.path), ["/in/b.png"]);
+    assert.deepEqual(state.batchRetry[id].resave.map((entry) => entry.sourcePath), ["/in/a.png"]);
+    assert.equal(Object.keys(state.runSlots[id].failures).length, 2);
+
+    failSave = false;
+    await state.retryBatchSaves();
+    state = store.getState();
+    assert.equal(requests.length, 3, "再存一次不请求上游");
+    assert.ok(saved.includes("/in/a.png"));
+    assert.deepEqual(state.batchRetry[id].resave, []);
+    assert.equal(Object.keys(state.runSlots[id].failures).length, 1);
+
+    await state.submit({ batchSources: state.batchRetry[id].regenerate });
+    await waitFor(() => !store.getState().isRunning);
+    await delay(20);
+    state = store.getState();
+    assert.deepEqual(requests.slice(3).map((request) => request.imagePaths[0]), ["/in/b.png"]);
+    assert.equal(state.batchRetry[id], undefined);
+    assert.equal(state.batchProcess.discoveredSources.length, 3, "重画几张不改动原来的队列");
+  } finally {
+    service.Edit = originalEdit;
+  }
+});
+
+test("停止后忽略延迟的提交失败和保存回调，关标签页不会补发", async (t) => {
+  store.getState().newWorkspace("保留");
+  store.getState().newWorkspace("关闭");
+  const id = store.getState().activeWorkspaceId;
+  await store.getState().chooseBatchInputDir();
+  store.setState({ prompt: "测试", batchProcess: { ...store.getState().batchProcess, concurrency: 1 } });
+  let reject;
+  const edit = t.mock.method(service, "Edit", () => new Promise((_, fail) => { reject = fail; }));
+  await store.getState().submit();
+  await store.getState().cancel();
+  reject(new Error("late rpc error"));
+  await delay(10);
+  assert.equal(store.getState().errorMessage, null);
+  edit.mock.restore();
+  for (const close of [false, true]) {
+    let release;
+    service.SaveBatchOutput = () => new Promise((resolve) => { release = resolve; });
+    await store.getState().submit();
+    await waitFor(() => !!release);
+    if (close) store.getState().closeWorkspace(id);
+    else await store.getState().cancel();
+    release("/out/a.png");
+    await delay(15);
+    assert.equal(store.getState().isRunning, false);
+    assert.equal(store.getState().batchResults.length, 0);
+    assert.deepEqual(store.getState().runningJobMeta, {});
+    assert.equal(toastTexts().some((text) => text.includes("批处理完成")), false);
+  }
+  assert.equal(requests.length, 2);
+});
+
+test("波次间切换和关闭其他工作区，未完成的任务仍在运行", () => {
+  store.getState().newWorkspace("A");
+  const id = store.getState().activeWorkspaceId;
+  store.setState({ runningJobs: [], jobsCompleted: 1, jobsTotal: 3, isRunning: true });
+  store.getState().newWorkspace("B");
+  const other = store.getState().activeWorkspaceId;
+  store.getState().switchWorkspace(id);
+  assert.equal(store.getState().isRunning, true);
+  store.getState().switchWorkspace(other);
+  store.getState().closeWorkspace(other);
+  assert.equal(store.getState().isRunning, true);
+});
+
+test("批处理用自身的分辨率计费和检查限额，手动图生图的分辨率不会泄漏", async () => {
+  const profile = { id: "p", apiMode: "images", requestPolicy: "openai", imageModelID: "gpt-image-2.6-sunburst" };
+  const pricing = { currency: "CNY", prices: { "profile:p": { "1K": 0.1, "4K": 1 } }, limits: { perRun: 5 } };
+  bundle.saveUpstreamPricing(pricing);
+  try {
+    await store.getState().chooseBatchInputDir();
+    const state = { ...store.getState(), profiles: [profile], activeProfileId: "p", size: "1024x1024", editAutoAspectResolution: "4k" };
+    assert.equal(bundle.estimateCurrentRunCost(state, { images: 10 }).amount, 1);
+    state.editAutoAspectResolution = "";
+    state.batchProcess = { ...state.batchProcess, autoAspectResolution: "4k" };
+    assert.equal(bundle.estimateCurrentRunCost(state, { images: 10 }).amount, 10);
+    assert.ok(await bundle.runSpendHit(state, { images: 10 }));
+    assert.doesNotMatch(bundle.renderFold(state), />4K</);
+  } finally {
+    bundle.saveUpstreamPricing({ currency: "CNY", prices: {} });
+  }
+});
+
+test("换渠道批处理只发源图和提示词，按新渠道尺寸记历史，不再询问保存", async () => {
+  await store.getState().chooseBatchInputDir();
+  const saved = [];
+  service.SaveBatchOutput = (_, path, dir) => saved.push([path, dir]);
+  const paths = ["C:\\photo.png", "/root.png"];
+  const profile = { id: "large", name: "大图", baseURL: "https://fixture.invalid", provider: "openai", apiMode: "images",
+    requestPolicy: "openai", imageModelID: "gpt-image-2.6-sunburst", concurrencyLimit: 0 };
+  storedKeys.set("profile:large", "key");
+  store.setState({
+    savePromptSuppressed: false, lastPayload: {}, profiles: [profile], size: "1024x1024",
+    annotations: [{ id: "a", kind: "rect", x: 0, y: 0, width: 100, height: 100, color: "#f00" }],
+    sources: [demoSources[0], { ...demoSources[1], role: "style" }],
+    batchProcess: { ...store.getState().batchProcess, autoAspectResolution: "2k",
+      discoveredSources: paths.map((path, index) => ({ ...demoSources[index], path, width: 1920, height: 1080 })) },
+  });
+  await bundle.retryWithProfile(store, "large");
+  await waitFor(() => !store.getState().isRunning);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(saved.sort(), paths.map((path) => [path, ""]).sort());
+  for (const item of store.getState().history) {
+    const request = requests[item.batchIndex];
+    assert.equal(request.prompt, "fixture prompt");
+    assert.deepEqual(request.imagePaths, [paths[item.batchIndex]]);
+    assert.notEqual(request.size, "1024x1024");
+    assert.equal(item.size, request.size);
+  }
+  assert.equal(store.getState().savePromptRequest, null);
+  assert.equal(toastTexts().filter((text) => text.includes("批处理完成")).length, 1);
+});
+
+test("选择和刷新批处理同步工作区，提示栈只保留最近五条", async () => {
+  store.getState().newWorkspace("A");
+  await store.getState().chooseBatchInputFiles();
+  assert.equal(store.getState().workspaces[0].batchProcess.discoveredSources.length, 2);
+  await store.getState().chooseBatchInputDir();
+  assert.equal(store.getState().workspaces[0].batchProcess.discoveredSources.length, 3);
+  service.ListBatchInputImages = (directory) => ({ directory, images: demoSources.slice(1) });
+  await store.getState().refreshBatchInputDir();
+  assert.deepEqual(store.getState().workspaces[0].batchProcess, store.getState().batchProcess);
+  for (let i = 0; i < 7; i++) baseline.pushToast(String(i), "info", 0);
+  assert.deepEqual(toastTexts(), ["2", "3", "4", "5", "6"]);
+});
+
+test("工作台和结果网格按需加载图片", () => {
+  const items = demoSources.map(({ name, path }) => ({ id: name, previewUrl: path, prompt: "demo" }));
+  for (const html of bundle.renderResults(items)) {
+    assert.equal(html.match(/loading="lazy"/g)?.length, 3);
+    assert.doesNotMatch(html, /loading="eager"/);
+  }
 });

@@ -121,6 +121,14 @@ func (s *Service) OpenMaskImageDialog() (SelectFileResponse, error) {
 }
 
 func (s *Service) OpenImagesDialog() (SelectFilesResponse, error) {
+	return s.openImages(false)
+}
+
+func (s *Service) ChooseBatchInputFiles() (SelectFilesResponse, error) {
+	return s.openImages(true)
+}
+
+func (s *Service) openImages(batch bool) (SelectFilesResponse, error) {
 	paths, err := runtime.OpenMultipleFilesDialog(s.ctx, runtime.OpenDialogOptions{
 		Title: "选择批处理源图片",
 		Filters: []runtime.FileFilter{
@@ -134,32 +142,18 @@ func (s *Service) OpenImagesDialog() (SelectFilesResponse, error) {
 	if len(paths) == 0 {
 		return SelectFilesResponse{}, nil
 	}
-	files := make([]BatchInputImage, 0, len(paths))
-	for _, path := range paths {
-		if strings.TrimSpace(path) == "" {
-			continue
-		}
-		info, statErr := os.Stat(path)
-		if statErr != nil || info.IsDir() {
-			continue
-		}
-		item := BatchInputImage{
-			Path: path,
-			Name: filepath.Base(path),
-			Size: info.Size(),
-		}
-		if cfg, cfgErr := imageConfig(path); cfgErr == nil {
-			item.Width = cfg.Width
-			item.Height = cfg.Height
-		}
-		if info.Size() > 0 && info.Size() <= maxDialogReadBytes {
-			if preview, previewErr := s.registerImportedPreview(path); previewErr == nil {
-				item.PreviewURL = preview.PreviewURL
-				item.PreviewWidth = preview.PreviewWidth
-				item.PreviewHeight = preview.PreviewHeight
+	files := scanBatchFiles(paths)
+	if batch {
+		s.batchPreviews(files, true)
+	} else {
+		for i := range files {
+			item := &files[i]
+			if item.Size > 0 && item.Size <= maxDialogReadBytes {
+				if preview, err := s.registerImportedPreview(item.Path); err == nil {
+					item.PreviewURL, item.PreviewWidth, item.PreviewHeight = preview.PreviewURL, preview.PreviewWidth, preview.PreviewHeight
+				}
 			}
 		}
-		files = append(files, item)
 	}
 	return SelectFilesResponse{Files: files}, nil
 }
@@ -177,7 +171,11 @@ func (s *Service) ChooseBatchInputDir() (BatchInputDirectory, error) {
 	if chosen == "" {
 		return BatchInputDirectory{}, nil
 	}
-	return s.ListBatchInputImages(chosen)
+	result, err := s.ListBatchInputImages(chosen)
+	if err == nil {
+		s.batchPreviews(result.Images, true)
+	}
+	return result, err
 }
 
 func (s *Service) ListBatchInputImages(directory string) (BatchInputDirectory, error) {
@@ -200,38 +198,14 @@ func (s *Service) ListBatchInputImages(directory string) (BatchInputDirectory, e
 	if err != nil {
 		return BatchInputDirectory{}, fmt.Errorf("读取目录失败: %w", err)
 	}
-	images := make([]BatchInputImage, 0, len(entries))
+	paths := make([]string, 0, len(entries))
 	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
+		if !entry.IsDir() {
+			paths = append(paths, filepath.Join(root, entry.Name()))
 		}
-		ext := strings.ToLower(filepath.Ext(entry.Name()))
-		if _, ok := supportedBatchInputExtensions[ext]; !ok {
-			continue
-		}
-		path := filepath.Join(root, entry.Name())
-		info, err := entry.Info()
-		if err != nil {
-			continue
-		}
-		item := BatchInputImage{
-			Path: path,
-			Name: entry.Name(),
-			Size: info.Size(),
-		}
-		if cfg, cfgErr := imageConfig(path); cfgErr == nil {
-			item.Width = cfg.Width
-			item.Height = cfg.Height
-		}
-		if info.Size() > 0 && info.Size() <= maxDialogReadBytes {
-			if preview, previewErr := s.registerImportedPreview(path); previewErr == nil {
-				item.PreviewURL = preview.PreviewURL
-				item.PreviewWidth = preview.PreviewWidth
-				item.PreviewHeight = preview.PreviewHeight
-			}
-		}
-		images = append(images, item)
 	}
+	images := scanBatchFiles(paths)
+	s.batchPreviews(images, false)
 	return BatchInputDirectory{
 		Directory: root,
 		Images:    images,
@@ -320,19 +294,11 @@ func (s *Service) SaveImagePathToDir(path, directory, suggestedName string) (str
 		return "", err
 	}
 	name := ensureTargetFileName(suggestedName, filepath.Base(allowed))
-	dst, err := uniqueTargetPath(root, name)
-	if err != nil {
-		return "", err
-	}
 	data, err := os.ReadFile(allowed)
 	if err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(dst, data, secureFileMode); err != nil {
-		return "", err
-	}
-	abs, _ := filepath.Abs(dst)
-	return abs, nil
+	return writeNewFile(filepath.Join(root, name), data)
 }
 
 // GetOutputDir returns the directory where generated images and raw response
@@ -390,6 +356,9 @@ func uniqueTargetPath(dir, fileName string) (string, error) {
 
 func uniquePrefixedTargetPath(dir, sourceName, prefix string) (string, error) {
 	base := ensureTargetFileName(sourceName, "image.png")
+	if err := validateBatchPrefix(prefix); err != nil {
+		return "", err
+	}
 	trimmedPrefix := strings.TrimSpace(prefix)
 	if trimmedPrefix == "" {
 		return uniqueTargetPath(dir, base)

@@ -12,7 +12,7 @@ import {
   normalizeAutoRetryCount,
 } from "../../../../shared/kernel/requestModel.js";
 import {
-  BuildBatchOutputPath,
+  SaveBatchOutput,
   EventsOn,
   EventsOff,
   Generate as wailsGenerate,
@@ -171,6 +171,7 @@ import {
   pickAIProfile,
   pickActiveProfile,
 } from "../lib/profiles";
+import { readLastBatch, rememberBatch } from "./batchPreferences";
 import { isMac, readRuntimePlatformState } from "../platform";
 import { dispatchFullscreenResize, setNativeFullscreen } from "../platform/nativeFullscreen";
 import {
@@ -228,7 +229,7 @@ import {
   stripDataURLPrefix,
   tempDataURLFromB64,
 } from "./studioStore.shared";
-import type { ModeConfig, PromptOptimizeRequest, RunSlotState, Stroke, StudioState, UndoEntry } from "./studioStore.types";
+import type { BatchRetryState, ModeConfig, PromptOptimizeRequest, RunSlotState, Stroke, StudioState, UndoEntry } from "./studioStore.types";
 import {
   cryptoIDFallback,
   ensureFullHistoryItem as ensureFullHistoryItemRuntime,
@@ -262,6 +263,7 @@ import {
   type RunSlotVariants,
 } from "../lib/promptVariants";
 import {
+  batchConflictReason,
   batchProcessEnabledFor,
   captureSubmitInput,
   confirmPlannedRun,
@@ -278,7 +280,7 @@ import {
   type RunSlotCompare,
 } from "../lib/compareRun";
 import { requestModelSlot } from "../lib/modelChoices";
-import { saveHistoryItemToDirectory, saveHistoryItemToDirectoryAs } from "../lib/saveResultImage";
+import { saveHistoryItemToDirectory } from "../lib/saveResultImage";
 import { describeUpstreamError, upstreamErrorHeadline } from "../lib/upstreamErrors";
 import { createUpstreamRunTracker, upstreamHost, type UpstreamRun, type UpstreamTarget } from "../lib/upstreamRuns";
 import { recordUpstreamRuns } from "../lib/upstreamRunStore";
@@ -326,7 +328,7 @@ type LoopRunController = {
   totalJobs: number;
   maxConcurrent: number;
   launchedJobs: number;
-  // 正在占用的格子序号。循环出图 / 批处理复用格子,先结束的任务空出来的那个
+  // 正在占用的格子序号。循环出图复用格子,先结束的任务空出来的那个
   // 格子给下一个任务用,不能按发起顺序轮流取,否则两路任务会抢同一格。
   busySlots: Set<number>;
   mode: Mode;
@@ -367,9 +369,8 @@ async function loadCompareTargets(
 }
 
 // ---- 运行格子 ----
-// 画布网格的格子数在运行开始时定下来(= 并发路数),运行期间不随任务结束而
-// 变化;失败按格子序号记一行原因,这样跑完之后九宫格还是九宫格。顺手丢掉已经
-// 关掉的标签页那几份。
+// 先按并发数分配格子。批处理后续按源图递增，失败的格子留在原位。
+// 启动时顺手丢掉已经关掉的标签页那几份。
 function beginRunSlots(
   state: StudioState,
   workspaceId: string,
@@ -418,11 +419,33 @@ const CANCELLED_JOB_MESSAGE = /\b(?:context canceled|cancelled|canceled|AbortErr
 
 function recordRunSlotFailure(workspaceId: string, slotIndex: number | undefined, message: string): void {
   if (typeof slotIndex !== "number" || !Number.isInteger(slotIndex) || slotIndex < 0) return;
-  if (CANCELLED_JOB_MESSAGE.test(message)) return;
   const short = message.trim().replace(/\s+/g, " ") || "未知错误";
   useStudioStore.setState((state) => ({
     runSlots: patchRunSlotFailures(state.runSlots, workspaceId, slotIndex, short),
   }));
+}
+
+// 批处理里没画出来 / 没存进去的源图，跑完后可以只补这几张。
+function noteBatchRetry(workspaceId: string, patch: Partial<BatchRetryState>): void {
+  useStudioStore.setState((state) => {
+    const previous = state.batchRetry[workspaceId] ?? { regenerate: [], resave: [] };
+    return {
+      batchRetry: {
+        ...state.batchRetry,
+        [workspaceId]: {
+          regenerate: [...previous.regenerate, ...(patch.regenerate ?? [])],
+          resave: [...previous.resave, ...(patch.resave ?? [])],
+        },
+      },
+    };
+  });
+}
+
+function batchRetryWithout(state: StudioState, workspaceId: string): Record<string, BatchRetryState> {
+  if (!(workspaceId in state.batchRetry)) return state.batchRetry;
+  const next = { ...state.batchRetry };
+  delete next[workspaceId];
+  return next;
 }
 
 // 循环出图会复用格子:新任务占上来就把上一轮的失败记录清掉。
@@ -431,12 +454,6 @@ function clearRunSlotFailure(workspaceId: string, slotIndex: number | undefined)
   useStudioStore.setState((state) => ({
     runSlots: patchRunSlotFailures(state.runSlots, workspaceId, slotIndex, null),
   }));
-}
-
-function directoryFromPath(path: string): string {
-  const normalized = path.trim();
-  const idx = Math.max(normalized.lastIndexOf("/"), normalized.lastIndexOf("\\"));
-  return idx >= 0 ? normalized.slice(0, idx) : "";
 }
 
 // 取一个空闲格子:并发闸门保证空闲格子一定存在。
@@ -471,8 +488,9 @@ function launchQueuedLoopJobs(controller: LoopRunController): void {
     if ((!batchQueueMode && latestRuntime.jobsTotal === 0) || latestRuntime.runningJobs.length >= controller.maxConcurrent) break;
     const batchIndex = controller.launchedJobs;
     controller.launchedJobs += 1;
-    const previewSlotIndex = takeFreeRunSlot(controller);
-    clearRunSlotFailure(controller.workspaceId, previewSlotIndex);
+    // 批处理按源图编号留格，下一波不能抹掉此前失败的源图。
+    const previewSlotIndex = batchQueueMode ? batchIndex : takeFreeRunSlot(controller);
+    if (!batchQueueMode) clearRunSlotFailure(controller.workspaceId, previewSlotIndex);
     const payloadSeed = controller.payload.seed ? controller.payload.seed + batchIndex : 0;
     const batchSource = controller.batchSources?.[batchIndex];
     const batchPayloadSize = batchSource
@@ -485,7 +503,7 @@ function launchQueuedLoopJobs(controller: LoopRunController): void {
           controller.batchCapabilityInput,
           controller.batchCustomAspectRatios ?? [],
         )
-      : controller.payload.size;
+      : controller.snapshotBase.size;
     const nextPayload: RuntimeGenerateOptions = {
       ...controller.payload,
       seed: payloadSeed,
@@ -495,6 +513,7 @@ function launchQueuedLoopJobs(controller: LoopRunController): void {
     };
     void launchOneJob(controller.mode, nextPayload, {
       ...controller.snapshotBase,
+      size: batchPayloadSize,
       batchIndex,
       previewSlotIndex,
       sources: batchSource ? [batchSource as SourceImage] : controller.snapshotBase.sources,
@@ -502,7 +521,7 @@ function launchQueuedLoopJobs(controller: LoopRunController): void {
         ? {
             sourcePath: batchSource.path,
             outputDir: controller.batchOutputDir || "",
-            outputNamePrefix: controller.batchOutputPrefix || "processed-",
+            outputNamePrefix: controller.batchOutputPrefix ?? "processed-",
           }
         : undefined,
     }, {
@@ -533,6 +552,13 @@ function launchQueuedLoopJobs(controller: LoopRunController): void {
         if (batchQueueMode) {
           if (current.launchedJobs >= current.totalJobs && currentRuntime.runningJobs.length === 0) {
             stopLoopRun(controller.workspaceId);
+            const failed = Object.keys(currentState.runSlots[controller.workspaceId]?.failures ?? {}).length;
+            if (failed) runQueue.pauseRunQueue(controller.workspaceId);
+            currentState.pushToast(
+              `批处理完成 · 已保存 ${current.totalJobs - failed} 张${failed ? ` · 失败 ${failed} 张` : ""}`,
+              failed ? "warn" : "success",
+              6000,
+            );
             return;
           }
         } else if (currentRuntime.jobsTotal === 0) {
@@ -942,6 +968,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   lastPayload: null,
   runningJobMeta: {},
   runSlots: {},
+  batchRetry: {},
 
   currentImage: null,
   history: [],
@@ -1468,7 +1495,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     // 上游）。一次性的，这里取走就清掉；队列里的项目按自己的快照发，不接这个。
     const retryTarget = options.input ? null : takeRetryProfileTarget();
     if (live.isRunning) return;
-    const captured = options.input ?? captureSubmitInput(live);
+    const capturedInput = options.input ?? captureSubmitInput(live);
+    // 「重试失败的 N 张」：只把这几张源图交给批处理，别的设置照当前的。
+    const captured = options.batchSources?.length
+      ? { ...capturedInput, batchProcess: { ...capturedInput.batchProcess, discoveredSources: options.batchSources } }
+      : capturedInput;
     // 换渠道重试只发给指定的那一个渠道，这一次不走对比（张数、花费也按一个渠道算）。
     const input = retryTarget && captured.compareEnabled ? { ...captured, compareEnabled: false } : captured;
     const retryProfile = retryTarget?.profile ?? null;
@@ -1490,6 +1521,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const batchCount = normalizeBatchCount(input.batchCount);
     const batchProcess = normalizeBatchProcessConfig(input.batchProcess);
     const loopGeneration = normalizeLoopGenerationConfig(input.loopGeneration);
+    const batchConflict = batchConflictReason(input);
+    if (batchConflict) {
+      set({ errorMessage: batchConflict, errorCanRetry: false, errorRawPath: null });
+      return;
+    }
     const batchProcessEnabled = batchProcessEnabledFor(input);
     const loopEnabled = loopEnabledFor(input);
     const hasMaskDraft = !!input.maskDataURL || input.strokes.some((stroke) => !stroke.erase);
@@ -1538,19 +1574,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       set({ errorMessage: "请先为循环出图配置自动另存为路径", errorCanRetry: false, errorRawPath: null });
       return;
     }
-    if (batchProcessEnabled) {
-      if (runtimePlatform.isAndroid) {
-        set({ errorMessage: "批处理模式暂仅支持桌面端", errorCanRetry: false, errorRawPath: null });
-        return;
-      }
-      if (batchProcess.discoveredSources.length === 0) {
-        set({ errorMessage: "请先选择批处理输入目录，或直接选择多张图片加入队列", errorCanRetry: false, errorRawPath: null });
-        return;
-      }
-      if (batchProcess.outputMode === "custom_dir" && !batchProcess.outputDir.trim()) {
-        set({ errorMessage: "请先选择独立输出路径", errorCanRetry: false, errorRawPath: null });
-        return;
-      }
+    if (batchProcessEnabled && runtimePlatform.isAndroid) {
+      set({ errorMessage: "批处理模式暂仅支持桌面端", errorCanRetry: false, errorRawPath: null });
+      return;
     }
     const activeProfile = input.profiles.find((p) => p.id === input.activeProfileId);
     // 这次请求实际用的渠道：换渠道重试时是指定的那个，否则就是当前选中的。
@@ -1730,15 +1756,6 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       });
       return;
     }
-    if (hasMaskDraft && batchProcessEnabled) {
-      set({
-        errorMessage: "批量目录处理不支持复用同一张蒙版。请关闭批量处理后再提交。",
-        errorCanRetry: false,
-        errorRawPath: null,
-      });
-      return;
-    }
-
     let maskDataURL: string | null = null;
     if (hasMaskDraft) {
       const maskTargetPath = input.maskTargetPath || editSourcePaths[0] || "";
@@ -1811,7 +1828,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       // 张数，不能拿它覆盖用户现在填的。
       ...(options.input ? {} : { batchCount }),
       batchResults: [],
-      // 网格的格子数 = 并发路数:普通批量一路一张,循环出图 / 批处理会复用格子。
+      // 只为已启动的任务显示占位格，避免大目录一开始就挂几百个动画。
+      batchRetry: batchRetryWithout(get(), workspaceId),
       runSlots: beginRunSlots(get(), workspaceId, requestedConcurrency, {
         ...(compareTargets ? { compare: buildRunSlotCompare(compareLabels, comparePer) } : {}),
         ...(variants ? { variants: buildRunSlotVariants(variants, batchCount) } : {}),
@@ -1834,7 +1852,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const sentSources = effectiveSources;
     const augmentPrompt = (text: string): string => {
       // 画出说明图了就说清楚两张图各是什么；画不出来退回原来那句粗略方位。
-      let out = annotationGuided
+      let out = batchProcessEnabled ? text : annotationGuided
         ? applyAnnotationGuidePrompt(text, input.annotations, annotationPromptDimensions)
         : augmentPromptWithAnnotations(text, input.annotations, annotationPromptDimensions);
       // Append style chip suffix if the user picked one (other than "全部").
@@ -1843,7 +1861,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       // 图生图勾了「保持不变」的部分，约束写在提示词末尾。
       out = applyEditKeep(out, input.editKeep, input.mode);
       // 参考图分工按最终发出去的顺序编号：说明图插进来后，后面的图都往后挪一位。
-      return applySourceRoles(out, sentSources, input.mode);
+      return batchProcessEnabled ? out : applySourceRoles(out, sentSources, input.mode);
     };
     // 有变量时 basePayload 带的是第一种组合，每个 job 再换成自己那条；
     // 「重试上一次」也就重试第一种组合。
@@ -2026,11 +2044,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         batchOutputDir: batchProcess.outputMode === "custom_dir" ? batchProcess.outputDir : "",
         batchOutputPrefix: batchProcess.fileNamePrefix,
         batchAutoAspectResolution: batchProcess.autoAspectResolution,
-        batchCapabilityInput: {
-          apiMode: input.apiMode,
-          requestPolicy: input.requestPolicy,
-          imageModelID: input.imageModelID,
-        },
+        batchCapabilityInput: runCapability,
         batchCustomAspectRatios: input.customAspectRatios,
         stopped: false,
       };
@@ -2151,12 +2165,14 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const ids = [...s.runningJobs];
     // Cancel every concurrent job in the batch.
     for (const id of ids) {
-      try { await wailsCancel(id); } catch { /* ignore */ }
       EventsOff(`progress:${id}`, `log:${id}`, `preview:${id}`, `result:${id}`, `error:${id}`);
     }
     const nextMeta = { ...get().runningJobMeta };
     for (const id of ids) delete nextMeta[id];
     const runPatch = {
+      errorMessage: null,
+      errorCanRetry: false,
+      errorRawPath: null,
       isRunning: false,
       runningJobs: [],
       progress: null,
@@ -2170,6 +2186,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       runningJobMeta: nextMeta,
       workspaces: patchWorkspaceRuntime(get().workspaces, workspaceId, runPatch),
     });
+    await Promise.allSettled(ids.map((id) => wailsCancel(id)));
   },
 
   enqueueRun: async () => runQueue.enqueueRun(),
@@ -2600,7 +2617,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       selectedPresetId: null,
       editSourceMode: "manual",
       editAutoAspectResolution: "",
-      batchProcess: defaultBatchProcessConfig(),
+      batchProcess: readLastBatch(),
       loopGeneration: defaultLoopGenerationConfig(),
       sources: [],
       currentImageId: null,
@@ -2690,7 +2707,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       state.pushToast(`${state.provider === "google" ? "Google Interactions" : "Grok Imagine"} 不支持 OpenAI 蒙版参数`, "warn");
       return false;
     }
-    if (state.batchProcess.enabled) {
+    if (batchProcessEnabledFor(state)) {
       state.pushToast("请先关闭批量目录处理，再编辑单张图片蒙版", "warn");
       return false;
     }
@@ -3311,8 +3328,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     runQueue.nudgeRunQueue();
   },
   closeWorkspace: (id) => {
+    if (get().workspaces.length <= 1) return workspaceActions.closeWorkspace(id);
+    stopLoopRun(id);
     workspaceActions.closeWorkspace(id);
     runQueue.dropWorkspaceQueue(id);
+    set((state) => ({ batchRetry: batchRetryWithout(state, id) }));
   },
   renameWorkspace: (id, name) => workspaceActions.renameWorkspace(id, name),
 
@@ -3370,6 +3390,43 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     await get().submit();
   },
 
+  // 画好了、只是没存进文件夹的那几张：再存一次，不再请求上游。
+  retryBatchSaves: async () => {
+    const workspaceId = get().activeWorkspaceId;
+    const pending = get().batchRetry[workspaceId]?.resave ?? [];
+    if (!pending.length || get().isRunning) return;
+    const failed: BatchRetryState["resave"] = [];
+    for (const entry of pending) {
+      try {
+        await SaveBatchOutput(entry.item.savedPath ?? "", entry.sourcePath, entry.outputDir, entry.outputNamePrefix);
+        set((state) => ({
+          runSlots: patchRunSlotFailures(state.runSlots, workspaceId, entry.slotIndex, null),
+          batchResults: state.activeWorkspaceId === workspaceId && !state.batchResults.some((item) => item.id === entry.item.id)
+            ? [...state.batchResults, entry.item]
+            : state.batchResults,
+        }));
+      } catch (error: any) {
+        failed.push(entry);
+        set((state) => ({
+          runSlots: patchRunSlotFailures(state.runSlots, workspaceId, entry.slotIndex,
+            `${entry.sourcePath.split(/[\\/]/).pop() ?? entry.sourcePath} · 批处理保存失败：${error?.message ?? error}`),
+        }));
+      }
+    }
+    set((state) => ({
+      batchRetry: {
+        ...state.batchRetry,
+        [workspaceId]: { regenerate: state.batchRetry[workspaceId]?.regenerate ?? [], resave: failed },
+      },
+    }));
+    const saved = pending.length - failed.length;
+    get().pushToast(
+      failed.length ? `已保存 ${saved} 张，还有 ${failed.length} 张没存进去` : `已保存 ${saved} 张`,
+      failed.length ? "warn" : "success",
+      6000,
+    );
+  },
+
   importImageFile: async (file) => imageActions.importImageFile(file),
 
   // 对比出图、改图辅助和扩图的动作，各在自己的模块里。
@@ -3389,7 +3446,16 @@ async function launchOneJob(
   hooks: LaunchOneJobHooks = {},
 ): Promise<void> {
   const store = useStudioStore;
+  const batch = snapshot.batchProcessLink;
+  const recordFailure = (message: string) => {
+    // 批处理主动停止时已经移除监听和任务标记。仍在运行的任务即使文件名
+    // 或服务端错误里有 canceled，也要按失败计入汇总。
+    if (!batch && CANCELLED_JOB_MESSAGE.test(message)) return;
+    const reason = batch ? `${snapshot.sources[0]?.name ?? batch.sourcePath} · ${message}` : message;
+    recordRunSlotFailure(snapshot.workspaceId, snapshot.previewSlotIndex, reason);
+  };
   const notifyFailure = (message: string) => {
+    if (batch) return;
     if (!snapshot.failureAlert(message)) return;
     const state = store.getState();
     // A recognized upstream error reads as its cause ("API Key 无效（HTTP 401）");
@@ -3405,6 +3471,7 @@ async function launchOneJob(
     }
   };
   const jobId = cryptoIDFallback();
+  const isActive = () => !!store.getState().runningJobMeta[jobId];
   // 记下这次生图发往上游的每个请求（含自动重试和备用上游），给上游统计用。
   const runTracker = createUpstreamRunTracker({
     jobId,
@@ -3446,7 +3513,12 @@ async function launchOneJob(
         ? runtime.runningJobs
         : [...runtime.runningJobs, jobId];
       const patch: WorkspacePatch = { runningJobs };
+      const slots = state.runSlots[snapshot.workspaceId];
+      const runSlots = batch && slots && snapshot.batchIndex >= slots.count
+        ? { ...state.runSlots, [snapshot.workspaceId]: { ...slots, count: snapshot.batchIndex + 1 } }
+        : state.runSlots;
       return {
+        runSlots,
         runningJobMeta: {
           ...state.runningJobMeta,
           [jobId]: { workspaceId: snapshot.workspaceId, apiMode: snapshot.apiMode },
@@ -3515,12 +3587,14 @@ async function launchOneJob(
     const startedAt = Date.now();
     offResult = EventsOn(`result:${jobId}`, (r: any) => {
       cleanup();
+      if (!isActive()) return;
       const runs = runTracker.succeed();
       saveUpstreamRuns(runs);
       // 实际出图的渠道：主上游失败后改发备用上游时，是备用的那个。
       const fallbackTarget = runs[runs.length - 1]?.fallback === true ? snapshot.upstream.fallback : null;
       const servedBy = fallbackTarget ?? snapshot.upstream.primary;
       const servedModel = (fallbackTarget ? snapshot.upstreamModels.fallback : snapshot.upstreamModels.primary) || servedBy.model;
+      let saveOnlyFailure = false;
       void (async () => {
         try {
           const elapsedSec = (Date.now() - startedAt) / 1000;
@@ -3583,6 +3657,33 @@ async function launchOneJob(
             // The web kernel registers the original bytes under a transient memory URL.
             previewOnly: !(fallbackB64 && r.savedPath?.startsWith("memory://image/")),
           };
+          const persist = async () => {
+            // 历史没存进去不影响这次出图，图照常显示；提醒一下，顺便查查磁盘空间。
+            const historySaved = await persistHistoryItem(historyItem).then(() => true, (error: any) => {
+              if (!batch || isActive()) store.getState().pushToast(`这张图的历史记录没能保存:${error?.message ?? error}`, "warn", 10000);
+              return false;
+            });
+            if (!batch || isActive()) void warnIfStorageLow(store.getState().pushToast, { force: !historySaved });
+          };
+          if (batch) {
+            // 保留运行标记直到历史和目标文件都落盘。取消或关标签页后不再继续。
+            await persist();
+            if (!isActive()) return;
+            try {
+              await SaveBatchOutput(historyItem.savedPath ?? "", batch.sourcePath, batch.outputDir, batch.outputNamePrefix);
+            } catch (error: any) {
+              if (!isActive()) return;
+              // 上游已出图，额外保存失败时仍可从历史找回。只是没存进文件夹，
+              // 不能当成出图失败去重画（那会再花一次钱），记下来让用户「再存一次」。
+              store.setState((state) => ({ history: mergeHistoryItems([historyItem, ...state.history]) }));
+              noteBatchRetry(snapshot.workspaceId, {
+                resave: [{ item: historyItem, slotIndex: snapshot.previewSlotIndex ?? snapshot.batchIndex, ...batch }],
+              });
+              saveOnlyFailure = true;
+              throw new Error(`批处理保存失败：${error?.message ?? error}`);
+            }
+            if (!isActive()) return;
+          }
           const { completed: completedNow, total: totalNow } = removeFromRunning();
           const currentItem = totalNow > 1 ? historyItem : activeItem;
           const trimmed = mergeHistoryItems([historyItem, ...store.getState().history]);
@@ -3621,12 +3722,7 @@ async function launchOneJob(
                 : {}),
             } as Partial<StudioState>;
           });
-          // 历史没存进去不影响这次出图，图照常显示；提醒一下，顺便查查磁盘空间。
-          const historySaved = await persistHistoryItem(historyItem).then(() => true, (error: any) => {
-            store.getState().pushToast(`这张图的历史记录没能保存:${error?.message ?? error}`, "warn", 10000);
-            return false;
-          });
-          void warnIfStorageLow(store.getState().pushToast, { force: !historySaved });
+          if (!batch) await persist();
           const loopMode = snapshot.loopGeneration.enabled;
           const isFinalLoopResult = loopMode && completedNow === totalNow;
           const shouldPlaySound = shouldPlayCompletionSound({
@@ -3650,7 +3746,7 @@ async function launchOneJob(
               store.getState().openResultDetail(historyItem);
             });
           }
-          if (!loopMode) {
+          if (!loopMode && !batch) {
             store.getState().pushToast(
               totalNow > 1
                 ? `已完成 (${completedNow}/${totalNow}) · ${elapsedSec.toFixed(0)}s`
@@ -3672,20 +3768,6 @@ async function launchOneJob(
             );
           }
           settle("success");
-          if (snapshot.batchProcessLink?.sourcePath) {
-            const targetDirectory = snapshot.batchProcessLink.outputDir.trim()
-              || directoryFromPath(snapshot.batchProcessLink.sourcePath);
-            void BuildBatchOutputPath(
-              snapshot.batchProcessLink.sourcePath,
-              targetDirectory,
-              snapshot.batchProcessLink.outputNamePrefix,
-            ).then((targetPath) => {
-              const suggestedName = targetPath.split(/[\\/]/).pop() || `${snapshot.batchProcessLink?.outputNamePrefix || "processed-"}image.png`;
-              return saveHistoryItemToDirectoryAs(historyItem, targetDirectory, suggestedName);
-            }).catch((error: any) => {
-              store.getState().pushToast(`批处理保存失败:${error?.message ?? error}`, "warn", 6000);
-            });
-          }
           if (loopMode && snapshot.loopGeneration.autoSave && snapshot.loopGeneration.autoSaveDir.trim()) {
             void saveHistoryItemToDirectory(historyItem, snapshot.loopGeneration.autoSaveDir).catch((error: any) => {
               store.getState().pushToast(`自动另存为失败:${error?.message ?? error}`, "warn", 6000);
@@ -3712,10 +3794,14 @@ async function launchOneJob(
           } catch { /* localStorage 不可用 → 静默跳过 */ }
         } catch (err: any) {
           notifyFailure(`处理结果失败:${err?.message ?? err}`);
-          recordRunSlotFailure(snapshot.workspaceId, snapshot.previewSlotIndex, `处理结果失败:${err?.message ?? err}`);
+          recordFailure(`处理结果失败:${err?.message ?? err}`);
+          if (batch && !saveOnlyFailure && snapshot.sources[0]) {
+            noteBatchRetry(snapshot.workspaceId, { regenerate: [snapshot.sources[0] as BatchProcessSourceImage] });
+          }
           const patch: WorkspacePatch = {
             errorMessage: `处理结果失败:${err?.message ?? err}`,
-            errorCanRetry: true,
+            // 批处理的错误条不走「用同一套参数再发一次」：那会把整批重画一遍。
+            errorCanRetry: !batch,
             errorRawPath: null,
           };
           store.setState((state) => ({
@@ -3723,23 +3809,27 @@ async function launchOneJob(
             ...(state.activeWorkspaceId === snapshot.workspaceId ? activeRuntimePatch(patch) : {}),
           } as Partial<StudioState>));
           const { completed: completedNow, total: totalNow } = removeFromRunning();
-          maybeEnqueueBatchSavePrompt(store, snapshot.workspaceId, completedNow, totalNow);
+          if (!batch) maybeEnqueueBatchSavePrompt(store, snapshot.workspaceId, completedNow, totalNow);
           settle("error");
         }
       })();
     });
     offError = EventsOn(`error:${jobId}`, (e: { message: string; rawPath?: string }) => {
       cleanup();
+      if (!isActive()) return;
       saveUpstreamRuns(runTracker.fail(e?.message ?? ""));
       notifyFailure(e?.message ?? "未知错误");
       // 这一路失败了:在它的格子上留一条原因,网格照常保持原来的形状。
-      recordRunSlotFailure(snapshot.workspaceId, snapshot.previewSlotIndex, e?.message ?? "未知错误");
+      recordFailure(e?.message ?? "未知错误");
+      if (batch && snapshot.sources[0]) {
+        noteBatchRetry(snapshot.workspaceId, { regenerate: [snapshot.sources[0] as BatchProcessSourceImage] });
+      }
       store.setState((state) => {
         const runtime = workspaceRuntimeFromState(state, snapshot.workspaceId);
         const prunedPreview = removeStreamPreview(runtime.streamPreviews, jobId);
         const patch: WorkspacePatch = {
           errorMessage: e?.message ?? "未知错误",
-          errorCanRetry: true,
+          errorCanRetry: !batch,
           errorRawPath: (typeof e?.rawPath === "string" && e.rawPath) ? e.rawPath : null,
           streamPreview: prunedPreview.streamPreview,
           streamPreviews: prunedPreview.streamPreviews,
@@ -3763,7 +3853,7 @@ async function launchOneJob(
         } as Partial<StudioState>;
       });
       const { completed: completedNow, total: totalNow } = removeFromRunning();
-      maybeEnqueueBatchSavePrompt(store, snapshot.workspaceId, completedNow, totalNow);
+      if (!batch) maybeEnqueueBatchSavePrompt(store, snapshot.workspaceId, completedNow, totalNow);
       settle("error");
     });
     const started = mode === "edit"
@@ -3775,12 +3865,16 @@ async function launchOneJob(
     }
   } catch (e: any) {
     cleanup();
+    if (!isActive()) return;
     saveUpstreamRuns(runTracker.fail(`提交失败:${e?.message ?? e}`));
     notifyFailure(`提交失败:${e?.message ?? e}`);
-    recordRunSlotFailure(snapshot.workspaceId, snapshot.previewSlotIndex, `提交失败:${e?.message ?? e}`);
+    recordFailure(`提交失败:${e?.message ?? e}`);
+    if (batch && snapshot.sources[0]) {
+      noteBatchRetry(snapshot.workspaceId, { regenerate: [snapshot.sources[0] as BatchProcessSourceImage] });
+    }
     const patch: WorkspacePatch = {
       errorMessage: `提交失败:${e?.message ?? e}`,
-      errorCanRetry: true,
+      errorCanRetry: !batch,
       errorRawPath: null,
     };
     let completedNow = 0;
@@ -3810,7 +3904,7 @@ async function launchOneJob(
         ...(state.activeWorkspaceId === snapshot.workspaceId ? activeRuntimePatch(nextPatch) : {}),
       } as Partial<StudioState>;
     });
-    maybeEnqueueBatchSavePrompt(store, snapshot.workspaceId, completedNow, totalNow);
+    if (!batch) maybeEnqueueBatchSavePrompt(store, snapshot.workspaceId, completedNow, totalNow);
     settle("error");
   }
 }
@@ -3878,6 +3972,9 @@ useStudioStore.subscribe((state, previous) => {
   // 清空后输入框又写进了新内容（不管从哪写进来的），「撤销清空」就不再给了。
   if (shouldForgetClearedPrompt(state.prompt, previous.prompt, state.promptBeforeClear)) {
     useStudioStore.setState({ promptBeforeClear: null });
+  }
+  if (state.batchProcess !== previous.batchProcess && state.activeWorkspaceId === previous.activeWorkspaceId) {
+    rememberBatch(state.batchProcess);
   }
   if (state.frameCount !== previous.frameCount || state.frameDurationMs !== previous.frameDurationMs) {
     try {

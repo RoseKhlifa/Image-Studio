@@ -1,9 +1,10 @@
+import { batchProcessEnabledFor } from "./submitInput";
 import {
   canMoveImagesToTrash,
   ChooseBatchInputDir,
   ListBatchInputImages,
   MoveImagesToTrash,
-  OpenImagesDialog,
+  ChooseBatchInputFiles,
   OpenImageDialog,
   ImportImageFromB64,
   ReadImageAsBase64,
@@ -155,6 +156,22 @@ export function createImageActions(store: StateAdapter) {
       previewUrl: source.previewUrl,
       previewWidth: source.previewWidth,
       previewHeight: source.previewHeight,
+    };
+  }
+
+  function updateBatch(state: StudioState, patch: Partial<StudioState["batchProcess"]>, activate = true) {
+    const selection = {
+      mode: activate ? "edit" as const : state.mode,
+      editSourceMode: activate ? "batch" as const : state.editSourceMode,
+      batchProcess: { ...state.batchProcess, ...patch },
+    };
+    return {
+      ...selection,
+      workspaces: state.workspaces.map((workspace) => workspace.id === state.activeWorkspaceId
+        ? { ...workspace, ...selection } : workspace),
+      errorMessage: null,
+      errorCanRetry: false,
+      errorRawPath: null,
     };
   }
 
@@ -565,49 +582,39 @@ export function createImageActions(store: StateAdapter) {
     async chooseBatchInputDir() {
       try {
         const result = await ChooseBatchInputDir();
-        if (!result?.directory) return;
-        store.setState((state) => ({
-          mode: "edit",
-          editSourceMode: "batch",
-          batchProcess: {
-            ...state.batchProcess,
-            enabled: true,
-            inputDir: result.directory,
-            discoveredSources: result.images.map(mapBatchSource),
-          },
-          errorMessage: null,
-          errorCanRetry: false,
-          errorRawPath: null,
+        if (!result?.directory) return false;
+        store.setState((state) => updateBatch(state, {
+          enabled: true,
+          inputDir: result.directory,
+          discoveredSources: result.images.map(mapBatchSource),
         }));
+        return true;
       } catch (error: any) {
         store.setState({ errorMessage: `选择批处理目录失败:${error?.message ?? error}`, errorCanRetry: false, errorRawPath: null });
+        return false;
       }
     },
 
     async chooseBatchInputFiles() {
       try {
-        const result = await OpenImagesDialog();
-        if (!result?.files?.length) return;
+        const result = await ChooseBatchInputFiles();
+        if (!result?.files?.length) return false;
         store.setState((state) => {
-          const existing = new Map(state.batchProcess.discoveredSources.map((item) => [item.path, item]));
+          const active = batchProcessEnabledFor(state);
+          const existing = new Map((active ? state.batchProcess.discoveredSources : []).map((item) => [item.path, item]));
           for (const file of result.files) {
             existing.set(file.path, mapBatchSource(file));
           }
-          return {
-            mode: "edit",
-            editSourceMode: "batch",
-            batchProcess: {
-              ...state.batchProcess,
-              enabled: true,
-              discoveredSources: Array.from(existing.values()),
-            },
-            errorMessage: null,
-            errorCanRetry: false,
-            errorRawPath: null,
-          };
+          return updateBatch(state, {
+            enabled: true,
+            inputDir: active ? state.batchProcess.inputDir : "",
+            discoveredSources: Array.from(existing.values()),
+          });
         });
+        return true;
       } catch (error: any) {
         store.setState({ errorMessage: `选择批处理图片失败:${error?.message ?? error}`, errorCanRetry: false, errorRawPath: null });
+        return false;
       }
     },
 
@@ -616,16 +623,10 @@ export function createImageActions(store: StateAdapter) {
       if (!batchProcess.inputDir.trim()) return;
       try {
         const result = await ListBatchInputImages(batchProcess.inputDir);
-        store.setState((state) => ({
-          batchProcess: {
-            ...state.batchProcess,
-            inputDir: result.directory || state.batchProcess.inputDir,
-            discoveredSources: result.images.map(mapBatchSource),
-          },
-          errorMessage: null,
-          errorCanRetry: false,
-          errorRawPath: null,
-        }));
+        store.setState((state) => state.batchProcess !== batchProcess ? {} : updateBatch(state, {
+          inputDir: result.directory || batchProcess.inputDir,
+          discoveredSources: result.images.map(mapBatchSource),
+        }, false));
       } catch (error: any) {
         store.setState({ errorMessage: `刷新批处理目录失败:${error?.message ?? error}`, errorCanRetry: false, errorRawPath: null });
       }

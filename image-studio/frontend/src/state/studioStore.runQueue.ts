@@ -12,6 +12,7 @@
 import { parsePromptVariants, promptVariantConflictReason, promptVariantLimitReason } from "../lib/promptVariants";
 import { genId } from "./studioStore.shared";
 import {
+  batchConflictReason,
   batchProcessEnabledFor,
   captureSubmitInput,
   confirmPlannedRun,
@@ -76,6 +77,8 @@ export function runQueuePromptPreview(prompt: string): string {
 /** 加入队列前就能看出发不出去的情况；能排就返回 null。 */
 export function enqueueBlockReason(input: SubmitInput): string | null {
   if (!input.prompt.trim()) return "请先写提示词，再加入队列。";
+  const batchConflict = batchConflictReason(input);
+  if (batchConflict) return batchConflict;
   const plan = parsePromptVariants(input.prompt);
   const limit = promptVariantLimitReason(plan, normalizeBatchCount(input.batchCount));
   if (limit) return limit;

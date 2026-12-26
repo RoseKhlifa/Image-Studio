@@ -18,6 +18,7 @@ import {
 import { comparePerProfile, resolveCompareProfiles } from "../lib/compareRun.ts";
 import { hasSpendLimit, loadUpstreamPricing, type UpstreamPricing } from "../lib/upstreamPricing.ts";
 import { loadUpstreamRuns } from "../lib/upstreamRunStore.ts";
+import { batchProcessEnabledFor } from "./workspaceRuntime";
 import type { StudioState } from "./studioStore.types";
 import type { UpstreamProfile } from "../types/domain";
 
@@ -25,14 +26,14 @@ import type { UpstreamProfile } from "../types/domain";
 export type RunSpendState = Pick<
   StudioState,
   "profiles" | "activeProfileId" | "compareEnabled" | "compareProfileIds" | "batchCount"
-  | "mode" | "size" | "editAutoAspectResolution" | "customAspectRatios"
+  | "mode" | "editSourceMode" | "batchProcess" | "size" | "editAutoAspectResolution" | "customAspectRatios"
 >;
 
 function sizingOf(state: RunSpendState): RunCostSizing {
   return {
     mode: state.mode,
     size: state.size,
-    editAutoAspectResolution: state.editAutoAspectResolution,
+    editAutoAspectResolution: batchProcessEnabledFor(state) ? state.batchProcess.autoAspectResolution : state.editAutoAspectResolution,
     customAspectRatios: state.customAspectRatios,
   };
 }

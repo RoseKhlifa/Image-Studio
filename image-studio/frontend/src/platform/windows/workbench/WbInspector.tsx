@@ -1,3 +1,4 @@
+import { batchProcessEnabledFor } from "../../../state/submitInput";
 import type { CSSProperties } from "react";
 import { STYLE_CHIPS } from "../../../components/panel/panelOptions";
 import { RESOLUTION_PRESETS, formatSizeValue, type ResolutionPreset } from "../../../components/panel/sizeCapabilities";
@@ -12,7 +13,7 @@ import "./wb-inspector.css";
 
 // Store fields the panel needs on top of the compose model.
 const EXTRA_FIELDS = [
-  "batchCount", "chooseBatchInputDir", "chooseBatchInputFiles", "refreshBatchInputDir",
+  "batchCount", "refreshBatchInputDir",
   "openCustomAspectRatioModal", "openCustomSizeModal", "pushToast",
 ] as const satisfies ReadonlyArray<keyof StudioState>;
 
@@ -38,7 +39,7 @@ export function WbInspector() {
     mode, styleTag, imageModelID, batchCount, editSourceMode, batchProcess, loopGeneration,
     outputFormat, frameCount, frameDurationMs, background, outputCompression,
     negativePrompt, seed, moderation, inputFidelity, imageStyle, partialImages, userIdentifier,
-    setField, pushToast, chooseBatchInputDir, chooseBatchInputFiles, refreshBatchInputDir,
+    setField, pushToast, refreshBatchInputDir,
     openCustomAspectRatioModal, openCustomSizeModal,
   } = state;
   const {
@@ -54,7 +55,8 @@ export function WbInspector() {
   const editMode = mode === "edit";
   // Batch sizing takes over the whole run when it adapts to each source image,
   // so the ratio and resolution picks above stop deciding anything.
-  const batchAutoAspectActive = editMode && editSourceMode === "batch" && batchProcess.autoAspectResolution !== "";
+  const batchActive = batchProcessEnabledFor(state);
+  const batchAutoAspectActive = batchActive && batchProcess.autoAspectResolution !== "";
   const submittedSize = manualEditAutoAspectActive
     ? spacedSize(editAutoAspectComputedSizeLabel)
     : spacedSize(formatSizeValue(normalizedSize));
@@ -93,7 +95,7 @@ export function WbInspector() {
             ))}
           </div>
 
-          {editMode && editSourceMode === "manual" ? (
+          {editMode && !batchActive ? (
             <>
               <div className="wb-row">
                 <span className="wb-lbl">源图尺寸</span>
@@ -163,13 +165,17 @@ export function WbInspector() {
           />
           <div className="wb-row">
             <span className="wb-lbl">张数</span>
-            <Stepper
-              value={batchCount}
-              min={1}
-              max={9}
-              label="张数"
-              onChange={(value) => setField("batchCount", value)}
-            />
+            {batchActive ? (
+              <span className="wb-hint">每张源图各出 1 张</span>
+            ) : (
+              <Stepper
+                value={batchCount}
+                min={1}
+                max={9}
+                label="张数"
+                onChange={(value) => setField("batchCount", value)}
+              />
+            )}
           </div>
         </section>
 
@@ -223,17 +229,15 @@ export function WbInspector() {
 
         <WbLoopFold loop={loopGeneration} setField={setField} pushToast={pushToast} />
 
-        {editMode ? (
-          <WbBatchFold
-            batch={batchProcess}
-            editSourceMode={editSourceMode}
-            setField={setField}
-            chooseInputDir={() => void chooseBatchInputDir()}
-            chooseInputFiles={() => void chooseBatchInputFiles()}
-            refreshInputDir={() => void refreshBatchInputDir()}
-            chooseOutputDir={() => void chooseBatchOutputDir()}
-          />
-        ) : null}
+        <WbBatchFold
+          mode={mode}
+          batch={batchProcess}
+          resolutions={editAutoResolutions}
+          editSourceMode={editSourceMode}
+          setField={setField}
+          refreshInputDir={() => void refreshBatchInputDir()}
+          chooseOutputDir={() => void chooseBatchOutputDir()}
+        />
       </div>
       <WbPresets />
     </aside>

@@ -18,6 +18,7 @@ import { WbComposerCompare } from "./WbComposerCompare";
 import { WbComposerCost } from "./WbComposerCost";
 import { WbComposerModel } from "./WbComposerModel";
 import { WbComposerQueue, WbComposerQueueAdd } from "./WbComposerQueue";
+import { batchSubmitLabel } from "./workbenchBatch";
 import { WbWorkflowChips } from "./WbWorkflowChips";
 import { useSqueezeToFit } from "./useSqueezeToFit";
 import { cx } from "./wbPrimitives";
@@ -54,6 +55,7 @@ export function WbComposerBottom() {
   // 多渠道对比开着：每个渠道用自己的模型，单渠道的模型切换先收起来。
   const comparing = state.compareEnabled;
   const compareReady = comparing && resolveCompareProfiles(state.profiles, state.compareProfileIds).length >= 2;
+  const batchLabel = comparing ? null : batchSubmitLabel(state);
   const submitLabel = comparing ? (state.mode === "edit" ? "对比编辑" : "对比生成") : model.submitLabel;
 
   const chips: Array<{ label: string; target: InspectorTarget }> = [
@@ -67,10 +69,10 @@ export function WbComposerBottom() {
   }
   if (comparing) {
     if (state.batchCount > 1) chips.push({ label: `每个渠道 × ${comparePerProfile(state.batchCount)}`, target: "quality" });
-  } else if (state.batchCount > 1) {
+  } else if (!batchLabel && state.batchCount > 1) {
     chips.push({ label: `× ${state.batchCount}`, target: "quality" });
   }
-  if (state.loopGeneration.enabled) chips.push({ label: `循环 ${state.loopGeneration.totalCount} 张`, target: "loop" });
+  if (!batchLabel && state.loopGeneration.enabled) chips.push({ label: `循环 ${state.loopGeneration.totalCount} 张`, target: "loop" });
 
   return (
     <div className="wb-cmp-bottom" ref={barRef}>
@@ -90,8 +92,8 @@ export function WbComposerBottom() {
       </div>
       <div className="wb-cmp-go">
         <WbComposerChars />
-        {/* 变量和对比是两套成倍出图，开了对比就不提变量（提交时也会拦）。 */}
-        {comparing ? null : <WbComposerVariants batchCount={state.batchCount} />}
+        {/* 对比和批处理不能用变量，不显示展开后的张数。 */}
+        {comparing || batchLabel ? null : <WbComposerVariants batchCount={state.batchCount} />}
         <WbComposerQueue />
         {noUpstream ? null : <WbComposerCost />}
         {noUpstream ? null : <WbComposerCompare />}
@@ -126,7 +128,7 @@ export function WbComposerBottom() {
           <span className="wb-cmp-submit" data-tip={hasPrompt ? undefined : "先写提示词"}>
             <button type="button" className="wb-btn-primary" disabled={!hasPrompt} onClick={() => void state.submit()}>
               <Sparkles className="wb-sm" />
-              <WbSubmitLabel label={submitLabel} comparing={comparing} batchCount={state.batchCount} />
+              {batchLabel ?? <WbSubmitLabel label={submitLabel} comparing={comparing} batchCount={state.batchCount} />}
               <kbd>{submitKeyCapLabel}</kbd>
             </button>
           </span>

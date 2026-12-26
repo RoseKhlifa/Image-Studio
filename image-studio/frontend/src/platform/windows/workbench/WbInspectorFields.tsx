@@ -1,3 +1,5 @@
+import { batchProcessEnabledFor } from "../../../state/submitInput";
+import { enterBatch, setBatchActive } from "./workbenchBatch";
 import { useEffect, useState } from "react";
 import { Dices, FolderOpen, Images, RefreshCw, X } from "lucide-react";
 import {
@@ -30,7 +32,7 @@ import {
   normalizeGIFFrameCount,
   normalizeGIFFrameDurationMs,
 } from "../../../../../../shared/kernel/requestModel.js";
-import { INSPECTOR_TARGETS } from "./workbenchLayout";
+import { INSPECTOR_TARGETS, useWorkbenchLayout } from "./workbenchLayout";
 import { Fold, Seg, Stepper, Switch, type SegOption } from "./wbPrimitives";
 
 type SetField = StudioState["setField"];
@@ -559,26 +561,22 @@ const BATCH_OUTPUT_SEG: Array<SegOption<BatchProcessConfig["outputMode"]>> = [
   { value: "source_dir", label: "原图所在文件夹" },
   { value: "custom_dir", label: "自定义文件夹" },
 ];
-const BATCH_AUTO_RESOLUTIONS = ["256", "512", "1k", "2k", "4k"] as const;
 
 export function WbBatchFold({
-  batch,
-  editSourceMode,
-  setField,
-  chooseInputDir,
-  chooseInputFiles,
-  refreshInputDir,
-  chooseOutputDir,
+  mode, batch, resolutions, editSourceMode, setField, refreshInputDir, chooseOutputDir,
 }: {
+  mode: Mode;
   batch: BatchProcessConfig;
+  resolutions: { value: Exclude<BatchProcessConfig["autoAspectResolution"], "">; label: string }[];
   editSourceMode: EditSourceMode;
   setField: SetField;
-  chooseInputDir: () => void;
-  chooseInputFiles: () => void;
   refreshInputDir: () => void;
   chooseOutputDir: () => void;
 }) {
-  const batchMode = editSourceMode === "batch";
+  const { revealInspector } = useWorkbenchLayout();
+  const batchMode = batchProcessEnabledFor({ mode, editSourceMode, batchProcess: batch });
+  const generate = mode === "generate";
+  const count = batch.discoveredSources.length;
   const autoAspect = batch.autoAspectResolution !== "";
 
   function patch(next: Partial<BatchProcessConfig>) {
@@ -587,48 +585,45 @@ export function WbBatchFold({
 
   return (
     <Fold
+      key={mode}
       id={INSPECTOR_TARGETS.batch}
       title="批处理"
-      summary={batchMode ? `${batch.discoveredSources.length} 张 · 并发 ${batch.concurrency}` : "关闭"}
+      defaultOpen={batchMode}
+      summary={generate ? "图生图可用" : batchMode ? `${count} 张 · 并发 ${batch.concurrency}` : "关闭"}
     >
-      <div className="wb-row">
-        <span className="wb-lbl">一批源图逐张处理</span>
-        <Switch
-          checked={batchMode}
-          label="批处理"
-          onChange={(next) => {
-            setField("editSourceMode", next ? "batch" : "manual");
-            patch({ enabled: next });
-          }}
-        />
-      </div>
-
-      {!batchMode ? (
-        <span className="wb-hint">选一个文件夹或多张图片，每张图用同一套提示词和参数各生成一次，默认存回原图所在的文件夹。</span>
+      {batchMode ? (
+        <div className="wb-row">
+          <span className="wb-lbl">已选 {count} 张图片</span>
+          <button type="button" className="wb-link" onClick={() => setBatchActive(false)}>退出批处理</button>
+        </div>
       ) : (
+        <span className="wb-hint">批处理需要源图，每张图用同一套提示词和参数各改一次。</span>
+      )}
+      <div className="wb-insp-acts">
+        <button type="button" className="wb-btn is-sm" onClick={() => void enterBatch("folder", revealInspector)}>
+          <FolderOpen className="wb-sm" />{generate ? "切到图生图并选择文件夹" : "选择文件夹"}
+        </button>
+        <button type="button" className="wb-btn is-sm" onClick={() => void enterBatch("files", revealInspector)}>
+          <Images className="wb-sm" />{generate ? "切到图生图并选择图片" : batchMode ? "添加图片" : "选择多张图片"}
+        </button>
+        {!generate && !batchMode && count > 0 && (
+          <button type="button" className="wb-link" onClick={() => void enterBatch("resume", revealInspector)}>继续上次的 {count} 张</button>
+        )}
+        {batchMode && (
+          <button
+            type="button"
+            className="wb-icon-btn is-sm"
+            aria-label="重新扫描文件夹"
+            data-tip="重新扫描文件夹|只看当前目录，不含子目录"
+            disabled={!batch.inputDir.trim()}
+            onClick={refreshInputDir}
+          >
+            <RefreshCw className="wb-sm" />
+          </button>
+        )}
+      </div>
+      {batchMode && (
         <>
-          <div className="wb-insp-acts">
-            <button type="button" className="wb-btn is-sm" onClick={chooseInputDir}>
-              <FolderOpen className="wb-sm" />选择文件夹
-            </button>
-            <button type="button" className="wb-btn is-sm" onClick={chooseInputFiles}>
-              <Images className="wb-sm" />选择图片
-            </button>
-            <button
-              type="button"
-              className="wb-icon-btn is-sm"
-              aria-label="重新扫描文件夹"
-              data-tip="重新扫描文件夹|只看当前目录，不含子目录"
-              disabled={!batch.inputDir.trim()}
-              onClick={refreshInputDir}
-            >
-              <RefreshCw className="wb-sm" />
-            </button>
-          </div>
-          <div className="wb-row">
-            <span className="wb-lbl">已加入</span>
-            <span className="wb-hint wb-num">{batch.discoveredSources.length} 张</span>
-          </div>
           {batch.inputDir.trim() ? (
             <span className="wb-hint wb-insp-ell" data-tip={batch.inputDir}>{batch.inputDir}</span>
           ) : null}
@@ -694,7 +689,7 @@ export function WbBatchFold({
               placeholder="processed-"
               onChange={(event) => patch({ fileNamePrefix: event.target.value })}
             />
-            <span className="wb-hint">留空保留原文件名，同名会自动追加 -2、-3。</span>
+            <span className="wb-hint">留空不加前缀，同名自动追加 -2、-3。不能包含 {"\\ / : * ? \" < > |"}。</span>
           </div>
 
           <div className="wb-field">
@@ -715,8 +710,8 @@ export function WbBatchFold({
                 fill
                 size="sm"
                 ariaLabel="批处理统一分辨率"
-                value={batch.autoAspectResolution}
-                options={BATCH_AUTO_RESOLUTIONS.map((value) => ({ value, label: value.toUpperCase() }))}
+                value={resolutions.find((item) => item.value === batch.autoAspectResolution)?.value ?? resolutions[0]?.value}
+                options={resolutions}
                 onChange={(value) => patch({ autoAspectResolution: value })}
               />
             ) : null}
