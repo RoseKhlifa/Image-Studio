@@ -1,3 +1,4 @@
+import { batchProcessEnabledFor } from "../../../state/submitInput";
 import { useEffect, useState } from "react";
 import {
   BookmarkPlus, ChevronDown, Columns2, Copy, Crop, Download, Ellipsis, Expand, FileDown, FlipHorizontal2, FlipVertical2, FolderOpen,
@@ -72,7 +73,7 @@ function revealSavedFile(path: string) {
 export function WbCanvasToolbar() {
   const layout = useWorkbenchLayout();
   const {
-    currentImage, tool, provider, batchProcess,
+    currentImage, tool, provider, mode, editSourceMode, batchProcess,
     undoStack, redoStack, undo, redo,
     annotations, selectedAnnotationId,
     batchResults, resultGridOpen, openResultGrid, closeResultGrid,
@@ -81,7 +82,7 @@ export function WbCanvasToolbar() {
     rotateCurrent, flipCurrent, cropToRect, reuseAsSource, openResultDetail, saveImageToReferences,
     activateOutpaintTool, cancelOutpaint,
   } = useStudioFields([
-    "currentImage", "tool", "provider", "batchProcess",
+    "currentImage", "tool", "provider", "mode", "editSourceMode", "batchProcess",
     "undoStack", "redoStack", "undo", "redo",
     "annotations", "selectedAnnotationId",
     "batchResults", "resultGridOpen", "openResultGrid", "closeResultGrid",
@@ -103,7 +104,7 @@ export function WbCanvasToolbar() {
     ? "Google Interactions 不支持 OpenAI 蒙版参数"
     : provider === "grok"
       ? "Grok Imagine 不支持 OpenAI 蒙版参数"
-      : batchProcess.enabled
+      : batchProcessEnabledFor({ mode, editSourceMode, batchProcess })
         ? "批量目录处理不支持单图蒙版"
         : undefined;
   const cropRect = selectedRectAnnotation(annotations, selectedAnnotationId);

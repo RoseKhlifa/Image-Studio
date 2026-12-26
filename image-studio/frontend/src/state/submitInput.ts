@@ -60,12 +60,18 @@ export function captureSubmitInput(state: StudioState): SubmitInput {
 
 // 批量目录处理、循环出图到底开没开。submit 和界面上算张数都用这里的判断，
 // 只有一处定义。
-export function batchProcessEnabledFor(input: SubmitInput): boolean {
-  const batchProcess = normalizeBatchProcessConfig(input.batchProcess);
-  const active = batchProcess.enabled
-    || !!batchProcess.inputDir.trim()
-    || batchProcess.discoveredSources.length > 0;
-  return input.mode === "edit" && input.editSourceMode === "batch" && active;
+export function batchProcessEnabledFor(input: Pick<SubmitInput, "mode" | "editSourceMode" | "batchProcess">): boolean {
+  return input.mode === "edit" && input.editSourceMode === "batch" && input.batchProcess.enabled;
+}
+
+export function batchConflictReason(input: SubmitInput): string | null {
+  if (!batchProcessEnabledFor(input)) return null;
+  if (input.loopGeneration.enabled) return "批处理不能和循环出图同时用，请先关闭其中一个。";
+  if (input.compareEnabled) return "对比出图不能和批量处理同时用，先关掉其中一个。";
+  if (input.maskDataURL || input.strokes.some((stroke) => !stroke.erase)) {
+    return "批处理不能复用同一张蒙版，请先清空蒙版或退出批处理。";
+  }
+  return null;
 }
 
 export function loopEnabledFor(input: SubmitInput): boolean {

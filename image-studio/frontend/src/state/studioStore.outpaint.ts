@@ -1,3 +1,4 @@
+import { batchProcessEnabledFor } from "./submitInput";
 import { ImportImageFromB64, ReadImageAsBase64, RegisterImportedImageAsset } from "../platform/runtime/host";
 import { base64ToBlob, dataURLFromBase64, historyFullSrc } from "../lib/images";
 import {
@@ -92,10 +93,10 @@ export function outpaintPlanFor(state: OutpaintPlanInput): OutpaintPlan | null {
 }
 
 // 和蒙版一样的限制：这两家上游没有蒙版参数，批量目录处理也用不了单图蒙版。
-export function outpaintBlockedReason(state: Pick<StudioState, "provider" | "batchProcess">): string | undefined {
+export function outpaintBlockedReason(state: Pick<StudioState, "provider" | "mode" | "editSourceMode" | "batchProcess">): string | undefined {
   if (state.provider === "google") return "Google Interactions 不支持 OpenAI 蒙版参数";
   if (state.provider === "grok") return "Grok Imagine 不支持 OpenAI 蒙版参数";
-  if (state.batchProcess.enabled) return "批量目录处理不支持扩图";
+  if (batchProcessEnabledFor(state)) return "批量目录处理不支持扩图";
   return undefined;
 }
 

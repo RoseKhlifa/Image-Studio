@@ -1,3 +1,4 @@
+import { batchProcessEnabledFor } from "../../state/submitInput";
 import { useEffect, useState } from "react";
 import { Crop, FlipHorizontal, FlipVertical, RotateCcw, RotateCw } from "lucide-react";
 import { useStudioStore } from "../../state/studioStore";
@@ -23,7 +24,7 @@ export function Toolbar() {
     batchResults, resultGridOpen, openResultGrid, closeResultGrid,
     setField, toggleFullscreen, saveCurrentImageAs,
     activateMaskTool, importMaskImage, fillMask, invertMask, resetMask, clearAnnotations,
-    provider, batchProcess,
+    provider, mode, editSourceMode, batchProcess,
     undoStack, redoStack, undo, redo,
     rotateCurrent, flipCurrent, cropToRect,
     openResultDetail,
@@ -34,7 +35,7 @@ export function Toolbar() {
     "fullscreen", "batchResults", "resultGridOpen", "openResultGrid",
     "closeResultGrid", "setField", "toggleFullscreen", "saveCurrentImageAs",
     "activateMaskTool", "importMaskImage", "fillMask", "invertMask",
-    "resetMask", "clearAnnotations", "provider", "batchProcess",
+    "resetMask", "clearAnnotations", "provider", "mode", "editSourceMode", "batchProcess",
     "undoStack", "redoStack", "undo", "redo",
     "rotateCurrent", "flipCurrent", "cropToRect", "openResultDetail",
   ]);
@@ -47,7 +48,7 @@ export function Toolbar() {
     ? "Google Interactions 不支持 OpenAI 蒙版参数"
     : provider === "grok"
       ? "Grok Imagine 不支持 OpenAI 蒙版参数"
-      : batchProcess.enabled
+      : batchProcessEnabledFor({ mode, editSourceMode, batchProcess })
         ? "批量目录处理不支持单图蒙版"
         : undefined;
   useEffect(() => {

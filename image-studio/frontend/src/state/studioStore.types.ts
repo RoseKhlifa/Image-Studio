@@ -259,8 +259,8 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState,
   setActiveProfile: (id: string) => Promise<void>;
   setAIProfile: (id: string) => Promise<boolean>;
   selectSourceImage: () => Promise<void>;
-  chooseBatchInputDir: () => Promise<void>;
-  chooseBatchInputFiles: () => Promise<void>;
+  chooseBatchInputDir: () => Promise<boolean>;
+  chooseBatchInputFiles: () => Promise<boolean>;
   refreshBatchInputDir: () => Promise<void>;
   viewSourceOnCanvas: (index: number) => Promise<void>;
   compareSourceOnCanvas: (index: number) => Promise<void>;

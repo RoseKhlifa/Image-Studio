@@ -171,6 +171,7 @@ import {
   pickAIProfile,
   pickActiveProfile,
 } from "../lib/profiles";
+import { readLastBatch, rememberBatch } from "./batchPreferences";
 import { isMac, readRuntimePlatformState } from "../platform";
 import { dispatchFullscreenResize, setNativeFullscreen } from "../platform/nativeFullscreen";
 import {
@@ -262,6 +263,7 @@ import {
   type RunSlotVariants,
 } from "../lib/promptVariants";
 import {
+  batchConflictReason,
   batchProcessEnabledFor,
   captureSubmitInput,
   confirmPlannedRun,
@@ -502,7 +504,7 @@ function launchQueuedLoopJobs(controller: LoopRunController): void {
         ? {
             sourcePath: batchSource.path,
             outputDir: controller.batchOutputDir || "",
-            outputNamePrefix: controller.batchOutputPrefix || "processed-",
+            outputNamePrefix: controller.batchOutputPrefix ?? "processed-",
           }
         : undefined,
     }, {
@@ -1490,6 +1492,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const batchCount = normalizeBatchCount(input.batchCount);
     const batchProcess = normalizeBatchProcessConfig(input.batchProcess);
     const loopGeneration = normalizeLoopGenerationConfig(input.loopGeneration);
+    const batchConflict = batchConflictReason(input);
+    if (batchConflict) {
+      set({ errorMessage: batchConflict, errorCanRetry: false, errorRawPath: null });
+      return;
+    }
     const batchProcessEnabled = batchProcessEnabledFor(input);
     const loopEnabled = loopEnabledFor(input);
     const hasMaskDraft = !!input.maskDataURL || input.strokes.some((stroke) => !stroke.erase);
@@ -1730,15 +1737,6 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       });
       return;
     }
-    if (hasMaskDraft && batchProcessEnabled) {
-      set({
-        errorMessage: "批量目录处理不支持复用同一张蒙版。请关闭批量处理后再提交。",
-        errorCanRetry: false,
-        errorRawPath: null,
-      });
-      return;
-    }
-
     let maskDataURL: string | null = null;
     if (hasMaskDraft) {
       const maskTargetPath = input.maskTargetPath || editSourcePaths[0] || "";
@@ -2600,7 +2598,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       selectedPresetId: null,
       editSourceMode: "manual",
       editAutoAspectResolution: "",
-      batchProcess: defaultBatchProcessConfig(),
+      batchProcess: readLastBatch(),
       loopGeneration: defaultLoopGenerationConfig(),
       sources: [],
       currentImageId: null,
@@ -2690,7 +2688,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       state.pushToast(`${state.provider === "google" ? "Google Interactions" : "Grok Imagine"} 不支持 OpenAI 蒙版参数`, "warn");
       return false;
     }
-    if (state.batchProcess.enabled) {
+    if (batchProcessEnabledFor(state)) {
       state.pushToast("请先关闭批量目录处理，再编辑单张图片蒙版", "warn");
       return false;
     }
@@ -3680,7 +3678,7 @@ async function launchOneJob(
               targetDirectory,
               snapshot.batchProcessLink.outputNamePrefix,
             ).then((targetPath) => {
-              const suggestedName = targetPath.split(/[\\/]/).pop() || `${snapshot.batchProcessLink?.outputNamePrefix || "processed-"}image.png`;
+              const suggestedName = targetPath.split(/[\\/]/).pop() || `${snapshot.batchProcessLink?.outputNamePrefix ?? "processed-"}image.png`;
               return saveHistoryItemToDirectoryAs(historyItem, targetDirectory, suggestedName);
             }).catch((error: any) => {
               store.getState().pushToast(`批处理保存失败:${error?.message ?? error}`, "warn", 6000);
@@ -3878,6 +3876,9 @@ useStudioStore.subscribe((state, previous) => {
   // 清空后输入框又写进了新内容（不管从哪写进来的），「撤销清空」就不再给了。
   if (shouldForgetClearedPrompt(state.prompt, previous.prompt, state.promptBeforeClear)) {
     useStudioStore.setState({ promptBeforeClear: null });
+  }
+  if (state.batchProcess !== previous.batchProcess && state.activeWorkspaceId === previous.activeWorkspaceId) {
+    rememberBatch(state.batchProcess);
   }
   if (state.frameCount !== previous.frameCount || state.frameDurationMs !== previous.frameDurationMs) {
     try {

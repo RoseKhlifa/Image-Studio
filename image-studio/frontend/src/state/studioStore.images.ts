@@ -1,3 +1,4 @@
+import { batchProcessEnabledFor } from "./submitInput";
 import {
   canMoveImagesToTrash,
   ChooseBatchInputDir,
@@ -565,7 +566,7 @@ export function createImageActions(store: StateAdapter) {
     async chooseBatchInputDir() {
       try {
         const result = await ChooseBatchInputDir();
-        if (!result?.directory) return;
+        if (!result?.directory) return false;
         store.setState((state) => ({
           mode: "edit",
           editSourceMode: "batch",
@@ -579,17 +580,20 @@ export function createImageActions(store: StateAdapter) {
           errorCanRetry: false,
           errorRawPath: null,
         }));
+        return true;
       } catch (error: any) {
         store.setState({ errorMessage: `选择批处理目录失败:${error?.message ?? error}`, errorCanRetry: false, errorRawPath: null });
+        return false;
       }
     },
 
     async chooseBatchInputFiles() {
       try {
         const result = await OpenImagesDialog();
-        if (!result?.files?.length) return;
+        if (!result?.files?.length) return false;
         store.setState((state) => {
-          const existing = new Map(state.batchProcess.discoveredSources.map((item) => [item.path, item]));
+          const active = batchProcessEnabledFor(state);
+          const existing = new Map((active ? state.batchProcess.discoveredSources : []).map((item) => [item.path, item]));
           for (const file of result.files) {
             existing.set(file.path, mapBatchSource(file));
           }
@@ -599,6 +603,7 @@ export function createImageActions(store: StateAdapter) {
             batchProcess: {
               ...state.batchProcess,
               enabled: true,
+              inputDir: active ? state.batchProcess.inputDir : "",
               discoveredSources: Array.from(existing.values()),
             },
             errorMessage: null,
@@ -606,8 +611,10 @@ export function createImageActions(store: StateAdapter) {
             errorRawPath: null,
           };
         });
+        return true;
       } catch (error: any) {
         store.setState({ errorMessage: `选择批处理图片失败:${error?.message ?? error}`, errorCanRetry: false, errorRawPath: null });
+        return false;
       }
     },
 

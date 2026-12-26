@@ -176,7 +176,7 @@ export function normalizeBatchProcessConfig(value: unknown): BatchProcessConfig 
     outputDir: typeof source.outputDir === "string" ? source.outputDir.trim() : "",
     concurrency: normalizeBatchProcessConcurrency(source.concurrency),
     retryOnFailure: source.retryOnFailure === true,
-    fileNamePrefix: typeof source.fileNamePrefix === "string" && source.fileNamePrefix.trim()
+    fileNamePrefix: typeof source.fileNamePrefix === "string"
       ? source.fileNamePrefix.trim()
       : "processed-",
     autoAspectResolution: normalizeBatchProcessAutoAspectResolution(source.autoAspectResolution),
