@@ -16,10 +16,24 @@ await build({
       export * as storage from "./src/lib/storage.ts";
       export * as runStore from "./src/lib/upstreamRunStore.ts";
       export { registerUIConfirm } from "./src/state/uiConfirm.ts";
-      export { plannedRunImageCount } from "./src/state/submitInput.ts";`,
+      export * from "./src/platform/windows/workbench/workbenchBatch.ts";
+      export { readLastBatch } from "./src/state/batchPreferences.ts";
+      export { outpaintBlockedReason } from "./src/state/studioStore.outpaint.ts";
+      export { enqueueBlockReason } from "./src/state/studioStore.runQueue.ts";
+      import { WbBatchFold } from "./src/platform/windows/workbench/WbInspectorFields.tsx";
+      import { WorkbenchLayoutContext } from "./src/platform/windows/workbench/workbenchLayout.ts";
+      import { createElement as h } from "react";
+      import { renderToStaticMarkup } from "react-dom/server";
+      export function renderFold(state) {
+        return renderToStaticMarkup(h(WorkbenchLayoutContext.Provider, { value: {} },
+          h(WbBatchFold, { ...state, batch: state.batchProcess })));
+      }
+      export { plannedRunImageCount, batchProcessEnabledFor } from "./src/state/submitInput.ts";`,
     resolveDir: fileURLToPath(new URL("..", import.meta.url)),
   },
   outfile: `${output}/store.mjs`, bundle: true, format: "esm", platform: "node",
+  jsx: "automatic", loader: { ".css": "empty" },
+  banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
   define: { "import.meta.env": JSON.stringify({ VITE_TARGET_PLATFORM: "windows", PACKAGE_VERSION: "test" }) },
 });
 
@@ -144,7 +158,7 @@ test("这次一共出几张：和真正发出去的一样，批量目录一张�
   ];
   const batchOn = { ...base, mode: "edit", editSourceMode: "batch", batchProcess: { ...batch, enabled: true, discoveredSources: three } };
   assert.equal(plannedRunImageCount(batchOn), 3);
-  // 批量处理压过循环出图（submit 里也是这个优先级）。
+  // 两者冲突时提交会被拦截，预估仍显示源图数。
   assert.equal(plannedRunImageCount({ ...batchOn, loopGeneration: { ...loop, enabled: true } }), 3);
 });
 
@@ -592,4 +606,129 @@ test("手动点的生成撞上刚起跑的一轮：说一声，不悄悄吞掉",
   await slow;
   assert.deepEqual(requests.map((request) => request.prompt), ["快的"]);
   assert.ok(toastTexts().some((text) => /已经有一轮在出图了/.test(text)), toastTexts().join(" | "));
+});
+
+const demoSources = ["a", "b", "c"].map((name) => ({ name: name + ".png", path: "/in/" + name + ".png", size: 10 }));
+const service = window.go.backend.Service;
+service.ChooseBatchInputDir = () => ({ directory: "/in", images: demoSources });
+service.OpenImagesDialog = () => ({ files: demoSources.slice(0, 2) });
+
+test("文生图展示折叠入口，取消不改状态，选文件或目录切图生图并展开设置", async () => {
+  const html = bundle.renderFold(store.getState());
+  assert.match(html, /图生图可用/);
+  assert.match(html, /切到图生图并选择图片/);
+  assert.match(html, /切到图生图并选择文件夹/);
+  assert.doesNotMatch(html, /<details[^>]*open/);
+  for (const [choice, method, count] of [["files", "OpenImagesDialog", 2], ["folder", "ChooseBatchInputDir", 3]]) {
+    store.setState({ mode: "generate" });
+    const before = store.getState();
+    const reveal = [];
+    const pick = service[method];
+    service[method] = () => ({});
+    await bundle.enterBatch(choice, (target) => reveal.push(target));
+    assert.equal(store.getState(), before);
+    assert.deepEqual(reveal, []);
+    service[method] = pick;
+    await bundle.enterBatch(choice, (target) => reveal.push(target));
+    assert.deepEqual(reveal, ["batch"]);
+    const state = store.getState();
+    assert.equal(state.mode, "edit");
+    assert.equal(bundle.batchProcessEnabledFor(state), true);
+    assert.equal(bundle.batchSubmitLabel(state), "批量编辑 " + count + " 张");
+    assert.match(bundle.renderFold(state), /<details[^>]*open/);
+  }
+});
+
+test("退出保留队列，目录和图片不会自行启用批处理，可恢复或另选", async () => {
+  await store.getState().chooseBatchInputDir();
+  assert.match(bundle.outpaintBlockedReason(store.getState()), /批量/);
+  bundle.setBatchActive(false);
+  const off = store.getState();
+  assert.equal(off.editSourceMode, "manual");
+  assert.equal(off.batchProcess.enabled, false);
+  assert.equal(bundle.batchSubmitLabel(off), null);
+  assert.equal(off.batchProcess.discoveredSources.length, 3);
+  const stale = { ...off, editSourceMode: "batch" };
+  assert.equal(bundle.batchProcessEnabledFor(stale), false);
+  assert.equal(plannedRunImageCount(stale), 1);
+  assert.equal(bundle.outpaintBlockedReason(stale), undefined);
+  await bundle.enterBatch("resume", () => {});
+  assert.equal(plannedRunImageCount(store.getState()), 3);
+  assert.deepEqual(store.getState().batchProcess.discoveredSources, off.batchProcess.discoveredSources);
+  bundle.setBatchActive(false);
+  await store.getState().chooseBatchInputFiles();
+  assert.equal(store.getState().batchProcess.inputDir, "");
+  assert.equal(plannedRunImageCount(store.getState()), 2);
+});
+
+test("批处理提交和排队都拦截循环、蒙版、对比和提示词变量", async () => {
+  await store.getState().chooseBatchInputDir();
+  const active = store.getState();
+  for (const [patch, reason] of [
+    [{ loopGeneration: { ...active.loopGeneration, enabled: true } }, /循环/],
+    [{ maskDataURL: "mask" }, /蒙版/],
+    [{ compareEnabled: true }, /对比/],
+    [{ prompt: "{A|B}" }, /变量/],
+  ]) {
+    store.setState({ ...active, ...patch });
+    assert.match(bundle.enqueueBlockReason(store.getState()), reason);
+    await store.getState().submit();
+    assert.match(store.getState().errorMessage || toastTexts().at(-1), reason);
+  }
+  assert.equal(requests.length, 0);
+});
+
+test("批处理每张源图一项，按原目录或自定义目录保存，允许空前缀", async () => {
+  const saved = [];
+  service.BuildBatchOutputPath = (path, dir, prefix) => dir + "/" + prefix + path.split("/").pop();
+  service.SaveImagePathToDir = (_, dir, name) => saved.push([dir, name]);
+  await store.getState().chooseBatchInputDir();
+  for (const [outputMode, outputDir, fileNamePrefix, expected] of [
+    ["source_dir", "", "processed-", "/in"], ["custom_dir", "/out", "", "/out"],
+  ]) {
+    saved.length = 0;
+    requests.length = 0;
+    const state = store.getState();
+    state.setField("batchProcess", { ...state.batchProcess, outputMode, outputDir, fileNamePrefix, retryOnFailure: !!fileNamePrefix, concurrency: 1 });
+    await store.getState().submit();
+    await waitFor(() => !store.getState().isRunning);
+    assert.deepEqual(requests.map((request) => request.imagePaths), demoSources.map(({ path }) => [path]));
+    assert.ok(requests.every((request) => request.autoRetryEnabled === !!fileNamePrefix));
+    assert.deepEqual(saved, demoSources.map(({ name }) => [expected, fileNamePrefix + name]));
+  }
+});
+
+test("批处理限制并发，停止时不再补发下一张", async () => {
+  mode = "hold";
+  await store.getState().chooseBatchInputDir();
+  const state = store.getState();
+  for (const [value, expected] of [[0, 1], [10, 9], [2, 2]]) {
+    state.setField("batchProcess", { ...state.batchProcess, concurrency: value });
+    assert.equal(store.getState().batchProcess.concurrency, expected);
+  }
+  await store.getState().submit();
+  await waitFor(() => requests.length >= 2);
+  await store.getState().cancel();
+  await delay(25);
+  assert.equal(requests.length, 2);
+  assert.equal(store.getState().isRunning, false);
+  assert.deepEqual(store.getState().runningJobs, []);
+});
+
+test("工作区独立保存批处理，重启恢复上次配置和列表但不自动启用", async () => {
+  store.getState().newWorkspace("A");
+  const first = store.getState().activeWorkspaceId;
+  await store.getState().chooseBatchInputDir();
+  const active = store.getState();
+  active.setField("batchProcess", { ...active.batchProcess, concurrency: 6, fileNamePrefix: "" });
+  store.getState().newWorkspace("B");
+  assert.equal(store.getState().batchProcess.discoveredSources.length, 0);
+  const restored = bundle.readLastBatch();
+  assert.equal(restored.enabled, false);
+  assert.equal(restored.concurrency, 6);
+  assert.equal(restored.fileNamePrefix, "");
+  assert.equal(restored.discoveredSources.length, 3);
+  store.getState().switchWorkspace(first);
+  assert.equal(bundle.batchProcessEnabledFor(store.getState()), true);
+  assert.equal(plannedRunImageCount(store.getState()), 3);
 });

@@ -45,7 +45,10 @@
 /* 没有缩略图时顶一个扩展名上去。 */
 .wb-ref-fb { display: grid; place-items: center; width: 100%; height: 100%; font: 500 10px var(--font-num); color: var(--fg-3); }
 /* 批处理那一行只有一句说明和入口，不折行。 */
-.wb-ref-1line { max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-batch-previews { display: flex; gap: 3px; flex: none; }
+.wb-batch-previews img { width: 30px; height: 30px; object-fit: cover; border-radius: 4px; }
+.wb-refs > .wb-link { flex: none; }
+.wb-ref-1line { min-width: 92px; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 :is(#wb-root, #wb-layer) .wb-prompt {
   display: block; width: 100%; resize: none;

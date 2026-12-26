@@ -31,8 +31,8 @@ export function WbRunStage({
   showClose = true,
   livePreview = false,
 }: BatchResultGridProps) {
-  const { runningJobs, jobsTotal, size, sources, runSlots, activeWorkspaceId } = useStudioFields([
-    "runningJobs", "jobsTotal", "size", "sources", "runSlots", "activeWorkspaceId",
+  const { runningJobs, jobsCompleted, jobsTotal, size, sources, runSlots, activeWorkspaceId } = useStudioFields([
+    "runningJobs", "jobsCompleted", "jobsTotal", "size", "sources", "runSlots", "activeWorkspaceId",
   ]);
   // 对比出图：每格标渠道，一列一个渠道。跑完以后成品按格子序号排，不按出图先后。
   const compare = runSlots[activeWorkspaceId]?.compare;
@@ -56,7 +56,7 @@ export function WbRunStage({
           <>
             <span className="wb-run-pill">
               <span className="wb-run-live" aria-hidden="true" />
-              <span>{runStatusText({ running: runningJobs.length, ok: okCount, failed: failedCount, total: totalCount })}</span>
+              <span>{runStatusText({ running: runningJobs.length, completed: jobsCompleted, failed: failedCount, total: totalCount })}</span>
             </span>
             <WbRunClock />
           </>
@@ -308,12 +308,11 @@ function WbRunClock() {
   return <span className="wb-run-time wb-num">{elapsed.toFixed(1)}s</span>;
 }
 
-function runStatusText(input: { running: number; ok: number; failed: number; total: number }): string {
+function runStatusText(input: { running: number; completed: number; failed: number; total: number }): string {
   const failed = input.failed > 0 ? ` · 失败 ${input.failed}` : "";
   const total = Math.max(1, input.total);
-  if (total <= 1) return `生成中 · ${input.ok}/${total}${failed}`;
-  if (input.running > 1) return `并发 ${input.running} 路 · 完成 ${input.ok}${failed} / ${total}`;
-  return `生成中 · 完成 ${input.ok}${failed} / ${total}`;
+  const status = input.running > 1 ? `并发 ${input.running} 路` : "生成中";
+  return `${status} · 已完成 ${input.completed} / ${total}${failed}`;
 }
 
 // 空框按这次请求的尺寸画:size 是「宽x高」就用它,auto 跟第一张参考图,
