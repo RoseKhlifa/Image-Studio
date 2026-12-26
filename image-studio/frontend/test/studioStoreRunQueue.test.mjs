@@ -801,6 +801,59 @@ test("批处理按源图保留生成与保存失败，等待落盘，暂停后�
   assert.deepEqual(toastTexts().filter((text) => /已完成|批处理完成|生成失败/.test(text)), ["批处理完成 · 已保存 1 张 · 失败 2 张"]);
 });
 
+test("保存失败不重画、不能整批重试：再存一次只补存；没画出来的只重画那几张", async () => {
+  store.getState().newWorkspace("补存");
+  await store.getState().chooseBatchInputDir();
+  const { activeWorkspaceId: id, batchProcess } = store.getState();
+  store.setState({ prompt: "测试", batchProcess: { ...batchProcess, concurrency: 1, retryOnFailure: true } });
+  let failSave = true;
+  const saved = [];
+  service.SaveBatchOutput = (_, path) => {
+    if (path === "/in/a.png" && failSave) throw new Error("disk full");
+    saved.push(path);
+    return "/out/" + path.split("/").pop();
+  };
+  const originalEdit = service.Edit;
+  service.Edit = (options) => {
+    if (options.imagePaths?.[0] === "/in/b.png" && requests.length < 3) {
+      requests.push(options);
+      setTimeout(() => emitLocalEvent("error:" + options.requestedJobId, { message: "HTTP 503" }), 5);
+      return { jobId: options.requestedJobId };
+    }
+    return startJob(options);
+  };
+  try {
+    await store.getState().submit();
+    await waitFor(() => !store.getState().isRunning);
+    await delay(20);
+    let state = store.getState();
+    // 三张各请求一次：a 画好了没存进去、b 上游失败、c 正常。保存失败不会再发请求。
+    assert.equal(requests.length, 3);
+    assert.equal(state.errorCanRetry, false);
+    assert.deepEqual(state.batchRetry[id].regenerate.map((source) => source.path), ["/in/b.png"]);
+    assert.deepEqual(state.batchRetry[id].resave.map((entry) => entry.sourcePath), ["/in/a.png"]);
+    assert.equal(Object.keys(state.runSlots[id].failures).length, 2);
+
+    failSave = false;
+    await state.retryBatchSaves();
+    state = store.getState();
+    assert.equal(requests.length, 3, "再存一次不请求上游");
+    assert.ok(saved.includes("/in/a.png"));
+    assert.deepEqual(state.batchRetry[id].resave, []);
+    assert.equal(Object.keys(state.runSlots[id].failures).length, 1);
+
+    await state.submit({ batchSources: state.batchRetry[id].regenerate });
+    await waitFor(() => !store.getState().isRunning);
+    await delay(20);
+    state = store.getState();
+    assert.deepEqual(requests.slice(3).map((request) => request.imagePaths[0]), ["/in/b.png"]);
+    assert.equal(state.batchRetry[id], undefined);
+    assert.equal(state.batchProcess.discoveredSources.length, 3, "重画几张不改动原来的队列");
+  } finally {
+    service.Edit = originalEdit;
+  }
+});
+
 test("停止后忽略延迟的提交失败和保存回调，关标签页不会补发", async (t) => {
   store.getState().newWorkspace("保留");
   store.getState().newWorkspace("关闭");

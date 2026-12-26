@@ -6,16 +6,25 @@ import { useStudioFields } from "../../../state/useStudioFields";
 import { WbRawResponseDialog } from "./WbRawResponseDialog";
 import { WbRetryProfiles } from "./WbRetryProfiles";
 import { openWbSettingsPage } from "./wbSettingsPages";
+import { setBatchActive } from "./workbenchBatch";
 
 // Bars between the options row and the canvas: missing upstream config first,
 // then the last request's error (same actions as the old ErrorNotice). A
 // recognized upstream error shows its cause and what to do; the raw text and
 // the raw response stay one click away.
 export function WbCanvasNotices() {
-  const { apiKey, baseURL, errorMessage, errorCanRetry, errorRawPath, lastPayload, isRunning, retryLast, clearError, openUpstreamConfig } = useStudioFields([
+  const { apiKey, baseURL, errorMessage, errorCanRetry, errorRawPath, lastPayload, isRunning, retryLast, clearError, openUpstreamConfig,
+    batchRetry, activeWorkspaceId, retryBatchSaves } = useStudioFields([
     "apiKey", "baseURL", "errorMessage", "errorCanRetry", "errorRawPath", "lastPayload",
     "isRunning", "retryLast", "clearError", "openUpstreamConfig",
+    "batchRetry", "activeWorkspaceId", "retryBatchSaves",
   ]);
+  const pendingBatch = isRunning ? undefined : batchRetry[activeWorkspaceId];
+  // 同一张源图可能先提交失败、又被记一次，按路径去重。
+  const regenerate = pendingBatch
+    ? Array.from(new Map(pendingBatch.regenerate.map((source) => [source.path, source])).values())
+    : [];
+  const resave = pendingBatch?.resave ?? [];
   // The error the raw dialog was opened for; a newer error does not reopen it.
   const [rawFor, setRawFor] = useState<string | null>(null);
   const needsUpstream = !apiKey.trim() || !baseURL.trim();
@@ -40,6 +49,42 @@ export function WbCanvasNotices() {
             填好 BASE_URL 和 API Key 才能生成。
           </div>
           <button type="button" className="wb-btn is-sm" onClick={() => openUpstreamConfig("app")}>配置上游</button>
+        </div>
+      ) : null}
+
+      {regenerate.length || resave.length ? (
+        <div className="wb-infobar" role="status">
+          <TriangleAlert />
+          <div className="wb-grow">
+            <b>这批有图没处理完</b>
+            {[
+              regenerate.length ? `${regenerate.length} 张没画出来` : "",
+              resave.length ? `${resave.length} 张画好了但没存进文件夹` : "",
+            ].filter(Boolean).join("，")}。
+          </div>
+          <div className="wb-infobar-acts">
+            {resave.length ? (
+              <button type="button" className="wb-btn is-sm" data-tip="再存一次|不再请求上游，不花钱" onClick={() => void retryBatchSaves()}>
+                <RotateCw className="wb-sm" />
+                再存一次
+              </button>
+            ) : null}
+            {regenerate.length ? (
+              <button
+                type="button"
+                className="wb-btn is-sm"
+                data-tip="重画失败的图|只重画这几张源图，按张计费"
+                onClick={() => {
+                  setBatchActive(true);
+                  clearError();
+                  void useStudioStore.getState().submit({ batchSources: regenerate });
+                }}
+              >
+                <RotateCw className="wb-sm" />
+                重画失败的 {regenerate.length} 张
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 

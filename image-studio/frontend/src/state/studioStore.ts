@@ -229,7 +229,7 @@ import {
   stripDataURLPrefix,
   tempDataURLFromB64,
 } from "./studioStore.shared";
-import type { ModeConfig, PromptOptimizeRequest, RunSlotState, Stroke, StudioState, UndoEntry } from "./studioStore.types";
+import type { BatchRetryState, ModeConfig, PromptOptimizeRequest, RunSlotState, Stroke, StudioState, UndoEntry } from "./studioStore.types";
 import {
   cryptoIDFallback,
   ensureFullHistoryItem as ensureFullHistoryItemRuntime,
@@ -423,6 +423,29 @@ function recordRunSlotFailure(workspaceId: string, slotIndex: number | undefined
   useStudioStore.setState((state) => ({
     runSlots: patchRunSlotFailures(state.runSlots, workspaceId, slotIndex, short),
   }));
+}
+
+// 批处理里没画出来 / 没存进去的源图，跑完后可以只补这几张。
+function noteBatchRetry(workspaceId: string, patch: Partial<BatchRetryState>): void {
+  useStudioStore.setState((state) => {
+    const previous = state.batchRetry[workspaceId] ?? { regenerate: [], resave: [] };
+    return {
+      batchRetry: {
+        ...state.batchRetry,
+        [workspaceId]: {
+          regenerate: [...previous.regenerate, ...(patch.regenerate ?? [])],
+          resave: [...previous.resave, ...(patch.resave ?? [])],
+        },
+      },
+    };
+  });
+}
+
+function batchRetryWithout(state: StudioState, workspaceId: string): Record<string, BatchRetryState> {
+  if (!(workspaceId in state.batchRetry)) return state.batchRetry;
+  const next = { ...state.batchRetry };
+  delete next[workspaceId];
+  return next;
 }
 
 // 循环出图会复用格子:新任务占上来就把上一轮的失败记录清掉。
@@ -945,6 +968,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   lastPayload: null,
   runningJobMeta: {},
   runSlots: {},
+  batchRetry: {},
 
   currentImage: null,
   history: [],
@@ -1471,7 +1495,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     // 上游）。一次性的，这里取走就清掉；队列里的项目按自己的快照发，不接这个。
     const retryTarget = options.input ? null : takeRetryProfileTarget();
     if (live.isRunning) return;
-    const captured = options.input ?? captureSubmitInput(live);
+    const capturedInput = options.input ?? captureSubmitInput(live);
+    // 「重试失败的 N 张」：只把这几张源图交给批处理，别的设置照当前的。
+    const captured = options.batchSources?.length
+      ? { ...capturedInput, batchProcess: { ...capturedInput.batchProcess, discoveredSources: options.batchSources } }
+      : capturedInput;
     // 换渠道重试只发给指定的那一个渠道，这一次不走对比（张数、花费也按一个渠道算）。
     const input = retryTarget && captured.compareEnabled ? { ...captured, compareEnabled: false } : captured;
     const retryProfile = retryTarget?.profile ?? null;
@@ -1801,6 +1829,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       ...(options.input ? {} : { batchCount }),
       batchResults: [],
       // 只为已启动的任务显示占位格，避免大目录一开始就挂几百个动画。
+      batchRetry: batchRetryWithout(get(), workspaceId),
       runSlots: beginRunSlots(get(), workspaceId, requestedConcurrency, {
         ...(compareTargets ? { compare: buildRunSlotCompare(compareLabels, comparePer) } : {}),
         ...(variants ? { variants: buildRunSlotVariants(variants, batchCount) } : {}),
@@ -3303,6 +3332,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     stopLoopRun(id);
     workspaceActions.closeWorkspace(id);
     runQueue.dropWorkspaceQueue(id);
+    set((state) => ({ batchRetry: batchRetryWithout(state, id) }));
   },
   renameWorkspace: (id, name) => workspaceActions.renameWorkspace(id, name),
 
@@ -3358,6 +3388,43 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     // (We don't reuse lastPayload verbatim so any tweaks the user made
     // after the failure — different seed, different prompt — take effect.)
     await get().submit();
+  },
+
+  // 画好了、只是没存进文件夹的那几张：再存一次，不再请求上游。
+  retryBatchSaves: async () => {
+    const workspaceId = get().activeWorkspaceId;
+    const pending = get().batchRetry[workspaceId]?.resave ?? [];
+    if (!pending.length || get().isRunning) return;
+    const failed: BatchRetryState["resave"] = [];
+    for (const entry of pending) {
+      try {
+        await SaveBatchOutput(entry.item.savedPath ?? "", entry.sourcePath, entry.outputDir, entry.outputNamePrefix);
+        set((state) => ({
+          runSlots: patchRunSlotFailures(state.runSlots, workspaceId, entry.slotIndex, null),
+          batchResults: state.activeWorkspaceId === workspaceId && !state.batchResults.some((item) => item.id === entry.item.id)
+            ? [...state.batchResults, entry.item]
+            : state.batchResults,
+        }));
+      } catch (error: any) {
+        failed.push(entry);
+        set((state) => ({
+          runSlots: patchRunSlotFailures(state.runSlots, workspaceId, entry.slotIndex,
+            `${entry.sourcePath.split(/[\\/]/).pop() ?? entry.sourcePath} · 批处理保存失败：${error?.message ?? error}`),
+        }));
+      }
+    }
+    set((state) => ({
+      batchRetry: {
+        ...state.batchRetry,
+        [workspaceId]: { regenerate: state.batchRetry[workspaceId]?.regenerate ?? [], resave: failed },
+      },
+    }));
+    const saved = pending.length - failed.length;
+    get().pushToast(
+      failed.length ? `已保存 ${saved} 张，还有 ${failed.length} 张没存进去` : `已保存 ${saved} 张`,
+      failed.length ? "warn" : "success",
+      6000,
+    );
   },
 
   importImageFile: async (file) => imageActions.importImageFile(file),
@@ -3527,6 +3594,7 @@ async function launchOneJob(
       const fallbackTarget = runs[runs.length - 1]?.fallback === true ? snapshot.upstream.fallback : null;
       const servedBy = fallbackTarget ?? snapshot.upstream.primary;
       const servedModel = (fallbackTarget ? snapshot.upstreamModels.fallback : snapshot.upstreamModels.primary) || servedBy.model;
+      let saveOnlyFailure = false;
       void (async () => {
         try {
           const elapsedSec = (Date.now() - startedAt) / 1000;
@@ -3605,8 +3673,13 @@ async function launchOneJob(
               await SaveBatchOutput(historyItem.savedPath ?? "", batch.sourcePath, batch.outputDir, batch.outputNamePrefix);
             } catch (error: any) {
               if (!isActive()) return;
-              // 上游已出图，额外保存失败时仍可从历史找回。
+              // 上游已出图，额外保存失败时仍可从历史找回。只是没存进文件夹，
+              // 不能当成出图失败去重画（那会再花一次钱），记下来让用户「再存一次」。
               store.setState((state) => ({ history: mergeHistoryItems([historyItem, ...state.history]) }));
+              noteBatchRetry(snapshot.workspaceId, {
+                resave: [{ item: historyItem, slotIndex: snapshot.previewSlotIndex ?? snapshot.batchIndex, ...batch }],
+              });
+              saveOnlyFailure = true;
               throw new Error(`批处理保存失败：${error?.message ?? error}`);
             }
             if (!isActive()) return;
@@ -3722,9 +3795,13 @@ async function launchOneJob(
         } catch (err: any) {
           notifyFailure(`处理结果失败:${err?.message ?? err}`);
           recordFailure(`处理结果失败:${err?.message ?? err}`);
+          if (batch && !saveOnlyFailure && snapshot.sources[0]) {
+            noteBatchRetry(snapshot.workspaceId, { regenerate: [snapshot.sources[0] as BatchProcessSourceImage] });
+          }
           const patch: WorkspacePatch = {
             errorMessage: `处理结果失败:${err?.message ?? err}`,
-            errorCanRetry: true,
+            // 批处理的错误条不走「用同一套参数再发一次」：那会把整批重画一遍。
+            errorCanRetry: !batch,
             errorRawPath: null,
           };
           store.setState((state) => ({
@@ -3744,12 +3821,15 @@ async function launchOneJob(
       notifyFailure(e?.message ?? "未知错误");
       // 这一路失败了:在它的格子上留一条原因,网格照常保持原来的形状。
       recordFailure(e?.message ?? "未知错误");
+      if (batch && snapshot.sources[0]) {
+        noteBatchRetry(snapshot.workspaceId, { regenerate: [snapshot.sources[0] as BatchProcessSourceImage] });
+      }
       store.setState((state) => {
         const runtime = workspaceRuntimeFromState(state, snapshot.workspaceId);
         const prunedPreview = removeStreamPreview(runtime.streamPreviews, jobId);
         const patch: WorkspacePatch = {
           errorMessage: e?.message ?? "未知错误",
-          errorCanRetry: true,
+          errorCanRetry: !batch,
           errorRawPath: (typeof e?.rawPath === "string" && e.rawPath) ? e.rawPath : null,
           streamPreview: prunedPreview.streamPreview,
           streamPreviews: prunedPreview.streamPreviews,
@@ -3789,9 +3869,12 @@ async function launchOneJob(
     saveUpstreamRuns(runTracker.fail(`提交失败:${e?.message ?? e}`));
     notifyFailure(`提交失败:${e?.message ?? e}`);
     recordFailure(`提交失败:${e?.message ?? e}`);
+    if (batch && snapshot.sources[0]) {
+      noteBatchRetry(snapshot.workspaceId, { regenerate: [snapshot.sources[0] as BatchProcessSourceImage] });
+    }
     const patch: WorkspacePatch = {
       errorMessage: `提交失败:${e?.message ?? e}`,
-      errorCanRetry: true,
+      errorCanRetry: !batch,
       errorRawPath: null,
     };
     let completedNow = 0;

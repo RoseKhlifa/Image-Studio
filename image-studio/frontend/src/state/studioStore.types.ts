@@ -54,6 +54,19 @@ import type { WorkflowState } from "./studioStore.workflow";
 // 一次运行的格子布局。批处理随源图启动增加格子，其余运行开始时定下格子数，中途有任务结束也
 // 不会缩小;失败的任务按格子序号记一行原因,跑完之后网格还能把它留在原位。
 // 按工作区 id 存:后台标签页在跑的时候切回去也能拿到自己那一份。
+// 批处理里出了问题的源图：没画出来的可以只重画这几张；画好了但没存进文件夹的
+// 只需要再存一次，不用再请求上游。
+export interface BatchRetryState {
+  regenerate: BatchProcessSourceImage[];
+  resave: Array<{
+    item: HistoryItem;
+    slotIndex: number;
+    sourcePath: string;
+    outputDir: string;
+    outputNamePrefix: string;
+  }>;
+}
+
 export interface RunSlotState {
   count: number;
   failures: RunSlotFailures;
@@ -70,6 +83,8 @@ export type ChatRun = { sessionId: string; turnId: string; parentItemId?: string
 
 export interface SubmitRunOptions {
   chat?: ChatRun;
+  // 批处理只重画这几张源图（「重试失败的 N 张」），其余设置照当前的来。
+  batchSources?: BatchProcessSourceImage[];
   workspaceId?: string;
   input?: SubmitInput;
   skipConfirm?: boolean;
@@ -188,6 +203,7 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState,
   lastPayload: GenerateOptionsLike | null;
   runningJobMeta: Record<string, RunningJobMeta>;
   runSlots: Record<string, RunSlotState>;
+  batchRetry: Record<string, BatchRetryState>;
   currentImage: HistoryItem | null;
   history: HistoryItem[];
   historyHasMore: boolean;
@@ -367,6 +383,7 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState,
   requestCompletionNotificationPermission: () => Promise<SystemNotificationPermissionState>;
   materializeCurrentImage: (item: HistoryItem) => Promise<HistoryItem>;
   retryLast: () => Promise<void>;
+  retryBatchSaves: () => Promise<void>;
   setHistoryRailCollapsed: (collapsed: boolean) => void;
   loadMoreHistory: () => Promise<void>;
   openHistoryTimeline: () => void;
