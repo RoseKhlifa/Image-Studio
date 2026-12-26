@@ -232,6 +232,7 @@ export function WbInspector() {
         <WbBatchFold
           mode={mode}
           batch={batchProcess}
+          resolutions={editAutoResolutions}
           editSourceMode={editSourceMode}
           setField={setField}
           refreshInputDir={() => void refreshBatchInputDir()}

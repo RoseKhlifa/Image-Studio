@@ -276,7 +276,7 @@ function WbRunImage({ item, index }: { item: HistoryItem; index: number }) {
       className="wb-run-img"
       src={src}
       alt={item.prompt || `第 ${index + 1} 张`}
-      loading="eager"
+      loading="lazy"
       decoding="async"
       draggable={false}
     />

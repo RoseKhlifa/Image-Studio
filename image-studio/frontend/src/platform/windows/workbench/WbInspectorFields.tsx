@@ -561,13 +561,13 @@ const BATCH_OUTPUT_SEG: Array<SegOption<BatchProcessConfig["outputMode"]>> = [
   { value: "source_dir", label: "原图所在文件夹" },
   { value: "custom_dir", label: "自定义文件夹" },
 ];
-const BATCH_AUTO_RESOLUTIONS = ["256", "512", "1k", "2k", "4k"] as const;
 
 export function WbBatchFold({
-  mode, batch, editSourceMode, setField, refreshInputDir, chooseOutputDir,
+  mode, batch, resolutions, editSourceMode, setField, refreshInputDir, chooseOutputDir,
 }: {
   mode: Mode;
   batch: BatchProcessConfig;
+  resolutions: { value: Exclude<BatchProcessConfig["autoAspectResolution"], "">; label: string }[];
   editSourceMode: EditSourceMode;
   setField: SetField;
   refreshInputDir: () => void;
@@ -689,7 +689,7 @@ export function WbBatchFold({
               placeholder="processed-"
               onChange={(event) => patch({ fileNamePrefix: event.target.value })}
             />
-            <span className="wb-hint">留空保留原文件名，同名会自动追加 -2、-3。</span>
+            <span className="wb-hint">留空不加前缀，同名自动追加 -2、-3。不能包含 {"\\ / : * ? \" < > |"}。</span>
           </div>
 
           <div className="wb-field">
@@ -710,8 +710,8 @@ export function WbBatchFold({
                 fill
                 size="sm"
                 ariaLabel="批处理统一分辨率"
-                value={batch.autoAspectResolution}
-                options={BATCH_AUTO_RESOLUTIONS.map((value) => ({ value, label: value.toUpperCase() }))}
+                value={resolutions.find((item) => item.value === batch.autoAspectResolution)?.value ?? resolutions[0]?.value}
+                options={resolutions}
                 onChange={(value) => patch({ autoAspectResolution: value })}
               />
             ) : null}

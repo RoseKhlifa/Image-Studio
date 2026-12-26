@@ -128,7 +128,7 @@ export function createMediaActions(store: StateAdapter) {
     pushToast(text: string, kind: Toast["kind"] = "info", ttl = 3500, action?: Toast["action"]) {
       const id = genId();
       const toast: Toast = { id, text, kind, createdAt: Date.now(), ttl, action };
-      store.setState((state) => ({ toasts: [...state.toasts, toast] }));
+      store.setState((state) => ({ toasts: [...state.toasts.slice(-4), toast] }));
       if (ttl > 0) {
         setTimeout(() => {
           store.setState((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));

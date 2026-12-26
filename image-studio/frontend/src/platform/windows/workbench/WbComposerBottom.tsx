@@ -69,10 +69,10 @@ export function WbComposerBottom() {
   }
   if (comparing) {
     if (state.batchCount > 1) chips.push({ label: `每个渠道 × ${comparePerProfile(state.batchCount)}`, target: "quality" });
-  } else if (state.batchCount > 1) {
+  } else if (!batchLabel && state.batchCount > 1) {
     chips.push({ label: `× ${state.batchCount}`, target: "quality" });
   }
-  if (state.loopGeneration.enabled) chips.push({ label: `循环 ${state.loopGeneration.totalCount} 张`, target: "loop" });
+  if (!batchLabel && state.loopGeneration.enabled) chips.push({ label: `循环 ${state.loopGeneration.totalCount} 张`, target: "loop" });
 
   return (
     <div className="wb-cmp-bottom" ref={barRef}>
@@ -92,8 +92,8 @@ export function WbComposerBottom() {
       </div>
       <div className="wb-cmp-go">
         <WbComposerChars />
-        {/* 变量和对比是两套成倍出图，开了对比就不提变量（提交时也会拦）。 */}
-        {comparing ? null : <WbComposerVariants batchCount={state.batchCount} />}
+        {/* 对比和批处理不能用变量，不显示展开后的张数。 */}
+        {comparing || batchLabel ? null : <WbComposerVariants batchCount={state.batchCount} />}
         <WbComposerQueue />
         {noUpstream ? null : <WbComposerCost />}
         {noUpstream ? null : <WbComposerCompare />}
