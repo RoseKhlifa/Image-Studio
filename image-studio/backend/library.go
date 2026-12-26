@@ -369,7 +369,7 @@ func (s *Service) writeHistoryImage(fields map[string]json.RawMessage, imageB64 
 func writeNewFile(path string, data []byte) (string, error) {
 	ext := filepath.Ext(path)
 	stem := strings.TrimSuffix(path, ext)
-	for attempt := 1; attempt <= 100; attempt++ {
+	for attempt := 1; attempt < 10_000; attempt++ {
 		candidate := path
 		if attempt > 1 {
 			candidate = fmt.Sprintf("%s-%d%s", stem, attempt, ext)
