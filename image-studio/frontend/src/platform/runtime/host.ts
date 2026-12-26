@@ -412,6 +412,10 @@ export function OpenMaskImageDialog(): Promise<SelectFileResponseLike> {
   return openImageDialogFallback();
 }
 
+export function ChooseBatchInputFiles(): Promise<SelectFilesResponseLike> {
+  return invokeService<SelectFilesResponseLike>(unsupportedMessage, "ChooseBatchInputFiles");
+}
+
 export function OpenImagesDialog(): Promise<SelectFilesResponseLike> {
   if (hasServiceMethod("OpenImagesDialog")) {
     return invokeService<SelectFilesResponseLike>(unsupportedMessage, "OpenImagesDialog");
@@ -1013,11 +1017,8 @@ export function ChooseDirectory(title: string): Promise<string> {
   return Promise.reject(new Error(unsupportedMessage("ChooseDirectory")));
 }
 
-export function BuildBatchOutputPath(sourcePath: string, outputDir: string, prefix: string): Promise<string> {
-  if (hasServiceMethod("BuildBatchOutputPath")) {
-    return invokeService<string>(unsupportedMessage, "BuildBatchOutputPath", sourcePath, outputDir, prefix);
-  }
-  return Promise.reject(new Error(unsupportedMessage("BuildBatchOutputPath")));
+export function SaveBatchOutput(savedPath: string, sourcePath: string, outputDir: string, prefix: string): Promise<string> {
+  return invokeService<string>(unsupportedMessage, "SaveBatchOutput", savedPath, sourcePath, outputDir, prefix);
 }
 
 export function OpenOutputDir(): Promise<void> {

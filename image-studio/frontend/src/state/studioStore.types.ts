@@ -51,7 +51,7 @@ import type { CompareState } from "./studioStore.compare";
 import type { OutpaintState } from "./studioStore.outpaint";
 import type { WorkflowState } from "./studioStore.workflow";
 
-// 一次运行的格子布局。画布网格的格子数在运行开始时定下来,中途有任务结束也
+// 一次运行的格子布局。批处理随源图启动增加格子，其余运行开始时定下格子数，中途有任务结束也
 // 不会缩小;失败的任务按格子序号记一行原因,跑完之后网格还能把它留在原位。
 // 按工作区 id 存:后台标签页在跑的时候切回去也能拿到自己那一份。
 export interface RunSlotState {

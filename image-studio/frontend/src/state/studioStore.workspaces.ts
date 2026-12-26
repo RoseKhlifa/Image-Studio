@@ -174,7 +174,7 @@ export function createWorkspaceActions(store: StateAdapter) {
         errorMessage: target.errorMessage ?? null,
         errorCanRetry: target.errorCanRetry ?? false,
         errorRawPath: target.errorRawPath ?? null,
-        isRunning: runningJobs.length > 0,
+        isRunning: runningJobs.length > 0 || (target.jobsTotal ?? 0) > (target.jobsCompleted ?? 0),
         lastPayload: target.lastPayload ?? null,
       });
     },
@@ -187,8 +187,8 @@ export function createWorkspaceActions(store: StateAdapter) {
       }
       const closingJobIds = state.workspaces.find((workspace) => workspace.id === id)?.runningJobIds ?? [];
       for (const jobId of closingJobIds) {
-        try { void wailsCancel(jobId); } catch {}
         EventsOff(`progress:${jobId}`, `log:${jobId}`, `preview:${jobId}`, `result:${jobId}`, `error:${jobId}`);
+        void wailsCancel(jobId).catch(() => undefined);
       }
       const nextMeta = { ...state.runningJobMeta };
       for (const jobId of closingJobIds) delete nextMeta[jobId];
@@ -247,7 +247,7 @@ export function createWorkspaceActions(store: StateAdapter) {
           errorMessage: next.errorMessage ?? null,
           errorCanRetry: next.errorCanRetry ?? false,
           errorRawPath: next.errorRawPath ?? null,
-          isRunning: runningJobs.length > 0,
+          isRunning: runningJobs.length > 0 || (next.jobsTotal ?? 0) > (next.jobsCompleted ?? 0),
           lastPayload: next.lastPayload ?? null,
         });
       } else {
