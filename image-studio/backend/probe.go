@@ -74,7 +74,7 @@ func probeUpstream(parent context.Context, opts ProbeUpstreamOptions) (ProbeUpst
 		return ProbeUpstreamResult{}, err
 	}
 	httpClient := &http.Client{Timeout: probeUpstreamTimeout, Transport: transport}
-	resp, err := httpClient.Do(req)
+	resp, err := client.DoUpstream(httpClient, req, opts.CustomHeaders)
 	if err != nil {
 		return ProbeUpstreamResult{}, fmt.Errorf("连接上游失败: %w", err)
 	}
@@ -82,7 +82,7 @@ func probeUpstream(parent context.Context, opts ProbeUpstreamOptions) (ProbeUpst
 
 	body, readErr := io.ReadAll(io.LimitReader(resp.Body, probeUpstreamMaxBody))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		summary := summarizeProbeBody(body)
+		summary := summarizeProbeBody([]byte(client.MaskHeaders(string(body), opts.CustomHeaders)))
 		if summary == "" && readErr != nil {
 			summary = readErr.Error()
 		}
@@ -131,6 +131,7 @@ func probeUpstream(parent context.Context, opts ProbeUpstreamOptions) (ProbeUpst
 		client.NormalizeProxyTransportValue(strings.TrimSpace(opts.ResponsesTransport)) == string(client.ResponsesTransportWebSocket) {
 		result.ResponsesTransport = string(client.ResponsesTransportWebSocket)
 		if wsErr := client.ProbeResponsesWebSocket(ctx, client.ProbeResponsesWebSocketOptions{
+			CustomHeaders:           opts.CustomHeaders,
 			BaseURL:                 baseURL,
 			APIKey:                  apiKey,
 			Proxy:                   client.ProxyConfig{Mode: opts.ProxyMode, URL: opts.ProxyURL},
@@ -138,7 +139,7 @@ func probeUpstream(parent context.Context, opts ProbeUpstreamOptions) (ProbeUpst
 			AllowInsecureConnection: opts.AllowInsecureConnection,
 		}); wsErr != nil {
 			result.ResponsesTransportOK = false
-			result.ResponsesTransportError = wsErr.Error()
+			result.ResponsesTransportError = client.MaskHeaders(wsErr.Error(), opts.CustomHeaders)
 			return result, nil
 		}
 		result.ResponsesTransportOK = true

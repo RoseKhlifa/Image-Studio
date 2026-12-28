@@ -180,6 +180,7 @@ func optimizePromptWithLLM(
 	sourcePaths []string,
 	proxyConfig client.ProxyConfig,
 	allowInsecureConnection bool,
+	custom ...client.CustomHeader,
 ) (string, error) {
 	operation := strings.TrimSpace(mode)
 	isDescribe := operation == "describe" && !isTranslateTask(task)
@@ -253,7 +254,7 @@ func optimizePromptWithLLM(
 		return "", err
 	}
 	httpClient := &http.Client{Timeout: 3 * time.Minute, Transport: transport}
-	resp, err := httpClient.Do(req)
+	resp, err := client.DoUpstream(httpClient, req, custom)
 	if err != nil {
 		return "", err
 	}
@@ -265,7 +266,7 @@ func optimizePromptWithLLM(
 	}
 	if resp.StatusCode/100 != 2 {
 		if msg := extractResponseErrorMessage(raw); msg != "" {
-			return "", fmt.Errorf("上游返回 %d:%s", resp.StatusCode, msg)
+			return "", fmt.Errorf("上游返回 %d:%s", resp.StatusCode, client.MaskHeaders(msg, custom))
 		}
 		return "", fmt.Errorf("上游返回 HTTP %d", resp.StatusCode)
 	}
