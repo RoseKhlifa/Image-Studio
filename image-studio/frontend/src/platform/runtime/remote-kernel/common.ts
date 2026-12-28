@@ -1,3 +1,4 @@
+import { isLoopbackHost } from "../../../lib/security.ts";
 import {
   readVirtualText,
   registerVirtualText,
@@ -72,13 +73,7 @@ export function validateRemoteBaseURL(raw: string, allowInsecureConnection: bool
   if (protocol !== "http:") {
     throw new Error("BASE_URL 仅支持 http:// 或 https://");
   }
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  const loopback = host === "localhost"
-    || host.endsWith(".localhost")
-    || host === "127.0.0.1"
-    || host === "::1"
-    || host === "0:0:0:0:0:0:0:1";
-  if (loopback || allowInsecureConnection) return normalized;
+  if (isLoopbackHost(hostname) || allowInsecureConnection) return normalized;
   throw new Error(`拒绝使用非 TLS 上游: ${normalized}。请在渠道中开启“允许不安全连接”`);
 }
 
