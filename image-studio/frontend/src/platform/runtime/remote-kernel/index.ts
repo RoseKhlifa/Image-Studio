@@ -1,3 +1,4 @@
+import { maskHeaders, mergeHeaders } from "../../../lib/customHeaders.ts";
 import {
   DEFAULT_AUTO_RETRY_COUNT,
   MAX_AUTO_RETRY_COUNT,
@@ -52,6 +53,7 @@ export async function runRemoteImageJob(
         ...request.payload,
         baseURL: request.payload.fallbackProfile.baseURL,
         apiKey: request.payload.fallbackProfile.apiKey,
+        customHeaders: request.payload.fallbackProfile.customHeaders,
         textModelID: request.payload.fallbackProfile.textModelID || request.payload.textModelID,
         imageModelID: request.payload.fallbackProfile.imageModelID || request.payload.imageModelID,
         reasoningEffort: request.payload.fallbackProfile.reasoningEffort || request.payload.reasoningEffort,
@@ -67,6 +69,12 @@ export async function runRemoteImageJob(
   }
   for (let variantIndex = 0; variantIndex < requestVariants.length; variantIndex++) {
     const activeRequest = requestVariants[variantIndex];
+    const rows = activeRequest.payload.customHeaders;
+    const safeCallbacks: RemoteJobCallbacks = {
+      ...callbacks,
+      onLog: line => callbacks.onLog?.(maskHeaders(line, rows)),
+      onProgress: (stage, elapsed, bytes) => callbacks.onProgress?.(maskHeaders(stage, rows), elapsed, bytes),
+    };
     if (variantIndex > 0) {
       // The line before the switch is the main upstream's last error; the
       // upstream statistics read it as the cause of that request's failure.
@@ -84,14 +92,15 @@ export async function runRemoteImageJob(
         }
         const apiMode = effectiveAPIMode(activeRequest.payload.provider || "openai", activeRequest.payload.apiMode);
         if (apiMode === "images" || isNonStreamingOutputFormat(activeRequest.payload.outputFormat)) {
-          return await requestImagesOnce(activeRequest, attempt, maxAttempts, callbacks);
+          return await requestImagesOnce(activeRequest, attempt, maxAttempts, safeCallbacks);
         }
-        return await requestResponsesOnce(activeRequest, attempt, maxAttempts, callbacks);
+        return await requestResponsesOnce(activeRequest, attempt, maxAttempts, safeCallbacks);
       } catch (error) {
         if (callbacks.signal.aborted) throw error;
         const typed = error instanceof RemoteKernelError
           ? error
           : new RemoteKernelError(String((error as any)?.message || error));
+        typed.message = maskHeaders(typed.message, rows);
         lastError = typed;
         let retryableRaw = false;
         let workerAlreadyRetried = false;
@@ -133,6 +142,7 @@ export async function runRemoteImageJob(
           await sleepWithSignal(callbacks.signal, RETRY_BACKOFF_MS);
           continue;
         }
+        typed.message = maskHeaders(typed.message, rows);
         lastError = typed;
         break;
       }
@@ -169,6 +179,7 @@ export async function optimizePromptRemote(
   const proxyMode = input.proxyMode === "none" || input.proxyMode === "custom" ? input.proxyMode : "system";
   const response = shouldUseAndroidNativeHTTP()
     ? await nativeHttpRequestText(url, "POST", headers, body, signal, undefined, {
+        customHeaders: input.customHeaders,
         proxyMode,
         proxyURL: input.proxyURL || "",
         allowInsecureConnection: input.allowInsecureConnection === true,
@@ -185,7 +196,8 @@ export async function optimizePromptRemote(
         }
         const webResponse = await fetch(url, {
           method: "POST",
-          headers,
+          headers: mergeHeaders(headers, input.customHeaders, true),
+          redirect: input.customHeaders?.length ? "error" : "follow",
           body,
           signal,
         });
@@ -194,7 +206,7 @@ export async function optimizePromptRemote(
         return text;
       })();
   if (response.status < 200 || response.status >= 300) {
-    throw new RemoteKernelError(`上游返回 ${response.status}:${extractResponseErrorMessage(raw)}`);
+    throw new RemoteKernelError(`上游返回 ${response.status}:${extractResponseErrorMessage(maskHeaders(raw, input.customHeaders))}`);
   }
   const text = extractResponseText(raw);
   if (!text) {

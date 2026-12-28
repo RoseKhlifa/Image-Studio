@@ -70,6 +70,7 @@ Image Studio 在本地可能处理以下数据：
 
 可能发送的数据包括：
 
+- 自定义请求头（如有）只发送到该渠道配置的 BASE_URL，用于生图、AI 助手、模型列表和连接测试。
 - API Key（OpenAI / 兼容中转与 Grok / xAI 作为 `Authorization: Bearer ...` 请求头，Google Gemini 作为 `X-Goog-Api-Key` 请求头）
 - 提示词、参考图、蒙版
 - 模型 ID、尺寸、质量、输出格式、风格、种子、负面提示词等生成参数

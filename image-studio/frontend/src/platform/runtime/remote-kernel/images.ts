@@ -1,4 +1,5 @@
 import { streamUpdates } from "../../../lib/streamUpdates.ts";
+import { maskHeaders, mergeHeaders } from "../../../lib/customHeaders.ts";
 import { detectImageMimeTypeFromBase64 } from "../../../lib/images.ts";
 import { buildImagesRequestBody, type ImagesRequestProtocol } from "./requestPayloads.ts";
 import {
@@ -406,11 +407,12 @@ export async function requestImagesOnce(
           proxyMode,
           proxyURL: request.payload.proxyURL || "",
           keepAlive: true,
+          customHeaders: request.payload.customHeaders,
           allowInsecureConnection: request.payload.allowInsecureConnection === true,
         },
       ).finally(() => updates?.flush());
       const rawBody = response.body || (response.rawPath && response.resultImageB64 ? "" : lines.join(""));
-      const rawPath = response.rawPath || registerRawText("images", attempt, rawBody);
+      const rawPath = response.rawPath || registerRawText("images", attempt, maskHeaders(rawBody, request.payload.customHeaders));
       const isStream = String(response.contentType || "").toLowerCase().includes("text/event-stream");
       if (response.resultImageB64) {
         return {
@@ -454,11 +456,12 @@ export async function requestImagesOnce(
     }
     const response = await fetch(built.url, {
       method: "POST",
-      headers: {
+      redirect: request.payload.customHeaders?.length ? "error" : "follow",
+      headers: mergeHeaders({
         ...(built.protocol !== "google-interactions" ? { Authorization: `Bearer ${request.payload.apiKey}` } : {}),
         Accept: "text/event-stream, application/json",
         ...(built.headers ?? {}),
-      },
+      }, request.payload.customHeaders, true),
       body: built.body,
       signal: callbacks.signal,
     });
@@ -501,12 +504,12 @@ export async function requestImagesOnce(
       } catch (error) {
         const fallback = parseImagesStreamRaw(raw, callbacks, false, allowEmptyKeepAlive);
         if (fallback?.imageB64) {
-          const rawPath = registerRawText("images", attempt, raw);
+          const rawPath = registerRawText("images", attempt, maskHeaders(raw, request.payload.customHeaders));
           return { ...fallback, rawPath, prompt: request.payload.prompt, mode: request.payload.mode };
         }
         throw error;
       }
-      const rawPath = registerRawText("images", attempt, raw);
+      const rawPath = registerRawText("images", attempt, maskHeaders(raw, request.payload.customHeaders));
       if (!response.ok) {
         throw new RemoteKernelError(`上游返回 HTTP ${response.status}`, rawPath);
       }
@@ -527,7 +530,7 @@ export async function requestImagesOnce(
       return { ...result, rawPath, prompt: request.payload.prompt, mode: request.payload.mode };
     }
     const raw = await response.text();
-    const rawPath = registerRawText("images", attempt, raw);
+    const rawPath = registerRawText("images", attempt, maskHeaders(raw, request.payload.customHeaders));
     const result = await parseImagesResponse(
       raw,
       response.status,

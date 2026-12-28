@@ -1,3 +1,5 @@
+import { headerError } from "../../../lib/customHeaders";
+import { HeaderSection } from "../../../components/CustomHeaders";
 import { Check, Eye, EyeOff, Minus, Plug, Plus, RefreshCw, Save } from "lucide-react";
 import type { ReactNode } from "react";
 import type { UpstreamProfile } from "../../../types/domain";
@@ -144,6 +146,8 @@ export function AndroidUpstreamProfileForm({
         />
         {baseURLError ? <p className="android-upstream-error">{baseURLError}</p> : null}
       </AndroidField>
+
+      <HeaderSection key={draft.id} platform="android" rows={draft.customHeaders} onChange={customHeaders => onPatchDraft({ customHeaders })} />
 
       <AndroidField label="连接安全" hint="仅在可信网络中使用；API Key、提示词和图片可能被窃听或篡改。">
         <button
@@ -330,7 +334,7 @@ export function AndroidUpstreamProfileForm({
         </button>
       </div>
 
-      {!canSave ? <p className="android-upstream-save-hint">名称、BASE_URL 和 API Key 填齐后才能保存。</p> : null}
+      {!canSave ? <p className="android-upstream-save-hint">{headerError(draft.customHeaders) || "名称、BASE_URL 和 API Key 填齐后才能保存。"}</p> : null}
     </section>
   );
 }

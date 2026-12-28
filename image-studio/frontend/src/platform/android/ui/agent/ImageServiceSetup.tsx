@@ -1,3 +1,5 @@
+import { HeaderSection } from "../../../../components/CustomHeaders";
+import { headerError } from "../../../../lib/customHeaders";
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { Modal } from "../../../../components/common/Modal";
@@ -36,6 +38,7 @@ function SetupForm() {
   const [provider, setProvider] = useState<UpstreamProvider>(existing?.provider ?? "openai");
   const [url, setURL] = useState(existing?.baseURL ?? "");
   const [key, setKey] = useState("");
+  const [customHeaders, setCustomHeaders] = useState(existing?.customHeaders);
   const [models, setModels] = useState<string[]>([]);
   const [model, setModel] = useState(existing?.imageModelID ?? "");
   // Streaming shows the picture while it is drawn. Some relays (newapi) fail on
@@ -66,7 +69,7 @@ function SetupForm() {
     try {
       const result = await probeCurrentUpstream(
         baseURL, k, s.proxyMode, s.proxyURL, "images", "sse",
-        existing?.allowInsecureConnection === true, undefined, provider,
+        existing?.allowInsecureConnection === true, undefined, provider, customHeaders,
       );
       if (token !== request.current) return;
       const found = buildUpstreamModelCatalog(result.models ?? []).image.map((m) => m.id);
@@ -95,6 +98,7 @@ function SetupForm() {
         apiMode: "images" as const,
         baseURL,
         imageModelID: model,
+        customHeaders,
         imagesNewAPICompat: provider === "openai" && !preview,
         ...(key.trim() ? { apiKey: k } : {}),
       };
@@ -138,6 +142,7 @@ function SetupForm() {
           <input type="password" autoComplete="off" value={key}
             placeholder={existing ? "已保存，不改就留空" : "sk-…"} onChange={(e) => { setKey(e.target.value); setModels([]); }} />
         </label>
+        <HeaderSection rows={customHeaders} onChange={(rows) => { setCustomHeaders(rows); setModels([]); }} />
         <label>
           画图模型 <small>从服务读取，不用自己填</small>
           {models.length ? (
@@ -158,7 +163,7 @@ function SetupForm() {
         )}
         {notice && <p role="status">{notice}</p>}
         {error && <p role="alert">{error}</p>}
-        <button type="button" data-primary disabled={!model || !url.trim()} onClick={() => void save()}>
+        <button type="button" data-primary disabled={!model || !url.trim() || !!headerError(customHeaders)} onClick={() => void save()}>
           {phase === "saving" ? "正在保存…" : "保存并使用"}
         </button>
         <button type="button" onClick={() => { close(); useStudioStore.getState().openUpstreamConfig("app"); }}>

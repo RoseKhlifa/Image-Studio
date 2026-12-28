@@ -6,6 +6,7 @@ type NativeProgressWindow = Window & {
 };
 
 export type NativeHTTPProxyConfig = {
+  customHeaders?: import("../../../lib/customHeaders").CustomHeader[];
   proxyMode?: string;
   proxyURL?: string;
   keepAlive?: boolean;
@@ -102,6 +103,7 @@ export async function nativeHttpRequestText(
       bodyBase64: encoded.bodyBase64,
       contentType: encoded.contentType,
       streamLines: Boolean(onStreamPayload),
+      customHeaders: proxyConfig?.customHeaders,
       proxyMode: proxyConfig?.proxyMode || "system",
       proxyURL: proxyConfig?.proxyURL || "",
       keepAlive: Boolean(proxyConfig?.keepAlive),

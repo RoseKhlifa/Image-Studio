@@ -1142,3 +1142,19 @@ test("runtimeHost has no device config backups outside Android", async () => {
     assert.equal(await runtimeHost.ReadOwnConfigBackup(), "");
   });
 });
+
+test("browser probe uses the supplied draft headers", async () => {
+  await withPatchedGlobals(async () => {
+    globalThis.fetch = async (url, init) => {
+      assert.equal(url, "https://relay.example.com/v1/models");
+      assert.equal(new Headers(init.headers).get("Authorization"), "demo-token");
+      assert.equal(init.redirect, "error");
+      return Response.json({ data: [{ id: "demo" }] });
+    };
+  }, async () => {
+    const host = await loadRuntimeHost();
+    const result = await host.probeCurrentUpstream("https://relay.example.com", "demo-key",
+      "system", "", "responses", "sse", false, undefined, "openai", [{ name: "authorization", value: "demo-token" }]);
+    assert.equal(result.modelCount, 1);
+  });
+});

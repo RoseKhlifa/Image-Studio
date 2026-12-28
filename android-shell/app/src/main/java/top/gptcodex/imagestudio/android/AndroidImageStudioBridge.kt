@@ -613,6 +613,7 @@ class AndroidImageStudioBridge internal constructor(
         val requestKey = payload.optString("requestKey").ifBlank { requestId }
         val url = payload.optString("url").trim()
         val method = payload.optString("method", "GET").trim().uppercase(Locale.US)
+        val custom = customHeaders(payload)
         val headersJson = payload.optJSONObject("headers")
         val bodyBase64 = payload.optString("bodyBase64")
         val contentType = payload.optString("contentType")
@@ -632,7 +633,7 @@ class AndroidImageStudioBridge internal constructor(
             try {
                 val connection = openHttpConnection(url, proxyMode, proxyUrl, allowInsecureConnection).apply {
                     requestMethod = method
-                    instanceFollowRedirects = true
+                    instanceFollowRedirects = custom.isEmpty()
                     connectTimeout = generationConnectTimeoutMs
                     // Multi-image / high-resolution jobs can legitimately run
                     // for minutes after the last preview frame. Keeping the
@@ -652,6 +653,7 @@ class AndroidImageStudioBridge internal constructor(
                 if (contentType.isNotBlank() && connection.getRequestProperty("Content-Type").isNullOrBlank()) {
                     connection.setRequestProperty("Content-Type", contentType)
                 }
+                custom.forEach { (name, value) -> connection.setRequestProperty(name, value) }
                 val requestBytes = if (bodyBase64.isBlank()) ByteArray(0) else Base64.decode(bodyBase64, Base64.DEFAULT)
                 if (requestBytes.isNotEmpty()) {
                     connection.doOutput = true
@@ -686,7 +688,7 @@ class AndroidImageStudioBridge internal constructor(
                 } else {
                     stream?.bufferedReader()?.use { it.readText() } ?: ""
                 }
-                val rawPath = if (body.isNotBlank()) writeNativeHttpRawBody(body, connection.contentType ?: "", requestKey) else ""
+                val rawPath = if (body.isNotBlank()) writeNativeHttpRawBody(custom.mask(body), connection.contentType ?: "", requestKey) else ""
                 val result = mapOf(
                     "status" to status,
                     "body" to if (streamResult != null) "" else body,
@@ -698,7 +700,7 @@ class AndroidImageStudioBridge internal constructor(
                 )
                 resolve(requestId, result)
             } catch (error: Exception) {
-                reject(requestId, error.message ?: error.javaClass.simpleName)
+                reject(requestId, custom.mask(error.message ?: error.javaClass.simpleName))
             } finally {
                 try {
                     httpRequests.remove(requestKey)?.disconnect()
@@ -721,6 +723,7 @@ class AndroidImageStudioBridge internal constructor(
     private fun runProbeUpstream(requestId: String, payload: JSONObject): Nothing {
         val allowInsecureConnection = payload.optBoolean("allowInsecureConnection", false)
         val baseUrl = validateProbeBaseUrl(payload.optString("baseURL"), allowInsecureConnection)
+        val custom = customHeaders(payload)
         val apiKey = payload.optString("apiKey").trim()
         val proxyMode = payload.optString("proxyMode", "system")
         val proxyUrl = payload.optString("proxyURL", "")
@@ -736,7 +739,7 @@ class AndroidImageStudioBridge internal constructor(
                 val modelsEndpoint = if (provider == "google") googleEndpoint(baseUrl, "models") else openAIEndpoint(baseUrl, "models")
                 val connection = openHttpConnection(modelsEndpoint, proxyMode, proxyUrl, allowInsecureConnection).apply {
                     requestMethod = "GET"
-                    instanceFollowRedirects = true
+                    instanceFollowRedirects = custom.isEmpty()
                     connectTimeout = 20_000
                     readTimeout = 20_000
                     doInput = true
@@ -744,6 +747,7 @@ class AndroidImageStudioBridge internal constructor(
                     else setRequestProperty("Authorization", "Bearer $apiKey")
                     setRequestProperty("Accept", "application/json")
                     setRequestProperty("User-Agent", "image-studio-android")
+                    custom.forEach { (name, value) -> setRequestProperty(name, value) }
                 }
                 val status = connection.responseCode
                 val stream = if (status >= 400) connection.errorStream else connection.inputStream
@@ -752,7 +756,7 @@ class AndroidImageStudioBridge internal constructor(
                 } ?: ""
                 connection.disconnect()
                 if (status !in 200..299) {
-                    throw IllegalStateException("上游 $endpointLabel 返回 $status${summarizeProbeBody(body).let { if (it.isBlank()) "" else ": $it" }}")
+                    throw IllegalStateException("上游 $endpointLabel 返回 $status${summarizeProbeBody(custom.mask(body)).let { if (it.isBlank()) "" else ": $it" }}")
                 }
                 val parsed = JSONObject(body)
                 val data = if (provider == "google") parsed.optJSONArray("models")
@@ -793,16 +797,16 @@ class AndroidImageStudioBridge internal constructor(
                         ))
                         .put("tools", JSONArray())
                     try {
-                        probeResponsesWebSocket(baseUrl, apiKey, probePayload.toString(), proxyMode, proxyUrl, allowInsecureConnection)
+                        probeResponsesWebSocket(baseUrl, apiKey, custom, probePayload.toString(), proxyMode, proxyUrl, allowInsecureConnection)
                         result["responsesTransportOK"] = true
                     } catch (wsError: Exception) {
                         result["responsesTransportOK"] = false
-                        result["responsesTransportError"] = wsError.message ?: wsError.javaClass.simpleName
+                        result["responsesTransportError"] = custom.mask(wsError.message ?: wsError.javaClass.simpleName)
                     }
                 }
                 resolve(requestId, result)
             } catch (error: Exception) {
-                reject(requestId, error.message ?: error.javaClass.simpleName)
+                reject(requestId, custom.mask(error.message ?: error.javaClass.simpleName))
             }
         }
         throw EarlyResolve()
@@ -872,6 +876,7 @@ class AndroidImageStudioBridge internal constructor(
         val requestKey = payload.optString("requestKey").ifBlank { requestId }
         val allowInsecureConnection = payload.optBoolean("allowInsecureConnection", false)
         val baseUrl = validateProbeBaseUrl(payload.optString("baseURL"), allowInsecureConnection)
+        val custom = customHeaders(payload)
         val apiKey = payload.optString("apiKey").trim()
         val proxyMode = payload.optString("proxyMode", "system")
         val proxyUrl = payload.optString("proxyURL", "")
@@ -879,7 +884,7 @@ class AndroidImageStudioBridge internal constructor(
         if (apiKey.isBlank()) throw IllegalArgumentException("API Key 不能为空")
         if (payloadText.isBlank()) throw IllegalArgumentException("WebSocket payload 不能为空")
         val wsUrl = responsesWebSocketUrl(baseUrl)
-        val client = okHttpClientForWebSocket(proxyMode, proxyUrl, allowInsecureConnection)
+        val client = okHttpClientForWebSocket(proxyMode, proxyUrl, allowInsecureConnection, custom.isEmpty())
         val rawLines = mutableListOf<String>()
         val streamResult = arrayOfNulls<NativeHttpStreamResultSnapshot>(1)
         val settled = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -897,6 +902,7 @@ class AndroidImageStudioBridge internal constructor(
                     .url(wsUrl)
                     .addHeader("Authorization", "Bearer $apiKey")
                     .addHeader("User-Agent", "image-studio-android")
+                    .apply { custom.forEach { (name, value) -> header(name, value) } }
                     .build(),
                 object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -920,7 +926,7 @@ class AndroidImageStudioBridge internal constructor(
                             "response.completed" -> {
                                 if (settled.compareAndSet(false, true)) {
                                     val rawBody = rawLines.joinToString("\n")
-                                    val rawPath = if (rawBody.isNotBlank()) writeNativeHttpRawBody(rawBody, "text/plain", requestKey) else ""
+                                    val rawPath = if (rawBody.isNotBlank()) writeNativeHttpRawBody(custom.mask(rawBody), "text/plain", requestKey) else ""
                                     resolve(requestId, mapOf(
                                         "status" to 200,
                                         "body" to "",
@@ -937,7 +943,7 @@ class AndroidImageStudioBridge internal constructor(
                             }
                             "error" -> {
                                 if (settled.compareAndSet(false, true)) {
-                                    reject(requestId, line)
+                                    reject(requestId, custom.mask(line))
                                     webSocket.cancel()
                                     webSocketRequests.remove(requestKey)
                                     releaseKeepAlive()
@@ -952,7 +958,7 @@ class AndroidImageStudioBridge internal constructor(
                     webSocketRequests.remove(requestKey)
                     releaseKeepAlive()
                     if (settled.compareAndSet(false, true)) {
-                        reject(requestId, t.message ?: "websocket failure")
+                        reject(requestId, custom.mask(t.message ?: "websocket failure"))
                     }
                 }
 
@@ -962,7 +968,7 @@ class AndroidImageStudioBridge internal constructor(
                     if (settled.compareAndSet(false, true)) {
                         if (streamResult[0]?.imageB64?.isNotBlank() == true) {
                             val rawBody = rawLines.joinToString("\n")
-                            val rawPath = if (rawBody.isNotBlank()) writeNativeHttpRawBody(rawBody, "text/plain", requestKey) else ""
+                            val rawPath = if (rawBody.isNotBlank()) writeNativeHttpRawBody(custom.mask(rawBody), "text/plain", requestKey) else ""
                             resolve(requestId, mapOf(
                                 "status" to 200,
                                 "body" to "",
@@ -973,7 +979,7 @@ class AndroidImageStudioBridge internal constructor(
                                 "sourceEvent" to (streamResult[0]?.sourceEvent ?: "final"),
                             ))
                         } else {
-                            reject(requestId, if (reason.isNotBlank()) reason else "websocket closed before final image")
+                            reject(requestId, if (reason.isNotBlank()) custom.mask(reason) else "websocket closed before final image")
                         }
                     }
                 }
@@ -1003,8 +1009,9 @@ class AndroidImageStudioBridge internal constructor(
         proxyMode: String,
         proxyUrl: String,
         allowInsecureConnection: Boolean = false,
+        follow: Boolean,
     ): OkHttpClient {
-        val builder = OkHttpClient.Builder()
+        val builder = OkHttpClient.Builder().followRedirects(follow)
             .connectTimeout(generationConnectTimeoutMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS)
             .readTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
             .pingInterval(25, java.util.concurrent.TimeUnit.SECONDS)
@@ -1022,13 +1029,14 @@ class AndroidImageStudioBridge internal constructor(
     private fun probeResponsesWebSocket(
         baseUrl: String,
         apiKey: String,
+        custom: Map<String, String>,
         payload: String,
         proxyMode: String,
         proxyUrl: String,
         allowInsecureConnection: Boolean,
     ) {
         val wsUrl = responsesWebSocketUrl(baseUrl)
-        val client = okHttpClientForWebSocket(proxyMode, proxyUrl, allowInsecureConnection)
+        val client = okHttpClientForWebSocket(proxyMode, proxyUrl, allowInsecureConnection, custom.isEmpty())
         val done = CountDownLatch(1)
         val errorRef = AtomicReference<String?>(null)
         val socket = client.newWebSocket(
@@ -1036,6 +1044,7 @@ class AndroidImageStudioBridge internal constructor(
                 .url(wsUrl)
                 .addHeader("Authorization", "Bearer $apiKey")
                 .addHeader("User-Agent", "image-studio-android")
+                .apply { custom.forEach { (name, value) -> header(name, value) } }
                 .build(),
             object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {

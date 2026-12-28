@@ -2,6 +2,7 @@ export namespace backend {
 
 	export class GenerateOptions {
 	    apiKey: string;
+	    customHeaders?: { name: string; value: string }[];
 	    mode: string;
 	    requestedJobId: string;
 	    prompt: string;
@@ -45,6 +46,7 @@ export namespace backend {
 
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.customHeaders = source["customHeaders"];
 	        this.apiKey = source["apiKey"];
 	        this.mode = source["mode"];
 	        this.requestedJobId = source["requestedJobId"];
@@ -186,6 +188,7 @@ export namespace backend {
 	}
 	export class PromptOptimizeOptions {
 	    apiKey: string;
+	    customHeaders?: { name: string; value: string }[];
 	    prompt: string;
 	    mode: string;
 	    baseURL: string;
@@ -204,6 +207,7 @@ export namespace backend {
 
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.customHeaders = source["customHeaders"];
 	        this.apiKey = source["apiKey"];
 	        this.prompt = source["prompt"];
 	        this.mode = source["mode"];
@@ -220,6 +224,7 @@ export namespace backend {
 	}
 	export class ProbeUpstreamOptions {
 	    apiKey: string;
+	    customHeaders?: { name: string; value: string }[];
 	    baseURL: string;
 	    proxyMode: string;
 	    proxyURL: string;
@@ -234,6 +239,7 @@ export namespace backend {
 
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.customHeaders = source["customHeaders"];
 	        this.apiKey = source["apiKey"];
 	        this.baseURL = source["baseURL"];
 	        this.proxyMode = source["proxyMode"];

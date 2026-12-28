@@ -102,6 +102,7 @@ export interface ModeConfig {
 }
 
 export interface PromptOptimizeRequest {
+  customHeaders?: UpstreamProfile["customHeaders"];
   apiKey: string;
   prompt: string;
   mode: Mode | "describe";
@@ -266,6 +267,7 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState,
     imageModelID?: string;
     reasoningEffort?: import("../types/domain").ReasoningEffortValue;
     concurrencyLimit?: number;
+    customHeaders?: UpstreamProfile["customHeaders"];
     apiKey?: string;
     setActive?: boolean;
   }) => Promise<string>;

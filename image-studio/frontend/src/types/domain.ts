@@ -19,6 +19,8 @@ export type AutoRetryCountValue = number;
 // Secret Service),用 profile.id 作为 keyring "user" 寻址。JSON 导出 /
 // localStorage 里都不会出现明文 key。
 export interface UpstreamProfile {
+  customHeaders?: import("../lib/customHeaders").CustomHeader[];
+  customHeaderCount?: number;
   id: string;
   name: string;
   // 决定实际请求路径、认证头与 payload。旧配置缺省按 OpenAI 兼容协议处理。

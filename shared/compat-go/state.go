@@ -74,6 +74,7 @@ type CompletionNotificationSettings struct {
 }
 
 type UpstreamProfile struct {
+	CustomHeaderCount       int    `json:"customHeaderCount,omitempty"`
 	ID                      string `json:"id"`
 	Name                    string `json:"name"`
 	Provider                string `json:"provider,omitempty"`

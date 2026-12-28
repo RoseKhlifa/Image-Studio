@@ -170,3 +170,31 @@ test("「第一轮的第二张」 picks that turn's image, not the latest turn's
   assert.equal(numberedImage("第五轮的第一张", turns), undefined);
   assert.equal(numberedImage("换成晚上", turns), undefined);
 });
+
+test("assistant chat overrides browser auth and passes channel headers to native HTTP", async (t) => {
+  const customHeaders = [{ name: "authorization", value: "demo-token" }];
+  const run = () => requestAgentJSON({ ...request, customHeaders }, { signal: new AbortController().signal });
+  const fetch = t.mock.method(globalThis, "fetch", () => events());
+  await run();
+  const init = fetch.mock.calls[0].arguments[1];
+  assert.equal(new Headers(init.headers).get("Authorization"), "demo-token");
+  assert.equal(init.redirect, "error");
+  assert.ok(!init.body.includes("demo-token"));
+  const previous = globalThis.window;
+  const body = await events().text();
+  let payload;
+  try {
+    globalThis.window = { AndroidImageStudio: {
+      invoke(id, method, args) {
+        payload = JSON.parse(args)[0];
+        window.__imageStudioNativeResolve(id, { status: 200, body });
+      },
+    } };
+    await run();
+    assert.deepEqual(payload.customHeaders, customHeaders);
+    assert.equal(fetch.mock.callCount(), 1);
+  } finally {
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  }
+});

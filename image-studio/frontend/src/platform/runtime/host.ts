@@ -1,10 +1,12 @@
+import { mergeHeaders, normalizeHeaders } from "../../lib/customHeaders.ts";
 import { targetPlatform } from "../index.ts";
 import {
   RemoteKernelError,
   runRemoteImageJob,
   optimizePromptRemote,
 } from "./remoteKernel.ts";
-import { normalizeOutputFormat, normalizeRequestPolicy } from "../../../../../shared/kernel/requestModel.js";
+import { validateRemoteBaseURL } from "./remote-kernel/common.ts";
+import { googleAPIEndpoint, openAIAPIEndpoint, normalizeOutputFormat, normalizeRequestPolicy } from "../../../../../shared/kernel/requestModel.js";
 import {
   canUseWebGLImageTransforms,
   cropVirtualImage,
@@ -361,6 +363,7 @@ export function OptimizePrompt(options: PromptOptimizeOptionsLike): Promise<stri
   const controller = new AbortController();
   return optimizePromptRemote({
     apiKey: options.apiKey,
+    customHeaders: options.customHeaders,
     prompt: options.prompt,
     mode: options.mode,
     baseURL: options.baseURL,
@@ -1105,6 +1108,7 @@ export async function probeCurrentUpstream(
   allowInsecureConnection = false,
   signal?: AbortSignal,
   provider: ProbeUpstreamOptionsLike["provider"] = "openai",
+  customHeaders?: ProbeUpstreamOptionsLike["customHeaders"],
 ): Promise<ProbeUpstreamResultLike> {
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
   const options: ProbeUpstreamOptionsLike = {
@@ -1114,6 +1118,7 @@ export async function probeCurrentUpstream(
     proxyURL,
     apiMode,
     responsesTransport,
+    ...(customHeaders?.length ? { customHeaders: normalizeHeaders(customHeaders) } : {}),
     ...(provider !== "openai" ? { provider } : {}),
     ...(allowInsecureConnection ? { allowInsecureConnection: true } : {}),
   };
@@ -1123,7 +1128,33 @@ export async function probeCurrentUpstream(
   if (canInvokeAndroidMethod("ProbeUpstream")) {
     return invokeAndroid<ProbeUpstreamResultLike>(unsupportedMessage, "ProbeUpstream", options);
   }
-  throw new Error(unsupportedMessage("ProbeUpstream"));
+  if (proxyMode !== "system" || allowInsecureConnection) {
+    throw new Error("浏览器不能控制代理或绕过证书校验，请使用本地内核");
+  }
+  if (apiMode === "responses" && responsesTransport === "websocket") {
+    throw new Error("浏览器无法设置 WebSocket 握手请求头，请选择 HTTP SSE 或使用本地内核");
+  }
+  const base = validateRemoteBaseURL(baseURL, false);
+  const google = provider === "google";
+  const defaults: Record<string, string> = { Accept: "application/json" };
+  if (google) defaults["X-Goog-Api-Key"] = apiKey;
+  else defaults.Authorization = "Bearer " + apiKey;
+  const response = await fetch((google ? googleAPIEndpoint : openAIAPIEndpoint)(base, "models"), {
+    headers: mergeHeaders(defaults, customHeaders, true),
+    redirect: "error",
+    signal: signal ?? AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error("上游模型列表返回 HTTP " + response.status);
+  const data = await response.json().catch(() => null);
+  const items = google ? data?.models : data?.data;
+  if (!Array.isArray(items)) throw new Error("上游模型列表格式无效");
+  const models = items.flatMap(item => {
+    const id = google ? item?.name?.replace(/^models\//, "") : item?.id;
+    return typeof id === "string" && id.trim()
+      ? [{ id: id.trim(), displayName: item.displayName ?? item.name, ownedBy: item.owned_by }]
+      : [];
+  });
+  return { modelCount: models.length, models };
 }
 
 export function registerEphemeralLog(text: string, suggestedName = "raw-response.txt"): string {

@@ -96,7 +96,7 @@ export function loadModeConfig(mode: "responses" | "images"): ModeConfig {
 }
 
 export function persistProfiles(list: UpstreamProfile[]) {
-  try { localStorage.setItem(PROFILES_LS_KEY, JSON.stringify(list)); } catch {}
+  try { localStorage.setItem(PROFILES_LS_KEY, JSON.stringify(list, (key, value) => key === "customHeaders" ? undefined : value)); } catch {}
 }
 
 export function persistActiveProfileId(id: string) {

@@ -1,3 +1,5 @@
+import { HeaderSection } from "../../../../components/CustomHeaders";
+import { headerError } from "../../../../lib/customHeaders";
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "../../../../components/common/Modal";
 import { aiTextModelOf, canServeAI, DEFAULT_TEXT_MODEL, keyringUserFor } from "../../../../lib/profiles";
@@ -28,6 +30,9 @@ function SetupForm() {
   const [shared, setShared] = useState(!s.aiProfileId && canServeAI(active));
   const [url, setURL] = useState(separate?.baseURL ?? "");
   const [key, setKey] = useState("");
+  const [sharedHeaders, setSharedHeaders] = useState(active?.customHeaders);
+  const [separateHeaders, setSeparateHeaders] = useState(separate?.customHeaders);
+  const [newHeaders, setNewHeaders] = useState<typeof separateHeaders>();
   const [model, setModel] = useState(
     separate ? aiTextModelOf(separate) : active ? aiTextModelOf(active) : DEFAULT_TEXT_MODEL,
   );
@@ -39,12 +44,15 @@ function SetupForm() {
   useEffect(() => () => request.current?.abort(), []);
   const baseURL = cleanBaseURL(shared ? active?.baseURL || "" : url);
   const existing = shared ? active : separate && cleanBaseURL(separate.baseURL) === baseURL ? separate : undefined;
+  // Changing the URL here creates a new channel. Keep its credentials separate.
+  const customHeaders = shared ? sharedHeaders : existing ? separateHeaders : newHeaders;
+  const setHeaders = shared ? setSharedHeaders : existing ? setSeparateHeaders : setNewHeaders;
   const allowInsecureConnection = !!existing?.allowInsecureConnection;
   async function credentials() {
     const apiKey =
       (!shared && key.trim()) || (existing && (await GetStoredAPIKey(keyringUserFor(existing.id))))?.trim();
     if (!apiKey || !baseURL) throw new Error("请填好服务地址和 API Key");
-    return { apiKey, baseURL, proxyMode: s.proxyMode, proxyURL: s.proxyURL, allowInsecureConnection };
+    return { apiKey, customHeaders, baseURL, proxyMode: s.proxyMode, proxyURL: s.proxyURL, allowInsecureConnection };
   }
   async function list() {
     try {
@@ -59,6 +67,7 @@ function SetupForm() {
         allowInsecureConnection,
         undefined,
         "openai",
+        c.customHeaders,
       );
       setModels(buildUpstreamModelCatalog(reply.models).text.map((m) => m.id));
     } catch {
@@ -91,10 +100,10 @@ function SetupForm() {
       if (result.ok !== true) throw new Error("测试没通过，请检查文字模型");
       let id = "";
       if (shared && active) {
-        if (!(await s.updateProfile(active.id, { textModelID }))) throw new Error("保存失败");
+        if (!(await s.updateProfile(active.id, { textModelID, customHeaders }))) throw new Error("保存失败");
       } else if (separate && existing) {
         id = separate.id;
-        if (!(await s.updateProfile(id, { textModelID, ...(key.trim() ? { apiKey: c.apiKey } : {}) })))
+        if (!(await s.updateProfile(id, { textModelID, customHeaders, ...(key.trim() ? { apiKey: c.apiKey } : {}) })))
           throw new Error("保存失败");
       } else {
         id = await s.createProfile({
@@ -103,6 +112,7 @@ function SetupForm() {
           apiMode: "responses",
           baseURL,
           apiKey: c.apiKey,
+          customHeaders,
           textModelID,
           setActive: false,
         });
@@ -129,7 +139,10 @@ function SetupForm() {
             value={shared ? active?.baseURL : url}
             disabled={shared}
             placeholder="https://api.example.com"
-            onChange={(e) => setURL(e.target.value)}
+            onChange={(e) => {
+              setURL(e.target.value);
+              setModels([]);
+            }}
           />
         </label>
         <label>
@@ -143,6 +156,11 @@ function SetupForm() {
             onChange={(e) => setKey(e.target.value)}
           />
         </label>
+        <HeaderSection key={existing?.id ?? "new"} rows={customHeaders}
+          onChange={(rows) => {
+            setHeaders(rows);
+            setModels([]);
+          }} />
         <label>
           文字模型 <small>可手动填写</small>
           <input
@@ -162,7 +180,7 @@ function SetupForm() {
             type="checkbox"
             checked={shared}
             disabled={!canServeAI(active)}
-            onChange={(e) => setShared(e.target.checked)}
+            onChange={(e) => { setShared(e.target.checked); setModels([]); }}
           />
           和画图服务用同一个地址和 Key
         </label>
@@ -171,7 +189,7 @@ function SetupForm() {
           把最近结果和参考图的缩略图发给助手
         </label>
         {error && <p role="alert">{error}</p>}
-        <button disabled={!model.trim()} onClick={save}>
+        <button disabled={!model.trim() || !!headerError(customHeaders)} onClick={save}>
           {busy ? "正在测试…" : "测试并保存"}
         </button>
         <button

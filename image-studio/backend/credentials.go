@@ -59,6 +59,11 @@ func normalizeKeyringUser(raw string) (string, error) {
 	case "responses", "images":
 		return "api-key:" + trimmed, nil
 	}
+	prefix := "api-key:"
+	if strings.HasPrefix(trimmed, "headers:profile:") {
+		prefix = "headers:"
+		trimmed = strings.TrimPrefix(trimmed, "headers:")
+	}
 	if strings.HasPrefix(trimmed, "profile:") {
 		// 限制 id 字符集,避免奇异字符进 keyring 项名
 		rest := strings.TrimPrefix(trimmed, "profile:")
@@ -71,7 +76,7 @@ func normalizeKeyringUser(raw string) (string, error) {
 			}
 			return "", fmt.Errorf("invalid character %q in profile id", r)
 		}
-		return "api-key:profile:" + rest, nil
+		return prefix + "profile:" + rest, nil
 	}
 	return "", fmt.Errorf("unrecognised api key identifier: %s", trimmed)
 }

@@ -182,6 +182,7 @@ export async function understand(userText: string) {
       {
         baseURL: cleanBaseURL(profile.baseURL),
         apiKey,
+        customHeaders: profile.customHeaders,
         model: aiTextModelOf(profile),
         proxyMode: s.proxyMode,
         proxyURL: s.proxyURL,

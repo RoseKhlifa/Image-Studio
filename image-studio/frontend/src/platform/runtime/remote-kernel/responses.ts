@@ -1,3 +1,4 @@
+import { maskHeaders, mergeHeaders } from "../../../lib/customHeaders.ts";
 import {
   describeProblem,
   normalizeBaseURL,
@@ -288,6 +289,7 @@ export async function requestResponsesOnce(
               {
                 proxyMode,
                 proxyURL: request.payload.proxyURL || "",
+                customHeaders: request.payload.customHeaders,
                 allowInsecureConnection: request.payload.allowInsecureConnection === true,
               },
             )
@@ -306,6 +308,7 @@ export async function requestResponsesOnce(
                 proxyMode,
                 proxyURL: request.payload.proxyURL || "",
                 keepAlive: true,
+                customHeaders: request.payload.customHeaders,
                 allowInsecureConnection: request.payload.allowInsecureConnection === true,
               },
             );
@@ -331,6 +334,7 @@ export async function requestResponsesOnce(
               proxyMode,
               proxyURL: request.payload.proxyURL || "",
               keepAlive: true,
+              customHeaders: request.payload.customHeaders,
               allowInsecureConnection: request.payload.allowInsecureConnection === true,
             },
           );
@@ -360,7 +364,7 @@ export async function requestResponsesOnce(
       if (!receivedNativeStreamPayload) {
         for (const line of raw.split(/\r?\n/)) consumeNativePayload(line);
       }
-      const rawPath = response.rawPath || registerRawText("responses", attempt, raw);
+      const rawPath = response.rawPath || registerRawText("responses", attempt, maskHeaders(raw, request.payload.customHeaders));
       if (response.status < 200 || response.status >= 300) {
         throw new RemoteKernelError(describeProblem(raw), rawPath);
       }
@@ -376,17 +380,18 @@ export async function requestResponsesOnce(
 
     const response = await fetch(url, {
       method: "POST",
-      headers: {
+      redirect: request.payload.customHeaders?.length ? "error" : "follow",
+      headers: mergeHeaders({
         Authorization: `Bearer ${request.payload.apiKey}`,
         "Content-Type": "application/json",
         Accept: "text/event-stream, application/json",
-      },
+      }, request.payload.customHeaders, true),
       body,
       signal: callbacks.signal,
     });
     if (!response.body) {
       raw = await response.text();
-      const rawPath = registerRawText("responses", attempt, raw);
+      const rawPath = registerRawText("responses", attempt, maskHeaders(raw, request.payload.customHeaders));
       if (!response.ok) {
         throw new RemoteKernelError(describeProblem(raw), rawPath);
       }
@@ -432,15 +437,15 @@ export async function requestResponsesOnce(
     } catch (error) {
       const fallback = extractImageResult(raw);
       if (fallback?.imageB64) {
-        const rawPath = registerRawText("responses", attempt, raw);
+        const rawPath = registerRawText("responses", attempt, maskHeaders(raw, request.payload.customHeaders));
         return { ...fallback, rawPath, prompt: request.payload.prompt, mode: request.payload.mode };
       }
-      const rawPath = registerRawText("responses", attempt, raw);
+      const rawPath = registerRawText("responses", attempt, maskHeaders(raw, request.payload.customHeaders));
       if (error instanceof RemoteKernelError) throw error;
       throw new RemoteKernelError(String((error as any)?.message || error), rawPath);
     }
 
-    const rawPath = registerRawText("responses", attempt, raw);
+    const rawPath = registerRawText("responses", attempt, maskHeaders(raw, request.payload.customHeaders));
     if (!response.ok) {
       throw new RemoteKernelError(describeProblem(raw), rawPath);
     }

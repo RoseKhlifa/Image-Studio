@@ -1,3 +1,4 @@
+import { normalizeHeaders } from "./customHeaders.ts";
 import type { APIMode, RequestPolicy, ReasoningEffortValue, ResponsesTransport, UpstreamProfile, UpstreamProvider } from "../types/domain";
 import { normalizeUpstreamProvider } from "./profiles.ts";
 import { buildUpstreamModelCatalog } from "./upstreamModels.ts";
@@ -27,6 +28,7 @@ export type UpstreamConfigExportProfile = {
   fallbackProfileId?: string;
   createdAt: number;
   lastUsedAt?: number;
+  customHeaders?: UpstreamProfile["customHeaders"];
   apiKey?: string;
 };
 
@@ -62,6 +64,7 @@ export type UpstreamConfigImportActions = {
     imageModelID?: string;
     reasoningEffort?: ReasoningEffortValue;
     concurrencyLimit?: number;
+    customHeaders?: UpstreamProfile["customHeaders"];
     apiKey?: string;
     setActive?: boolean;
   }) => Promise<string>;
@@ -89,6 +92,7 @@ function toProfileSnapshot(input: UpstreamConfigExportProfile, actualId: string)
     responsesTransport: input.responsesTransport ?? "sse",
     requestPolicy: input.requestPolicy,
     imagesNewAPICompat: input.imagesNewAPICompat,
+    customHeaders: normalizeHeaders(input.customHeaders),
     allowInsecureConnection: input.allowInsecureConnection,
     baseURL: input.baseURL,
     textModelID: input.textModelID,
@@ -169,6 +173,7 @@ function parseExportProfile(raw: unknown): UpstreamConfigExportProfile | null {
     responsesTransport: normalizeResponsesTransport(source.responsesTransport),
     requestPolicy: normalizeRequestPolicy(source.requestPolicy),
     imagesNewAPICompat: source.imagesNewAPICompat === true,
+    ...(source.customHeaders !== undefined ? { customHeaders: normalizeHeaders(source.customHeaders) } : {}),
     allowInsecureConnection: source.allowInsecureConnection === true,
     baseURL: normalizeImportedBaseURL(source.baseURL),
     textModelID: typeof source.textModelID === "string" ? source.textModelID.trim() : "",
@@ -307,6 +312,7 @@ export function buildUpstreamConfigExportFile(
       ...profile,
       responsesTransport: profile.responsesTransport === "websocket" ? "websocket" : "sse",
       imagesNewAPICompat: profile.imagesNewAPICompat === true,
+      customHeaders: normalizeHeaders(profile.customHeaders),
       allowInsecureConnection: profile.allowInsecureConnection === true,
       apiKey: (apiKeysById[profile.id] ?? "").trim(),
     })),
@@ -396,6 +402,7 @@ function buildProfilePatch(
     responsesTransport: incoming.responsesTransport ?? "sse",
     requestPolicy: incoming.requestPolicy,
     imagesNewAPICompat: incoming.imagesNewAPICompat,
+    customHeaders: normalizeHeaders(incoming.customHeaders),
     allowInsecureConnection: incoming.allowInsecureConnection,
     baseURL: incoming.baseURL,
     textModelID: incoming.textModelID,
@@ -435,6 +442,7 @@ export async function applyParsedUpstreamConfigImport(
       responsesTransport: incoming.responsesTransport ?? "sse",
       requestPolicy: incoming.requestPolicy,
       imagesNewAPICompat: incoming.imagesNewAPICompat,
+      customHeaders: normalizeHeaders(incoming.customHeaders),
       allowInsecureConnection: incoming.allowInsecureConnection,
       baseURL: incoming.baseURL,
       textModelID: incoming.textModelID,

@@ -1,14 +1,18 @@
 package backend
 
-import "strings"
+import (
+	"github.com/yuanhua/image-gptcodex/pkg/client"
+	"strings"
+)
 
 // --- UI-facing types -------------------------------------------------------
 
 // GenerateOptions is the request shape sent by the frontend.
 // Fields mirror client.Options but with friendlier names for TS.
 type GenerateOptions struct {
-	APIKey string `json:"apiKey"`
-	Mode   string `json:"mode"` // "generate" | "edit"
+	CustomHeaders []client.CustomHeader `json:"customHeaders,omitempty"`
+	APIKey        string                `json:"apiKey"`
+	Mode          string                `json:"mode"` // "generate" | "edit"
 	// RequestedJobID allows the frontend to pre-bind event listeners before
 	// dispatching the request, avoiding a race where a very fast result event
 	// arrives before the UI has attached `result:<jobId>` handlers.
@@ -80,31 +84,33 @@ type GenerateOptions struct {
 }
 
 type FallbackProfileOptions struct {
-	BaseURL                 string `json:"baseURL"`
-	APIKey                  string `json:"apiKey"`
-	TextModelID             string `json:"textModelID"`
-	ImageModelID            string `json:"imageModelID"`
-	ReasoningEffort         string `json:"reasoningEffort"`
-	Provider                string `json:"provider,omitempty"`
-	APIMode                 string `json:"apiMode"`
-	ResponsesTransport      string `json:"responsesTransport,omitempty"`
-	RequestPolicy           string `json:"requestPolicy"`
-	ImagesNewAPICompat      bool   `json:"imagesNewAPICompat,omitempty"`
-	AllowInsecureConnection bool   `json:"allowInsecureConnection,omitempty"`
+	CustomHeaders           []client.CustomHeader `json:"customHeaders,omitempty"`
+	BaseURL                 string                `json:"baseURL"`
+	APIKey                  string                `json:"apiKey"`
+	TextModelID             string                `json:"textModelID"`
+	ImageModelID            string                `json:"imageModelID"`
+	ReasoningEffort         string                `json:"reasoningEffort"`
+	Provider                string                `json:"provider,omitempty"`
+	APIMode                 string                `json:"apiMode"`
+	ResponsesTransport      string                `json:"responsesTransport,omitempty"`
+	RequestPolicy           string                `json:"requestPolicy"`
+	ImagesNewAPICompat      bool                  `json:"imagesNewAPICompat,omitempty"`
+	AllowInsecureConnection bool                  `json:"allowInsecureConnection,omitempty"`
 }
 
 // PromptOptimizeOptions is the request shape for one-click prompt revision.
 type PromptOptimizeOptions struct {
-	APIKey                  string   `json:"apiKey"`
-	Prompt                  string   `json:"prompt"`
-	Mode                    string   `json:"mode"`
-	BaseURL                 string   `json:"baseURL"`
-	TextModelID             string   `json:"textModelID"`
-	ProxyMode               string   `json:"proxyMode"`
-	ProxyURL                string   `json:"proxyURL"`
-	AllowInsecureConnection bool     `json:"allowInsecureConnection,omitempty"`
-	ImagePaths              []string `json:"imagePaths"`
-	ImagePath               string   `json:"imagePath"`
+	CustomHeaders           []client.CustomHeader `json:"customHeaders,omitempty"`
+	APIKey                  string                `json:"apiKey"`
+	Prompt                  string                `json:"prompt"`
+	Mode                    string                `json:"mode"`
+	BaseURL                 string                `json:"baseURL"`
+	TextModelID             string                `json:"textModelID"`
+	ProxyMode               string                `json:"proxyMode"`
+	ProxyURL                string                `json:"proxyURL"`
+	AllowInsecureConnection bool                  `json:"allowInsecureConnection,omitempty"`
+	ImagePaths              []string              `json:"imagePaths"`
+	ImagePath               string                `json:"imagePath"`
 	// Task 留空或认不出来时按 "optimize" 走；"translate" 是一键直译。
 	Task string `json:"task,omitempty"`
 	// TargetLanguage 只给直译用，"en" / "zh"。
@@ -115,14 +121,15 @@ type PromptOptimizeOptions struct {
 // and the actual /v1/models request are intentionally host-side so browser and
 // WebView quirks do not decide whether a channel is alive.
 type ProbeUpstreamOptions struct {
-	APIKey                  string `json:"apiKey"`
-	BaseURL                 string `json:"baseURL"`
-	ProxyMode               string `json:"proxyMode"`
-	ProxyURL                string `json:"proxyURL"`
-	Provider                string `json:"provider,omitempty"`
-	APIMode                 string `json:"apiMode,omitempty"`
-	ResponsesTransport      string `json:"responsesTransport,omitempty"`
-	AllowInsecureConnection bool   `json:"allowInsecureConnection,omitempty"`
+	CustomHeaders           []client.CustomHeader `json:"customHeaders,omitempty"`
+	APIKey                  string                `json:"apiKey"`
+	BaseURL                 string                `json:"baseURL"`
+	ProxyMode               string                `json:"proxyMode"`
+	ProxyURL                string                `json:"proxyURL"`
+	Provider                string                `json:"provider,omitempty"`
+	APIMode                 string                `json:"apiMode,omitempty"`
+	ResponsesTransport      string                `json:"responsesTransport,omitempty"`
+	AllowInsecureConnection bool                  `json:"allowInsecureConnection,omitempty"`
 }
 
 type ProbeUpstreamResult struct {

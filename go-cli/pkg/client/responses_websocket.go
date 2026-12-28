@@ -53,6 +53,7 @@ type ResponsesWSRunStateSnapshot struct {
 
 type ProbeResponsesWebSocketOptions struct {
 	BaseURL                 string
+	CustomHeaders           []CustomHeader
 	APIKey                  string
 	Proxy                   ProxyConfig
 	Model                   string
@@ -67,7 +68,15 @@ func requestResponsesWithWebSocketReplay(
 	onPartial func(PartialImage),
 	attempt int,
 	onLog func(string),
-) (ImageResult, error) {
+) (out ImageResult, outErr error) {
+	if len(opts.CustomHeaders) > 0 {
+		if rawSink == nil {
+			rawSink = io.Discard
+		}
+		log := &headerLog{dst: rawSink, rows: opts.CustomHeaders}
+		rawSink = log
+		defer log.finish(&outErr)
+	}
 	httpPayload, err := BuildPayload(opts)
 	if err != nil {
 		return ImageResult{}, err
@@ -112,14 +121,14 @@ func requestResponsesWithWebSocketReplay(
 						lastStage = "模型处理中"
 					}
 				}
-				onProgress(lastStage, int(time.Since(startedAt).Seconds()), snapshot.ReceivedBytes)
+				onProgress(MaskHeaders(lastStage, opts.CustomHeaders), int(time.Since(startedAt).Seconds()), snapshot.ReceivedBytes)
 			}
 		}
 	}()
 	if onLog != nil {
 		onLog("使用 Responses WebSocket mode 发起请求...")
 	}
-	result, err := requestResponsesOverWebSocket(ctx, baseURL, opts.APIKey, opts.Proxy, opts.AllowInsecureConnection, payload, rawSink, onPartial, snapshot, startedAt, onProgress)
+	result, err := requestResponsesOverWebSocket(ctx, baseURL, opts.APIKey, opts.CustomHeaders, opts.Proxy, opts.AllowInsecureConnection, payload, rawSink, onPartial, snapshot, startedAt, onProgress)
 	var fallbackErr *responsesWebSocketFallbackError
 	if errors.As(err, &fallbackErr) {
 		if onLog != nil {
@@ -169,13 +178,14 @@ func ProbeResponsesWebSocket(ctx context.Context, opts ProbeResponsesWebSocketOp
 	if err != nil {
 		return err
 	}
-	return probeResponsesWebSocketOnce(ctx, opts.BaseURL, opts.APIKey, opts.Proxy, opts.AllowInsecureConnection, payload)
+	return probeResponsesWebSocketOnce(ctx, opts.BaseURL, opts.APIKey, opts.CustomHeaders, opts.Proxy, opts.AllowInsecureConnection, payload)
 }
 
 func requestResponsesOverWebSocket(
 	ctx context.Context,
 	baseURL string,
 	apiKey string,
+	custom []CustomHeader,
 	proxy ProxyConfig,
 	allowInsecureConnection bool,
 	payload []byte,
@@ -200,7 +210,7 @@ func requestResponsesOverWebSocket(
 				_, _ = io.WriteString(rawSink, fmt.Sprintf("--- websocket-reconnect-%d ---\n", reconnect))
 			}
 		}
-		result, err := requestResponsesOverWebSocketOnce(ctx, baseURL, apiKey, proxy, allowInsecureConnection, payload, rawSink, onPartial, snapshot, startedAt, onProgress)
+		result, err := requestResponsesOverWebSocketOnce(ctx, baseURL, apiKey, custom, proxy, allowInsecureConnection, payload, rawSink, onPartial, snapshot, startedAt, onProgress)
 		if err == nil {
 			return result, nil
 		}
@@ -225,6 +235,7 @@ func requestResponsesOverWebSocketOnce(
 	ctx context.Context,
 	baseURL string,
 	apiKey string,
+	custom []CustomHeader,
 	proxy ProxyConfig,
 	allowInsecureConnection bool,
 	payload []byte,
@@ -246,7 +257,9 @@ func requestResponsesOverWebSocketOnce(
 	headers.Set("Authorization", "Bearer "+apiKey)
 	headers.Set("User-Agent", UserAgent())
 	headers.Set("Accept", "application/json")
-
+	if err := ApplyCustomHeaders(headers, custom); err != nil {
+		return ImageResult{}, err
+	}
 	conn, resp, err := dialer.DialContext(ctx, wsURL, headers)
 	if err != nil {
 		return ImageResult{}, describeWebSocketDialError(err, resp)
@@ -308,7 +321,7 @@ func requestResponsesOverWebSocketOnce(
 					if stage == "" {
 						stage = "模型处理中"
 					}
-					onProgress(stage, int(time.Since(startedAt).Seconds()), snapshot.ReceivedBytes)
+					onProgress(MaskHeaders(stage, custom), int(time.Since(startedAt).Seconds()), snapshot.ReceivedBytes)
 				}
 				switch evType {
 				case "response.created":
@@ -422,6 +435,7 @@ func probeResponsesWebSocketOnce(
 	ctx context.Context,
 	baseURL string,
 	apiKey string,
+	custom []CustomHeader,
 	proxy ProxyConfig,
 	allowInsecureConnection bool,
 	payload []byte,
@@ -438,6 +452,9 @@ func probeResponsesWebSocketOnce(
 	headers.Set("Authorization", "Bearer "+apiKey)
 	headers.Set("User-Agent", UserAgent())
 	headers.Set("Accept", "application/json")
+	if err := ApplyCustomHeaders(headers, custom); err != nil {
+		return err
+	}
 	conn, resp, err := dialer.DialContext(ctx, wsURL, headers)
 	if err != nil {
 		return describeWebSocketDialError(err, resp)

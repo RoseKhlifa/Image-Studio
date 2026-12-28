@@ -1,3 +1,4 @@
+import { mergeHeaders } from "./customHeaders.ts";
 import {
   nativeHttpRequestText,
   type NativeHTTPProxyConfig,
@@ -94,7 +95,19 @@ async function once(url: string, request: Request, body: string, parent: AbortSi
       if (reply.status >= 400) throw upstreamError(reply.status, reply.body);
       if (!completed && !failure) reply.body.split("\n").forEach(consume);
     } else {
-      const reply = await fetch(url, { method: "POST", headers, body, signal });
+      let merged: Record<string, string>;
+      try {
+        merged = mergeHeaders(headers, request.customHeaders, true);
+      } catch (error) {
+        throw new AgentError((error as Error).message);
+      }
+      const reply = await fetch(url, {
+        method: "POST",
+        headers: merged,
+        redirect: request.customHeaders?.length ? "error" : "follow",
+        body,
+        signal,
+      });
       if (!reply.ok)
         throw upstreamError(reply.status, await reply.text().catch(() => ""), reply.headers.get("Retry-After"));
       const reader = reply.body?.getReader();

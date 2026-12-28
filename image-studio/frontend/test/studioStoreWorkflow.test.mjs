@@ -247,11 +247,13 @@ test("a connection error nobody recognizes is shown as it came", async () => {
 const compareProfiles = [
   {
     id: "a", name: "渠道A", provider: "openai", apiMode: "images", requestPolicy: "openai",
+    customHeaders: [{ name: "X-Relay", value: "demo-a" }],
     baseURL: "https://a.invalid", textModelID: "", imageModelID: "gpt-image-1", reasoningEffort: "xhigh",
     concurrencyLimit: 0, createdAt: 1, fallbackProfileId: "b",
   },
   {
     id: "b", name: "渠道B", provider: "openai", apiMode: "images", requestPolicy: "openai",
+    customHeaders: [{ name: "X-Relay", value: "demo-b" }],
     baseURL: "https://b.invalid", textModelID: "", imageModelID: "gpt-image-2", reasoningEffort: "xhigh",
     concurrencyLimit: 0, createdAt: 2,
   },
@@ -274,6 +276,9 @@ test("a compare run sends the prompt to every picked channel with its own upstre
       "https://b.invalid key-b gpt-image-2 -",
     ],
   );
+  for (const req of requests) {
+    assert.deepEqual(req.customHeaders, compareProfiles.find(p => p.baseURL === req.baseURL).customHeaders);
+  }
   // One row per round, one column per channel, in the channel list's order.
   const slots = store.getState().runSlots[store.getState().activeWorkspaceId];
   assert.equal(slots.count, 4);
@@ -492,4 +497,26 @@ test("a mask for another image or leftover annotations keep a record from regene
     delete service.RegisterImportedImageAsset;
     store.setState({ annotations: [], maskDataURL: null, maskTargetPath: null, strokes: [] });
   }
+});
+
+test("a saved channel sends its headers while profile storage only keeps a count", async () => {
+  const slots = storedKeys;
+  Object.assign(window.go.backend.Service, {
+    SetStoredAPIKey: async (id, value) => { slots.set(id, value); },
+    DeleteStoredAPIKey: async id => { slots.delete(id); },
+  });
+  const customHeaders = [{ name: "X-Relay", value: "demo-token" }];
+  const id = await store.getState().createProfile({
+    name: "demo", apiMode: "images", apiKey: "demo-key", baseURL: "https://demo.example", customHeaders,
+  });
+  const slot = "headers:profile:" + id;
+  assert.deepEqual(JSON.parse(slots.get(slot)), customHeaders);
+  const stored = preferences.get("gptcodex.profiles");
+  assert.equal(JSON.parse(stored)[0].customHeaderCount, 1);
+  assert.ok(!stored.includes("demo-token"));
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning);
+  assert.deepEqual(requests[0].customHeaders, customHeaders);
+  await store.getState().deleteProfile(id);
+  assert.equal(slots.has(slot), false);
 });

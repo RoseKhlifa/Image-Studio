@@ -94,6 +94,7 @@ export function tryParseProfile(raw: unknown): UpstreamProfile | null {
     requestPolicy,
     imagesNewAPICompat,
     allowInsecureConnection,
+    ...(Number(o.customHeaderCount) > 0 ? { customHeaderCount: Number(o.customHeaderCount) } : {}),
     baseURL,
     textModelID,
     imageModelID,

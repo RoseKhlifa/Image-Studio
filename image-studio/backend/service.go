@@ -265,7 +265,7 @@ func (s *Service) OptimizePrompt(opts PromptOptimizeOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return optimizePromptWithLLM(s.ctx, baseURL, opts.APIKey, modelID, opts.Mode, opts.Prompt, opts.Task, opts.TargetLanguage, refPaths, proxyConfig, opts.AllowInsecureConnection)
+	return optimizePromptWithLLM(s.ctx, baseURL, opts.APIKey, modelID, opts.Mode, opts.Prompt, opts.Task, opts.TargetLanguage, refPaths, proxyConfig, opts.AllowInsecureConnection, opts.CustomHeaders...)
 }
 
 // Cancel terminates a running job. Safe to call with unknown IDs.
@@ -373,6 +373,7 @@ func (s *Service) runJob(ctx context.Context, jobID string, opts GenerateOptions
 	}
 
 	clientOpts := client.Options{
+		CustomHeaders:           opts.CustomHeaders,
 		APIKey:                  opts.APIKey,
 		Prompt:                  opts.Prompt,
 		Mode:                    mode,
@@ -417,6 +418,7 @@ func (s *Service) runJob(ctx context.Context, jobID string, opts GenerateOptions
 		strings.TrimSpace(opts.FallbackProfile.APIKey) != "" &&
 		strings.TrimSpace(opts.FallbackProfile.BaseURL) != "" {
 		fallbackClientOpts = &client.Options{
+			CustomHeaders:           opts.FallbackProfile.CustomHeaders,
 			APIKey:                  strings.TrimSpace(opts.FallbackProfile.APIKey),
 			Prompt:                  opts.Prompt,
 			Mode:                    mode,
