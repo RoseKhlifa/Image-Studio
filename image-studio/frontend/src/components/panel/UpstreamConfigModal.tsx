@@ -1,3 +1,4 @@
+import { headerError } from "../../lib/customHeaders";
 import { useState, useEffect, useMemo } from "react";
 import { ClipboardPaste, Eye, EyeOff, HelpCircle, Info, Plug, Plus, RefreshCw, Sparkles } from "lucide-react";
 import { Modal } from "../common/Modal";
@@ -98,7 +99,7 @@ export function UpstreamConfigModal({
 
   const baseURLError = useMemo(() => null, [draft?.baseURL]);
 
-  const canSave = !!draft && !!draft.baseURL.trim() && !!draftKey.trim();
+  const canSave = !!draft && !headerError(draft.customHeaders) && !!draft.baseURL.trim() && !!draftKey.trim();
 
   function patchDraft(patch: Partial<UpstreamProfile>) {
     if (!draft) return;
@@ -269,6 +270,7 @@ export function UpstreamConfigModal({
           responsesTransport: draft.responsesTransport ?? "sse",
           requestPolicy: draft.requestPolicy,
           imagesNewAPICompat: draft.imagesNewAPICompat === true,
+          customHeaders: draft.customHeaders,
           allowInsecureConnection: draft.allowInsecureConnection === true,
           baseURL: draft.baseURL,
           textModelID: draft.textModelID,
@@ -337,6 +339,7 @@ export function UpstreamConfigModal({
         draft.allowInsecureConnection === true,
         undefined,
         draft.provider,
+        draft.customHeaders,
       );
       const catalog = buildUpstreamModelCatalog(result.models ?? []);
       setModelCatalog(catalog);

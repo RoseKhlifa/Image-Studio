@@ -17,6 +17,7 @@
 
 - Responses API 的传输方式:`HTTP SSE`(默认)或 `WebSocket`。
 - 并发数量限制:限制这个 profile 同时运行的任务数。
+- 自定义请求头：展开后按中转要求添加名称和值，最多 20 个。Authorization 或 X-Goog-Api-Key 会覆盖同名默认认证头。浏览器通过 HTTP SSE 发送，若需 Cookie 请使用本地内核。导出的渠道文件含明文请求头和 API Key，请妥善保管。
 - 备用上游:当前上游自动重试仍失败后，切到选定的备用 profile 再试一次，默认关闭。
 
 本应用不内置任何默认上游，也不会向除你配置的 BASE_URL 以外的生成服务发请求。

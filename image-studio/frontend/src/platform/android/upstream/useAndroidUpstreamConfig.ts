@@ -1,3 +1,4 @@
+import { headerError } from "../../../lib/customHeaders";
 import { useEffect, useMemo, useState } from "react";
 import { GetStoredAPIKey, probeCurrentUpstream } from "../../runtime/host";
 import { keyringUserFor } from "../../../lib/profiles";
@@ -127,7 +128,7 @@ export function useAndroidUpstreamConfig(open: boolean) {
 
   const baseURLError = useMemo(() => null, [draft]);
 
-  const canSave = !!draft
+  const canSave = !!draft && !headerError(draft.customHeaders)
     && !!draft.name.trim()
     && !!draft.baseURL.trim()
     && !!draftKey.trim()
@@ -199,6 +200,7 @@ export function useAndroidUpstreamConfig(open: boolean) {
         responsesTransport: draft.responsesTransport ?? "sse",
         requestPolicy: draft.requestPolicy,
         imagesNewAPICompat: draft.imagesNewAPICompat === true,
+        customHeaders: draft.customHeaders,
         allowInsecureConnection: draft.allowInsecureConnection === true,
         baseURL: draft.baseURL,
         textModelID: draft.textModelID,
@@ -265,6 +267,7 @@ export function useAndroidUpstreamConfig(open: boolean) {
         draft.allowInsecureConnection === true,
         undefined,
         draft.provider,
+        draft.customHeaders,
       );
       const catalog = buildUpstreamModelCatalog(result.models ?? []);
       setModelCatalog(catalog);

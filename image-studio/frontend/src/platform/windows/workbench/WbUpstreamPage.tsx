@@ -1,3 +1,4 @@
+import { headerError } from "../../../lib/customHeaders";
 import { useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -80,6 +81,7 @@ function sameProfile(draft: UpstreamProfile, stored: UpstreamProfile): boolean {
     && (draft.responsesTransport ?? "sse") === (stored.responsesTransport ?? "sse")
     && draft.requestPolicy === stored.requestPolicy
     && (draft.imagesNewAPICompat === true) === (stored.imagesNewAPICompat === true)
+    && JSON.stringify(draft.customHeaders ?? []) === JSON.stringify(stored.customHeaders ?? [])
     && (draft.allowInsecureConnection === true) === (stored.allowInsecureConnection === true)
     && cleanBaseURL(draft.baseURL) === cleanBaseURL(stored.baseURL)
     && draft.textModelID.trim() === stored.textModelID.trim()
@@ -200,7 +202,7 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
   // draft 只用来判断「正在编辑的还是同一条」，不参与触发。
   }, [selectedId, profiles.length]);
 
-  const canSave = !!draft && !!draft.baseURL.trim() && !!draftKey.trim();
+  const canSave = !!draft && !headerError(draft.customHeaders) && !!draft.baseURL.trim() && !!draftKey.trim();
 
   // 有未保存改动时，换配置 / 新建 / 导入 / 关掉设置都先问一句。
   async function confirmDiscard(): Promise<boolean> {
@@ -323,6 +325,7 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
         responsesTransport: draft.responsesTransport ?? "sse",
         requestPolicy: draft.requestPolicy,
         imagesNewAPICompat: draft.imagesNewAPICompat === true,
+        customHeaders: draft.customHeaders,
         allowInsecureConnection: draft.allowInsecureConnection === true,
         baseURL: draft.baseURL,
         textModelID: draft.textModelID,
@@ -343,6 +346,7 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
       responsesTransport: draft.responsesTransport ?? "sse",
       requestPolicy: draft.requestPolicy,
       imagesNewAPICompat: draft.imagesNewAPICompat === true,
+      customHeaders: draft.customHeaders,
       allowInsecureConnection: draft.allowInsecureConnection === true,
       baseURL: draft.baseURL,
       textModelID: draft.textModelID,
@@ -513,6 +517,7 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
       responsesTransport: incoming.responsesTransport,
       requestPolicy: incoming.requestPolicy,
       imagesNewAPICompat: incoming.imagesNewAPICompat,
+      customHeaders: incoming.customHeaders,
       allowInsecureConnection: incoming.allowInsecureConnection,
       baseURL: incoming.baseURL,
       textModelID: incoming.textModelID,
@@ -615,6 +620,7 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
         draft.allowInsecureConnection === true,
         undefined,
         draft.provider,
+        draft.customHeaders,
       );
       const catalog = buildUpstreamModelCatalog(result.models ?? []);
       setModelCatalog(catalog);
@@ -672,7 +678,7 @@ export function WbUpstreamPage({ onClose }: { onClose: () => void }) {
     : isTestingKey
       ? { tone: "is-busy", text: "正在测试连接..." }
       : !canSave
-        ? { tone: "is-warn", text: "BASE_URL 和 API Key 必须填齐才能保存" }
+        ? { tone: "is-warn", text: headerError(draft.customHeaders) || "BASE_URL 和 API Key 必须填齐才能保存" }
         : dirty
           ? { tone: "is-warn", text: "有未保存的修改" }
           : {

@@ -65,6 +65,7 @@
 ## 设置
 
 - 上游配置:可以保存多套 profile 随时切换，生图和 AI 操作可以分别指定渠道。每套填写服务商、API 形态(仅 OpenAI / 兼容中转)、BASE_URL、API Key、请求模型 ID，可以测试连接，并可设置 Responses 传输方式(HTTP SSE / WebSocket)、并发数量限制和备用上游。桌面工作台的「粘贴快捷导入」除了 JSON 模板，也能从一段带地址和 Key 的普通文字里认出渠道，先打开编辑器确认再保存。
+- 自定义请求头可按渠道设置，适用于生图、AI 助手和连接测试。切换到备用渠道时使用备用渠道自己的请求头。
 - API Key:
   - 桌面端使用系统安全存储(Keychain / Credential Manager / Secret Service)。
   - Android 壳层使用应用私有 SharedPreferences。

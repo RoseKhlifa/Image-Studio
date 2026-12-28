@@ -1,4 +1,6 @@
+import { HeaderFields, headerHint, headerSummary } from "../../../components/CustomHeaders";
 import {
+  ListPlus,
   ChevronDown,
   Eye,
   EyeOff,
@@ -373,6 +375,15 @@ export function WbUpstreamEditor({
               onChange={(next) => onPatch({ allowInsecureConnection: next })}
             />
           </SettingRow>
+        </SettingExpander>
+
+        <SettingExpander
+          icon={<ListPlus aria-hidden="true" />}
+          title="自定义请求头"
+          description={headerHint}
+          value={headerSummary(draft.customHeaders)}
+        >
+          <HeaderFields key={draft.id} platform="wb" rows={draft.customHeaders} onChange={customHeaders => onPatch({ customHeaders })} />
         </SettingExpander>
 
         <SettingExpander

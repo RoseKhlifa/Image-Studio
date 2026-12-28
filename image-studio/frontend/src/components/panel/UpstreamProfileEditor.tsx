@@ -1,3 +1,5 @@
+import { headerError } from "../../lib/customHeaders";
+import { HeaderSection } from "../CustomHeaders";
 import { CheckCircle2, Eye, EyeOff, HelpCircle, Info, Plug, RefreshCw } from "lucide-react";
 import {
   REASONING_EFFORT_OPTIONS,
@@ -209,6 +211,8 @@ export function UpstreamProfileEditor({
             : <>中转站只填站点根地址，应用会自动拼接当前 OpenAI API 路径，不要手动贴入具体接口路径。</>}
         </Hint>
       </Field>
+
+      <HeaderSection key={draft.id} rows={draft.customHeaders} onChange={customHeaders => onPatchDraft({ customHeaders })} />
 
       <Field label="连接安全">
         <button
@@ -482,7 +486,7 @@ export function UpstreamProfileEditor({
         </button>
       </div>
 
-      {!canSave ? <p className="min-w-0 break-words text-[11px] text-zinc-500 [overflow-wrap:anywhere]">BASE_URL 和 API Key 必须填齐才能保存。</p> : null}
+      {!canSave ? <p className="min-w-0 break-words text-[11px] text-zinc-500 [overflow-wrap:anywhere]">{headerError(draft.customHeaders) || "BASE_URL 和 API Key 必须填齐才能保存。"}</p> : null}
 
       {draft.apiMode === "images" ? (
         <div className={`${usesAppleUI ? "liquid-glass-panel" : ""} flex items-start gap-2 border border-[color:var(--accent)]/20 bg-[var(--accent-soft)] px-3 py-2 text-[11px] text-[var(--accent)] ${usesFluentUI ? "rounded-[10px]" : "rounded-[14px]"}`}>

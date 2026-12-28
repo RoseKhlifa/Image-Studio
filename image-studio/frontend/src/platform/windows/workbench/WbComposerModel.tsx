@@ -60,6 +60,7 @@ async function loadCatalog(profile: UpstreamProfile) {
       profile.allowInsecureConnection === true,
       undefined,
       profile.provider ?? "openai",
+      profile.customHeaders,
     );
     setCatalog(key, { status: "ready", catalog: buildUpstreamModelCatalog(result.models ?? []) });
   } catch (error) {
