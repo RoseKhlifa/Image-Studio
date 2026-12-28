@@ -24,3 +24,21 @@ export function sanitizeImportedHistoryItem(item: HistoryItem): HistoryItem {
 export function suggestedImportNameForHistory(item: Pick<HistoryItem, "id" | "mode">): string {
   return `history-${item.mode}-${item.id.slice(0, 8)}.png`;
 }
+
+export function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return host === "localhost"
+    || host.endsWith(".localhost")
+    || host === "127.0.0.1"
+    || host === "::1"
+    || host === "0:0:0:0:0:0:0:1";
+}
+
+export function needsInsecureOptIn(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === "http:" && !isLoopbackHost(hostname);
+  } catch {
+    return false;
+  }
+}

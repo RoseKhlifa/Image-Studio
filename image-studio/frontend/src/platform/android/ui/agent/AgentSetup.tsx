@@ -1,3 +1,4 @@
+import { useHttpOptIn } from "./useHttpOptIn";
 import { HeaderSection } from "../../../../components/CustomHeaders";
 import { headerError } from "../../../../lib/customHeaders";
 import { useEffect, useRef, useState } from "react";
@@ -47,7 +48,8 @@ function SetupForm() {
   // Changing the URL here creates a new channel. Keep its credentials separate.
   const customHeaders = shared ? sharedHeaders : existing ? separateHeaders : newHeaders;
   const setHeaders = shared ? setSharedHeaders : existing ? setSeparateHeaders : setNewHeaders;
-  const allowInsecureConnection = !!existing?.allowInsecureConnection;
+  const http = useHttpOptIn(cleanBaseURL(url), separate);
+  const allowInsecureConnection = shared ? !!active?.allowInsecureConnection : http.allowed;
   async function credentials() {
     const apiKey =
       (!shared && key.trim()) || (existing && (await GetStoredAPIKey(keyringUserFor(existing.id))))?.trim();
@@ -55,6 +57,8 @@ function SetupForm() {
     return { apiKey, customHeaders, baseURL, proxyMode: s.proxyMode, proxyURL: s.proxyURL, allowInsecureConnection };
   }
   async function list() {
+    if (!shared && http.guard()) return setError(http.error);
+    setError("");
     try {
       const c = await credentials();
       const reply = await probeCurrentUpstream(
@@ -75,6 +79,7 @@ function SetupForm() {
     }
   }
   async function save() {
+    if (!shared && http.guard()) return setError(http.error);
     const controller = (request.current = new AbortController());
     setBusy(true);
     setError("");
@@ -103,7 +108,7 @@ function SetupForm() {
         if (!(await s.updateProfile(active.id, { textModelID, customHeaders }))) throw new Error("保存失败");
       } else if (separate && existing) {
         id = separate.id;
-        if (!(await s.updateProfile(id, { textModelID, customHeaders, ...(key.trim() ? { apiKey: c.apiKey } : {}) })))
+        if (!(await s.updateProfile(id, { textModelID, customHeaders, allowInsecureConnection, ...(key.trim() ? { apiKey: c.apiKey } : {}) })))
           throw new Error("保存失败");
       } else {
         id = await s.createProfile({
@@ -114,6 +119,7 @@ function SetupForm() {
           apiKey: c.apiKey,
           customHeaders,
           textModelID,
+          allowInsecureConnection,
           setActive: false,
         });
       }
@@ -161,6 +167,7 @@ function SetupForm() {
             setHeaders(rows);
             setModels([]);
           }} />
+        {!shared && http.control}
         <label>
           文字模型 <small>可手动填写</small>
           <input
