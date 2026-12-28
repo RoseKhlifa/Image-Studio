@@ -44,7 +44,7 @@ func (t *NativeTransport) Stream(ctx context.Context, req Request, rawSink io.Wr
 		}
 	}
 
-	resp, err := cli.Do(httpReq)
+	resp, err := DoUpstream(cli, httpReq, req.CustomHeaders)
 	if err != nil {
 		return fmt.Errorf("post: %w", err)
 	}
@@ -67,7 +67,7 @@ func (t *NativeTransport) Stream(ctx context.Context, req Request, rawSink io.Wr
 		if progress != nil {
 			if summary := SummarizeSSELine(string(line)); summary != "" {
 				select {
-				case progress <- summary:
+				case progress <- MaskHeaders(summary, req.CustomHeaders):
 				default:
 					// Drop status updates if consumer is slow; never block streaming.
 				}
@@ -80,7 +80,7 @@ func (t *NativeTransport) Stream(ctx context.Context, req Request, rawSink io.Wr
 	// If the response code wasn't 2xx and body was empty/non-SSE, surface it.
 	if resp.StatusCode >= 400 {
 		// We've already streamed whatever body came through; signal upstream failure.
-		return &UpstreamHTTPError{StatusCode: resp.StatusCode, BodyPreview: upstreamBodyPreview(preview.String())}
+		return &UpstreamHTTPError{StatusCode: resp.StatusCode, BodyPreview: upstreamBodyPreview(MaskHeaders(preview.String(), req.CustomHeaders))}
 	}
 	return nil
 }

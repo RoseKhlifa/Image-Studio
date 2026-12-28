@@ -318,7 +318,15 @@ func RequestImagesAPIWithPartial(
 	rawSink io.Writer,
 	onProgress func(stage string, elapsedSeconds int, bytesReceived int64),
 	onPartial func(PartialImage),
-) (ImageResult, error) {
+) (out ImageResult, outErr error) {
+	if len(opts.CustomHeaders) > 0 {
+		if rawSink == nil {
+			rawSink = io.Discard
+		}
+		log := &headerLog{dst: rawSink, rows: opts.CustomHeaders}
+		rawSink = log
+		defer log.finish(&outErr)
+	}
 	if strings.TrimSpace(opts.APIKey) == "" {
 		return ImageResult{}, ErrEmptyAPIKey
 	}
@@ -531,7 +539,7 @@ func RequestImagesAPIWithPartial(
 	}
 	defer close(stopProgress)
 
-	resp, err := httpClient.Do(req)
+	resp, err := DoUpstream(httpClient, req, opts.CustomHeaders)
 	if err != nil {
 		return ImageResult{}, err
 	}

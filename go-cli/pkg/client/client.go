@@ -33,7 +33,15 @@ func RequestAndExtractWithPartial(
 	rawSink io.Writer,
 	onProgress func(stage string, elapsedSeconds int, bytesReceived int64),
 	onPartial func(PartialImage),
-) (ImageResult, error) {
+) (out ImageResult, outErr error) {
+	if len(opts.CustomHeaders) > 0 {
+		if rawSink == nil {
+			rawSink = io.Discard
+		}
+		log := &headerLog{dst: rawSink, rows: opts.CustomHeaders}
+		rawSink = log
+		defer log.finish(&outErr)
+	}
 	payload, err := BuildPayload(opts)
 	if err != nil {
 		return ImageResult{}, err
@@ -51,9 +59,10 @@ func RequestAndExtractWithPartial(
 		return ImageResult{}, err
 	}
 	req := Request{
-		URL:     baseURL + "/v1/responses",
-		APIKey:  opts.APIKey,
-		Payload: payload,
+		URL:           baseURL + "/v1/responses",
+		CustomHeaders: opts.CustomHeaders,
+		APIKey:        opts.APIKey,
+		Payload:       payload,
 	}
 
 	collector := newResponseCollectorWithPartial(rawSink, onPartial)

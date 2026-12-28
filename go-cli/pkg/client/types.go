@@ -175,11 +175,12 @@ const (
 
 // Options drives a single image request.
 type Options struct {
-	APIKey  string
-	Prompt  string
-	Mode    Mode
-	Size    string
-	Quality string
+	CustomHeaders []CustomHeader
+	APIKey        string
+	Prompt        string
+	Mode          Mode
+	Size          string
+	Quality       string
 	// Complexity controls GPT Image 2.6 planning effort: low, medium, high.
 	// Empty values fall back to the model default.
 	Complexity string
@@ -337,9 +338,10 @@ type Progress struct {
 
 // Request is what the transport actually sends.
 type Request struct {
-	URL     string
-	APIKey  string
-	Payload []byte // JSON-encoded payload (UTF-8)
+	URL           string
+	CustomHeaders []CustomHeader
+	APIKey        string
+	Payload       []byte // JSON-encoded payload (UTF-8)
 }
 
 // Sentinel errors so callers (and tests) can branch on cause.

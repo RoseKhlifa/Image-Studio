@@ -662,6 +662,9 @@ func TestBuildResponsesWebSocketCreatePayloadStripsHTTPOnlyFields(t *testing.T) 
 func TestRequestResponsesOverWebSocketSucceedsWhenFinalArrivesBeforeDisconnect(t *testing.T) {
 	pngB64 := base64.StdEncoding.EncodeToString([]byte("\x89PNG\r\n\x1a\nfake"))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "demo-token" || r.Header.Get("X-Relay") != "demo" {
+			t.Error("missing custom handshake headers")
+		}
 		if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 			t.Fatalf("expected websocket upgrade")
 		}
@@ -691,6 +694,7 @@ func TestRequestResponsesOverWebSocketSucceedsWhenFinalArrivesBeforeDisconnect(t
 	result, err := requestResponsesWithWebSocketReplay(
 		context.Background(),
 		Options{
+			CustomHeaders:      demoHeaders,
 			APIKey:             "sk-test",
 			Prompt:             "hello",
 			BaseURL:            strings.Replace(srv.URL, "http://", "http://", 1),
