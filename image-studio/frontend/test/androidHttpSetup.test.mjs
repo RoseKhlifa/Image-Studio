@@ -79,7 +79,7 @@ function render(sheet, profile = {}, shared = false) {
   const checkbox = () => tree.root.findAllByProps({ className: "isc-agent-check" })
     .find(label => label.findByType("span").children[0] === "允许不安全连接（HTTP）")?.findByType("input");
   return {
-    calls, checkbox,
+    calls, checkbox, get tree() { return tree; },
     url: value => act(() => inputs()[0].props.onChange({ target: { value } })),
     key: () => act(() => tree.root.findByProps({ type: "password" }).props.onChange({ target: { value: "demo-key" } })),
     tick: () => act(() => checkbox().props.onChange({ target: { checked: true } })),
@@ -97,7 +97,7 @@ test("image setup gates listing and saves HTTP consent", async () => {
   ui.key();
   assert.equal(ui.checkbox().props.checked, false);
   await ui.click("读取模型列表");
-  assert.match(ui.error(), /勾选下面的「允许不安全连接」/);
+  assert.match(ui.error(), /「连接安全」里勾选「允许不安全连接」/);
   assert.equal(ui.calls.probe, undefined);
   ui.tick();
   await ui.click("读取模型列表");
@@ -111,7 +111,7 @@ for (const existing of [false, true]) {
     const ui = render("Agent", existing ? { id: "agent", baseURL: lan } : {});
     if (!existing) { ui.url(lan); ui.key(); }
     await ui.click("测试并保存");
-    assert.match(ui.error(), /勾选下面的「允许不安全连接」/);
+    assert.match(ui.error(), /「连接安全」里勾选「允许不安全连接」/);
     assert.equal(ui.calls.request, undefined);
     ui.tick();
     await ui.focus();
@@ -138,4 +138,14 @@ test("image consent stays scoped to the saved address", async () => {
   ui.url("https://example.org");
   await ui.click("保存并使用");
   assert.equal(ui.calls.update.allowInsecureConnection, false);
+});
+
+test("HTTP opt-in stays folded until a check needs it", async () => {
+  const ui = render("ImageService");
+  ui.url(lan);
+  ui.key();
+  const fold = () => ui.checkbox() && ui.tree.root.findAllByType("details").find(d => d.findAllByProps({ className: "isc-agent-check" }).length);
+  assert.equal(fold().props.open, false);
+  await ui.click("读取模型列表");
+  assert.equal(fold().props.open, true);
 });

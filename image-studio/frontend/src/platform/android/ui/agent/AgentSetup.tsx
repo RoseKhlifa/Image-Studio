@@ -57,7 +57,7 @@ function SetupForm() {
     return { apiKey, customHeaders, baseURL, proxyMode: s.proxyMode, proxyURL: s.proxyURL, allowInsecureConnection };
   }
   async function list() {
-    if (!shared && http.error) return setError(http.error);
+    if (!shared && http.guard()) return setError(http.error);
     setError("");
     try {
       const c = await credentials();
@@ -79,7 +79,7 @@ function SetupForm() {
     }
   }
   async function save() {
-    if (!shared && http.error) return setError(http.error);
+    if (!shared && http.guard()) return setError(http.error);
     const controller = (request.current = new AbortController());
     setBusy(true);
     setError("");
@@ -151,7 +151,6 @@ function SetupForm() {
             }}
           />
         </label>
-        {!shared && http.control}
         <label>
           API Key
           <input
@@ -168,6 +167,7 @@ function SetupForm() {
             setHeaders(rows);
             setModels([]);
           }} />
+        {!shared && http.control}
         <label>
           文字模型 <small>可手动填写</small>
           <input

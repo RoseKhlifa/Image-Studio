@@ -64,7 +64,7 @@ function SetupForm() {
     const token = ++request.current;
     setError("");
     setNotice("");
-    if (http.error) return setError(http.error);
+    if (http.guard()) return setError(http.error);
     const k = await apiKey();
     if (!baseURL || !k) return setError("先填好服务地址和 API Key");
     setNotice("");
@@ -91,7 +91,7 @@ function SetupForm() {
 
   async function save() {
     setError("");
-    if (http.error) return setError(http.error);
+    if (http.guard()) return setError(http.error);
     const k = await apiKey();
     if (!baseURL || !k) return setError("先填好服务地址和 API Key");
     if (!model) return setError("先点「读取模型列表」，再选一个模型");
@@ -142,13 +142,13 @@ function SetupForm() {
           <input value={url} inputMode="url" autoCapitalize="off" spellCheck={false}
             placeholder="https://api.example.com" onChange={(e) => { setURL(e.target.value); setModels([]); }} />
         </label>
-        {http.control}
         <label>
           API Key
           <input type="password" autoComplete="off" value={key}
             placeholder={existing ? "已保存，不改就留空" : "sk-…"} onChange={(e) => { setKey(e.target.value); setModels([]); }} />
         </label>
         <HeaderSection rows={customHeaders} onChange={(rows) => { setCustomHeaders(rows); setModels([]); }} />
+        {http.control}
         <label>
           画图模型 <small>从服务读取，不用自己填</small>
           {models.length ? (

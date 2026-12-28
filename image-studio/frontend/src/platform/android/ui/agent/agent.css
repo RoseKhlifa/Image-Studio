@@ -209,6 +209,8 @@ html[data-android-ui="chat"] .isc-portals .isc-agent-body button.isc-agent-list 
   box-shadow: none;
   text-align: left;
 }
+html[data-android-ui="chat"] .isc-agent-body label.isc-agent-check { align-items: flex-start; margin: -4px 0 14px; }
+html[data-android-ui="chat"] .isc-agent-body .isc-agent-check input[type="checkbox"] { flex: none; margin-top: 3px; }
 html[data-android-ui="chat"] .isc-agent-body .isc-agent-check span { display: flex; flex-direction: column; font-weight: 500; }
 html[data-android-ui="chat"] .isc-agent-body .isc-agent-check small { margin-top: 1px; }
 
