@@ -239,7 +239,7 @@ import {
   withMediaAssetRef,
 } from "./studioStore.runtime";
 import { createMediaActions } from "./studioStore.media";
-import { createProfileActions } from "./studioStore.profiles";
+import { createProfileActions, profileHeaders } from "./studioStore.profiles";
 import { createAppUpdateActions } from "./studioStore.appUpdate";
 import { createConfigBackupActions } from "./studioStore.configBackup";
 import { createWorkspaceActions } from "./studioStore.workspaces";
@@ -1902,6 +1902,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
     const basePayload: GenerateOptionsLike = {
       apiKey: input.apiKey,
+      customHeaders: activeProfile?.customHeaders,
       mode: input.mode,
       requestedJobId: "",
       prompt: augmentedPrompt,
@@ -1941,6 +1942,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         ? {
             baseURL: cleanBaseURL(fallbackProfile.baseURL),
             apiKey: fallbackProfileKey.trim(),
+            customHeaders: fallbackProfile.customHeaders,
             textModelID: fallbackProfile.textModelID,
             imageModelID: fallbackProfile.imageModelID,
             reasoningEffort: fallbackProfile.reasoningEffort,
@@ -2082,6 +2084,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         const payload: RuntimeGenerateOptions = {
           ...remotePayload,
           apiKey,
+          customHeaders: profile.customHeaders,
           baseURL,
           textModelID: profile.textModelID,
           imageModelID: profile.imageModelID,
@@ -2458,6 +2461,17 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     // 2) 缺失时尝试从老 gptcodex.{responses,images}.* + 老 keyring 项合成 0-2
     //    个 profile,顺手清理老 localStorage 键。
     let profiles = loadStoredProfiles();
+    await Promise.all(profiles.map(async profile => {
+      if (!profile.customHeaderCount) return;
+      try {
+        profile.customHeaders = await profileHeaders.load(profile.id);
+      } catch {
+        // A restored backup may lack its credential slot. Keep this channel
+        // invalid until the user replaces or removes the missing header.
+        profile.customHeaders = [{ name: "", value: "" }];
+        get().pushToast("无法读取「" + profile.name + "」的自定义请求头，请重新配置", "warn", 6000);
+      }
+    }));
     let activeProfileId = loadStoredActiveProfileId();
     let aiProfileId = loadStoredAIProfileId();
     if (profiles.length === 0) {
@@ -3086,6 +3100,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         profile?.allowInsecureConnection === true,
         undefined,
         profile?.provider ?? "openai",
+        profile?.customHeaders,
       );
       finish();
       if (result.responsesTransport === "websocket" && result.responsesTransportOK === false) {
@@ -3153,6 +3168,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         textModelID: aiProfile.textModelID.trim(),
         proxyMode: s.proxyMode,
         proxyURL: s.proxyURL,
+        customHeaders: aiProfile.customHeaders,
         allowInsecureConnection: aiProfile.allowInsecureConnection === true,
         imagePaths: sourcePaths,
         imagePath: "",
@@ -3212,6 +3228,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         textModelID: aiProfile.textModelID.trim(),
         proxyMode: s.proxyMode,
         proxyURL: s.proxyURL,
+        customHeaders: aiProfile.customHeaders,
         allowInsecureConnection: aiProfile.allowInsecureConnection === true,
         imagePaths: [],
         imagePath: "",
@@ -3297,6 +3314,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         textModelID: aiProfile.textModelID.trim(),
         proxyMode: s.proxyMode,
         proxyURL: s.proxyURL,
+        customHeaders: aiProfile.customHeaders,
         allowInsecureConnection: aiProfile.allowInsecureConnection === true,
         imagePaths: full.savedPath ? [full.savedPath] : [],
         imagePath: "",

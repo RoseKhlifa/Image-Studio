@@ -11,6 +11,7 @@ export type KernelImageSource = {
 
 export type RemoteGeneratePayload = {
   apiKey: string;
+  customHeaders?: import("../../../lib/customHeaders").CustomHeader[];
   mode: string;
   prompt: string;
   size: string;
@@ -49,6 +50,7 @@ export type RemoteGeneratePayload = {
   fallbackProfile?: {
     baseURL: string;
     apiKey: string;
+    customHeaders?: import("../../../lib/customHeaders").CustomHeader[];
     textModelID: string;
     imageModelID: string;
     reasoningEffort?: string;
@@ -95,6 +97,7 @@ export type RemoteJobResult = {
 
 export type RemotePromptOptimizeInput = {
   apiKey: string;
+  customHeaders?: import("../../../lib/customHeaders").CustomHeader[];
   prompt: string;
   mode: string;
   baseURL: string;

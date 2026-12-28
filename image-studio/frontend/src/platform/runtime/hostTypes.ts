@@ -2,6 +2,7 @@ import type { RequestPolicy, UpstreamProvider } from "../../types/domain";
 
 export type GenerateOptionsLike = {
   apiKey: string;
+  customHeaders?: import("../../lib/customHeaders").CustomHeader[];
   mode: string;
   prompt: string;
   size: string;
@@ -39,6 +40,7 @@ export type GenerateOptionsLike = {
   fallbackProfile?: {
     baseURL: string;
     apiKey: string;
+    customHeaders?: import("../../lib/customHeaders").CustomHeader[];
     textModelID: string;
     imageModelID: string;
     reasoningEffort?: string;
@@ -66,6 +68,7 @@ export type GenerateOptionsLike = {
 
 export type PromptOptimizeOptionsLike = {
   apiKey: string;
+  customHeaders?: import("../../lib/customHeaders").CustomHeader[];
   prompt: string;
   mode: string;
   baseURL: string;
@@ -89,6 +92,7 @@ export type PromptOptimizeOptionsLike = {
 
 export type ProbeUpstreamOptionsLike = {
   apiKey: string;
+  customHeaders?: import("../../lib/customHeaders").CustomHeader[];
   baseURL: string;
   proxyMode?: string;
   proxyURL?: string;

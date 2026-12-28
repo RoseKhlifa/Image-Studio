@@ -207,7 +207,9 @@ test("runRemoteImageJob can fall back to a backup upstream profile after main re
   const seen = [];
   const logs = [];
   await withPatchedGlobals(async () => {
-    globalThis.fetch = async (url) => {
+    globalThis.fetch = async (url, init) => {
+      const primary = String(url).startsWith("https://primary.example");
+      assert.equal(new Headers(init.headers).get("X-Relay"), primary ? "demo-primary" : "demo-backup");
       const urlText = String(url);
       seen.push(urlText);
       if (urlText.startsWith("https://primary.example")) {
@@ -227,6 +229,7 @@ test("runRemoteImageJob can fall back to a backup upstream profile after main re
       {
         payload: {
           apiKey: "key",
+          customHeaders: [{ name: "X-Relay", value: "demo-primary" }],
           mode: "generate",
           prompt: "cat",
           size: "1024x1024",
@@ -247,6 +250,7 @@ test("runRemoteImageJob can fall back to a backup upstream profile after main re
           fallbackProfile: {
             baseURL: "https://backup.example",
             apiKey: "backup-key",
+            customHeaders: [{ name: "X-Relay", value: "demo-backup" }],
             textModelID: "gpt-5.5-mini",
             imageModelID: "gpt-image-2",
             apiMode: "responses",
@@ -1731,6 +1735,7 @@ test("Android shell remote kernel wraps Responses websocket requests as response
           imageModelID: "gpt-image-2",
           apiMode: "responses",
           responsesTransport: "websocket",
+          customHeaders: [{ name: "X-Relay", value: "demo-ws" }],
           requestPolicy: "openai",
           noPromptRevision: false,
         },
@@ -1739,6 +1744,7 @@ test("Android shell remote kernel wraps Responses websocket requests as response
     );
     assert.equal(result.imageB64, "ZmluYWw=");
     assert.equal(capturedInvoke?.method, "ResponsesWebSocketRequest");
+    assert.deepEqual(capturedInvoke.args[0].customHeaders, [{ name: "X-Relay", value: "demo-ws" }]);
     const payload = JSON.parse(capturedInvoke.args[0].payload);
     assert.equal(payload.type, "response.create");
     assert.equal(payload.model, "gpt-5.5");

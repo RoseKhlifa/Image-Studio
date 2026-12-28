@@ -19,6 +19,9 @@ import {
 import { cleanBaseURL } from "../lib/security";
 import { normalizeConcurrencyLimit } from "./workspaceRuntime";
 import { persistActiveProfileId, persistProfiles } from "./studioStore.shared";
+import { headerStore } from "../lib/customHeaders.ts";
+
+export const profileHeaders = headerStore({ GetStoredAPIKey, SetStoredAPIKey, DeleteStoredAPIKey });
 
 type StateAdapter = {
   getState: () => StudioState;
@@ -40,6 +43,7 @@ export function createProfileActions(store: StateAdapter) {
       imageModelID?: string;
       reasoningEffort?: ReasoningEffortValue;
       concurrencyLimit?: number;
+      customHeaders?: UpstreamProfile["customHeaders"];
       apiKey?: string;
       setActive?: boolean;
     }) {
@@ -62,6 +66,10 @@ export function createProfileActions(store: StateAdapter) {
         fallbackProfileId: undefined,
         createdAt: Date.now(),
       };
+      if (input.customHeaders?.length) {
+        profile.customHeaders = await profileHeaders.save(id, input.customHeaders);
+        profile.customHeaderCount = profile.customHeaders.length;
+      }
       if ((input.apiKey ?? "").trim()) {
         try { await SetStoredAPIKey(keyringUserFor(id), input.apiKey!.trim()); }
         catch (e: any) {
@@ -105,6 +113,10 @@ export function createProfileActions(store: StateAdapter) {
         fallbackProfileId: patch.fallbackProfileId !== undefined ? patch.fallbackProfileId || undefined : current.fallbackProfileId,
         lastUsedAt: patch.lastUsedAt ?? current.lastUsedAt,
       };
+      if (patch.customHeaders !== undefined) {
+        next.customHeaders = await profileHeaders.save(id, patch.customHeaders);
+        next.customHeaderCount = next.customHeaders.length;
+      }
       const nextList = list.map((profile, idx) => (idx === index ? next : profile));
       persistProfiles(nextList);
       // 单独指定为 AI 的这条被改成 Google / Grok 时,AI 渠道回到跟随生图渠道。
@@ -139,6 +151,7 @@ export function createProfileActions(store: StateAdapter) {
       const list = store.getState().profiles;
       const index = list.findIndex((profile) => profile.id === id);
       if (index < 0) return;
+      if (list[index].customHeaderCount) await profileHeaders.remove(id);
       const nextList = list.filter((_, i) => i !== index);
       persistProfiles(nextList);
       try { await DeleteStoredAPIKey(keyringUserFor(id)); }
@@ -180,6 +193,7 @@ export function createProfileActions(store: StateAdapter) {
       const current = store.getState().profiles.find((profile) => profile.id === id);
       if (!current) return null;
       const cloned = cloneProfile(current);
+      if (current.customHeaders?.length) await profileHeaders.save(cloned.id, current.customHeaders);
       try {
         const existingKey = await GetStoredAPIKey(keyringUserFor(id)).catch(() => "");
         if (existingKey) {

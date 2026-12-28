@@ -47,6 +47,7 @@ export function retryRequestFields(target: RetryProfileTarget) {
   const { profile } = target;
   return {
     apiKey: target.apiKey,
+    customHeaders: profile.customHeaders,
     textModelID: profile.textModelID,
     imageModelID: profile.imageModelID,
     reasoningEffort: profile.reasoningEffort,

@@ -79,11 +79,13 @@ const baseline = store.getState();
 const twoProfiles = [
   {
     id: "a", name: "渠道甲", provider: "openai", apiMode: "images", requestPolicy: "openai",
+    customHeaders: [{ name: "X-Relay", value: "demo-a" }],
     baseURL: "https://a.invalid", textModelID: "", imageModelID: "gpt-image-1", reasoningEffort: "xhigh",
     concurrencyLimit: 0, createdAt: 1, fallbackProfileId: "b",
   },
   {
     id: "b", name: "渠道乙", provider: "openai", apiMode: "images", requestPolicy: "openai",
+    customHeaders: [{ name: "X-Relay", value: "demo-b" }],
     baseURL: "https://b.invalid", textModelID: "", imageModelID: "gpt-image-2", reasoningEffort: "xhigh",
     concurrencyLimit: 0, createdAt: 2,
   },
@@ -163,6 +165,8 @@ test("换渠道重试用所选渠道的地址、模型和 Key，当前渠道不�
   const sent = requests[1];
   assert.equal(sent.baseURL, "https://b.invalid");
   assert.equal(sent.apiKey, "key-b");
+  assert.deepEqual(requests[0].customHeaders, twoProfiles[0].customHeaders);
+  assert.deepEqual(sent.customHeaders, twoProfiles[1].customHeaders);
   assert.equal(sent.imageModelID, "gpt-image-2");
   assert.equal(sent.fallbackProfile, undefined);
   // 提示词、参数照搬上一次。
