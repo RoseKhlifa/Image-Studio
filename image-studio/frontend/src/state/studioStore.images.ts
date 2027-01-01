@@ -311,6 +311,11 @@ export function createImageActions(store: StateAdapter) {
     },
 
     async regenerateFromHistory(item: HistoryItem, run?: SubmitRunOptions) {
+      const live = store.getState();
+      if (live.promptLists?.[live.activeWorkspaceId]) {
+        live.pushToast("请先退出提示词列表，再从历史重新生成。", "warn");
+        return;
+      }
       // 图生图记录按它当时发出去的那组源图重新生成，不用输入框里现在的图。
       const paths = historyReferencePaths(item);
       if (run?.chat && !paths.length) {

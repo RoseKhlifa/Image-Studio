@@ -966,3 +966,112 @@ test("工作台和结果网格按需加载图片", () => {
     assert.doesNotMatch(html, /loading="eager"/);
   }
 });
+
+function loadList(lines) {
+  const id = store.getState().activeWorkspaceId;
+  store.setState({ prompt: "", promptLists: { [id]: { name: "demo.md", lines, completed: 0, failed: [] } } });
+  return () => store.getState().promptLists[id];
+}
+
+test("提示词列表按顺序出图，历史和确认按实际展开的张数", async () => {
+  const list = loadList(["海", "{山|花}", "海"]);
+  store.setState({ batchCount: 2 });
+  await store.getState().submit();
+  await waitFor(() => !store.getState().isRunning);
+  assert.match(confirmCalls[0].message, /3 条 · 每种组合 2 张 · 共 8 张/);
+  assert.deepEqual(requests.map(r => r.prompt), ["海","海","山","山","花","花","海","海"]);
+  assert.deepEqual(store.getState().history.map(r => r.prompt).reverse(), requests.map(r => r.prompt));
+  assert.equal(list().completed, 3);
+});
+
+test("停止提示词列表不会启动下一条", async () => {
+  mode = "hold";
+  loadList(["一", "二"]);
+  await store.getState().submit();
+  await waitFor(() => requests.length === 1);
+  await store.getState().cancel();
+  await delay(30);
+  assert.equal(requests.length, 1);
+  assert.equal(store.getState().isRunning, false);
+});
+
+test("提示词列表只重画失败的行，重复行按位置区分", async () => {
+  mode = "hold";
+  const list = loadList(["猫", "猫", "狗"]);
+  await store.getState().submit();
+  await waitFor(() => requests.length === 1);
+  mode = "success";
+  emitLocalEvent(`error:${requests[0].requestedJobId}`, { message: "HTTP 503" });
+  await waitFor(() => !store.getState().isRunning);
+  assert.deepEqual(list().failed, [0]);
+  await store.getState().submit({ retryPromptList: true });
+  await waitFor(() => !store.getState().isRunning);
+  assert.deepEqual(requests.map(r => r.prompt), ["猫", "猫", "狗", "猫"]);
+  assert.deepEqual(list().failed, []);
+});
+
+test("提示词列表阻止循环、对比、批处理和超限的变量", async () => {
+  loadList(["一", "二"]);
+  for (const [patch, reason] of [
+    [{ loopGeneration: { enabled: true } }, /循环/],
+    [{ loopGeneration: { enabled: false }, compareEnabled: true }, /对比/],
+    [{ compareEnabled: false, mode: "edit", editSourceMode: "batch", batchProcess: { enabled: true } }, /批处理/],
+  ]) {
+    store.setState(patch);
+    await store.getState().submit();
+    assert.match(store.getState().errorMessage, reason);
+  }
+  store.setState({ mode: "generate" });
+  loadList(Array(17).fill("{红|蓝}"));
+  await store.getState().submit();
+  assert.match(store.getState().errorMessage, /32/);
+  assert.equal(requests.length, 0);
+});
+
+test("提示词列表确认整轮花费，拒绝时不启动", async () => {
+  loadList(["一", "二", "三"]);
+  confirmAnswer = false;
+  bundle.saveUpstreamPricing({ currency: "CNY", prices: { "profile:p": { "1K": 1 } }, limits: { perRun: 2 } });
+  try {
+    store.setState({ profiles: [{ id: "p", apiMode: "images", requestPolicy: "openai", imageModelID: "gpt-image-1" }],
+      activeProfileId: "p", size: "1024x1024", batchCount: 2 });
+    await store.getState().submit();
+    assert.match(confirmCalls[0].message, /共 6 张 · 约 ¥6/);
+    assert.equal(requests.length, 0);
+  } finally {
+    bundle.saveUpstreamPricing({ currency: "CNY", prices: {} });
+  }
+});
+
+test("列表图生图复用同一组源图，切换工作区不影响余下任务", async () => {
+  mode = "hold";
+  store.getState().newWorkspace("甲");
+  const id = store.getState().activeWorkspaceId;
+  const list = loadList(["冬天", "夏天"]);
+  store.setState({ mode: "edit", sources: [{ path: "/tmp/source.png", name: "source.png", size: 0 }] });
+  await store.getState().submit();
+  await waitFor(() => requests.length === 1);
+  store.getState().newWorkspace("乙");
+  assert.equal(store.getState().promptLists[store.getState().activeWorkspaceId], undefined);
+  mode = "success";
+  emitLocalEvent(`result:${requests[0].requestedJobId}`, {
+    mode: "edit", prompt: requests[0].prompt, outputFormat: "png", imageB64: "AQID", savedPath: "/tmp/a.png",
+  });
+  await waitFor(() => list().completed === 2);
+  assert.deepEqual(requests.map(r => r.imagePaths), [["/tmp/source.png"], ["/tmp/source.png"]]);
+  store.getState().closeWorkspace(id);
+  assert.equal(list(), undefined);
+});
+
+test("每行多张失败只计一次，整轮失败暂停后续队列", async () => {
+  mode = "error";
+  const list = loadList(["一", "二"]);
+  store.setState({ batchCount: 2 });
+  await store.getState().submit();
+  store.setState({ prompt: "后续任务" });
+  await store.getState().enqueueRun();
+  await waitFor(() => !store.getState().isRunning);
+  assert.deepEqual(list().failed, [0, 1]);
+  assert.equal(requests.length, 4);
+  assert.equal(store.getState().runQueuePaused[store.getState().activeWorkspaceId], true);
+});
