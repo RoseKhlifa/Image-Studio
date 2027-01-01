@@ -16,6 +16,7 @@ import { AndroidPadSourceSection } from "./AndroidPadSourceSection";
 import { AndroidPromptTemplateModal } from "./AndroidPromptTemplateModal";
 import { PromptTemplateManagerModal } from "../../components/panel/PromptTemplateManagerModal";
 import { ParameterPresetsSection } from "../../components/panel/ParameterPresetsSection";
+import { PromptFileButton } from "../../components/panel/usePromptFile";
 import { PromptClearButton } from "../../components/panel/PromptClearButton";
 import { appendPromptTemplateText } from "../../lib/promptTemplateInsert";
 import {
@@ -261,6 +262,7 @@ export function AndroidPadComposePanel({
             <label className="android-phone-kicker">{mode === "edit" ? "修改要求" : "提示词"}</label>
             <span className="prompt-head-end">
               <span className="font-mono-token text-[11px] text-zinc-400 dark:text-zinc-500">{promptLen}</span>
+              <PromptFileButton iconOnly />
               <PromptClearButton />
             </span>
           </div>

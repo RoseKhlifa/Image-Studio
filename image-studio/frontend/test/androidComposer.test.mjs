@@ -89,7 +89,7 @@ function fixture(t) {
   const button = name => view.root.findAllByType("button").find(b =>
     b.props["aria-label"] === name || b.children.includes(name))?.props;
   const click = name => act(() => { button(name).onClick(); });
-  return { calls, chat, bridge, input, button, click, render };
+  return { calls, chat, bridge, input, button, click, render, view };
 }
 
 test("empty, composing and running drafts cannot send", t => {
@@ -182,4 +182,16 @@ test("unconfigured composer shows banner and opens setup on send without submitt
   click("发送");
   assert.deepEqual(calls, [["setup"], ["setup"]]);
   assert.equal(state.prompt, "一只戴帽子的橘猫");
+});
+
+test("添加菜单把 Markdown 多行填入提示词，保留撤销", async t => {
+  const { view, calls, click } = fixture(t);
+  state.setField = (key, value) => { state[key] = value; };
+  click("添加图片或提示词");
+  const picker = view.root.findByProps({ type: "file" }).props;
+  assert.match(picker.accept, /text\/markdown/);
+  await picker.onChange({ target: { files: [new File(["# 山\n海"], "a.md")] } });
+  assert.equal(state.prompt, "# 山\n海");
+  calls.find(([name]) => name === "toast").at(-1).onClick();
+  assert.equal(state.prompt, "");
 });

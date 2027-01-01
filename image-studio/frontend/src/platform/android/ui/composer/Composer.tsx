@@ -1,3 +1,4 @@
+import { PromptFileButton } from "../../../../components/panel/usePromptFile";
 import { AgentPanel } from "../agent/ThinkCard";
 import { openImageServiceSetup } from "../agent/ImageServiceSetup";
 import { SetupBanner } from "../setup/SetupBanner";
@@ -181,6 +182,7 @@ function SessionComposer({ chips }: { chips: ReactNode }) {
     </div>
     {menu === "add" && <Modal open onClose={close} title="添加到对话">
       <div className="isc-add-menu">
+        <PromptFileButton disabled={locked} onImported={() => { cancelAgent(); close(); }} />
         <button type="button" disabled={locked} onClick={() => void attach()}><Images size={20} />从相册选图</button>
         <button type="button" onClick={() => setMenu("templates")}><ListPlus size={20} />提示词模板与历史</button>
         <button type="button" onClick={() => { close(); nav.push({ kind: "canvas" }); }}><Pencil size={20} />打开画布</button>

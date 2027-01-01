@@ -83,6 +83,7 @@ export type ChatRun = { sessionId: string; turnId: string; parentItemId?: string
 
 export interface SubmitRunOptions {
   chat?: ChatRun;
+  retryPromptList?: boolean;
   // 批处理只重画这几张源图（「重试失败的 N 张」），其余设置照当前的来。
   batchSources?: BatchProcessSourceImage[];
   workspaceId?: string;
@@ -204,6 +205,7 @@ export interface StudioState extends CompareState, WorkflowState, OutpaintState,
   lastPayload: GenerateOptionsLike | null;
   runningJobMeta: Record<string, RunningJobMeta>;
   runSlots: Record<string, RunSlotState>;
+  promptLists: Record<string, import("./promptList").PromptList>;
   batchRetry: Record<string, BatchRetryState>;
   currentImage: HistoryItem | null;
   history: HistoryItem[];

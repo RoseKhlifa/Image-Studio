@@ -11,6 +11,7 @@ import { describeUpstreamError } from "../../../lib/upstreamErrors";
 import { formatMoney, loadUpstreamPricing, priceOf, type UpstreamPricing } from "../../../lib/upstreamPricing";
 import { priceTierForSize } from "../../../lib/upstreamRuns";
 import { runGridColumns, type BatchGridSlot } from "../../../state/runGridSlots";
+import { useStudioStore } from "../../../state/studioStore";
 import { useStudioFields } from "../../../state/useStudioFields";
 import type { HistoryItem, SizeValue, SourceImage } from "../../../types/domain";
 import { cx } from "./wbPrimitives";
@@ -35,6 +36,7 @@ export function WbRunStage({
     "runningJobs", "jobsCompleted", "jobsTotal", "size", "sources", "runSlots", "activeWorkspaceId",
   ]);
   // 对比出图：每格标渠道，一列一个渠道。跑完以后成品按格子序号排，不按出图先后。
+  const list = useStudioStore(s => s.promptLists[activeWorkspaceId]);
   const compare = runSlots[activeWorkspaceId]?.compare;
   // 提示词变量出图：每格标自己那种组合（「红 · 窗台」）。
   const variants = runSlots[activeWorkspaceId]?.variants;
@@ -56,7 +58,7 @@ export function WbRunStage({
           <>
             <span className="wb-run-pill">
               <span className="wb-run-live" aria-hidden="true" />
-              <span>{runStatusText({ running: runningJobs.length, completed: jobsCompleted, failed: failedCount, total: totalCount })}</span>
+              <span>{list?.total ? `已完成 ${list.completed} / ${list.total} · 失败 ${list.failed.length}` : runStatusText({ running: runningJobs.length, completed: jobsCompleted, failed: failedCount, total: totalCount })}</span>
             </span>
             <WbRunClock />
           </>

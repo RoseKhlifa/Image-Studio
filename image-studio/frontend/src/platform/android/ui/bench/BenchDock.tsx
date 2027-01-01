@@ -1,3 +1,4 @@
+import { PromptFileButton } from "../../../../components/panel/usePromptFile";
 import { useLayoutEffect, useState, type RefObject } from "react";
 import { Brush, SlidersHorizontal, Sparkles } from "lucide-react";
 import { qualityLabel } from "../../../../components/history/historyLabels";
@@ -114,6 +115,7 @@ export function BenchDock({ inputRef }: Props) {
           </button>
         </div>
 
+        <PromptFileButton iconOnly className="isc-bench-chip" disabled={locked} />
         <button
           type="button"
           className="isc-bench-magic"

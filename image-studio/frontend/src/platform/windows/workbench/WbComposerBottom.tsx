@@ -50,12 +50,13 @@ export function WbComposerBottom() {
   // and stay still while the prompt is being typed.
   const model = buildComposeModel({ ...state, prompt: "" });
   // Flips only when the prompt turns empty or non-empty.
-  const hasPrompt = useStudioStore((store) => store.prompt.trim().length > 0);
+  const listCount = useStudioStore(s => s.promptLists[s.activeWorkspaceId]?.lines.length);
+  const hasPrompt = useStudioStore((store) => store.prompt.trim().length > 0) || !!listCount;
   const noUpstream = !state.apiKey.trim() || !state.baseURL.trim();
   // 多渠道对比开着：每个渠道用自己的模型，单渠道的模型切换先收起来。
   const comparing = state.compareEnabled;
   const compareReady = comparing && resolveCompareProfiles(state.profiles, state.compareProfileIds).length >= 2;
-  const batchLabel = comparing ? null : batchSubmitLabel(state);
+  const batchLabel = listCount ? `逐条出图 ${listCount} 条` : comparing ? null : batchSubmitLabel(state);
   const submitLabel = comparing ? (state.mode === "edit" ? "对比编辑" : "对比生成") : model.submitLabel;
 
   const chips: Array<{ label: string; target: InspectorTarget }> = [
@@ -91,7 +92,7 @@ export function WbComposerBottom() {
         <WbWorkflowChips />
       </div>
       <div className="wb-cmp-go">
-        <WbComposerChars />
+        {!listCount && <WbComposerChars />}
         {/* 对比和批处理不能用变量，不显示展开后的张数。 */}
         {comparing || batchLabel ? null : <WbComposerVariants batchCount={state.batchCount} />}
         <WbComposerQueue />
@@ -106,12 +107,12 @@ export function WbComposerBottom() {
             onClick={() => state.openUpstreamConfig("app")}
           >
             <Sparkles className="wb-sm" />
-            生成
+            {listCount ? batchLabel : "生成"}
             <kbd>{submitKeyCapLabel}</kbd>
           </button>
         ) : state.isRunning ? (
           <>
-            <WbComposerQueueAdd />
+            {!listCount && <WbComposerQueueAdd />}
             <button
               type="button"
               className="wb-btn-primary is-running"

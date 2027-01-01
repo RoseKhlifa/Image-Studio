@@ -1,3 +1,5 @@
+import { fileTip, PromptFileModal, usePromptFile } from "./usePromptFile";
+import { FileText } from "lucide-react";
 import { lazy, Suspense, useRef, useState } from "react";
 import { ListPlus, ScanSearch, Sparkles } from "lucide-react";
 import { submitShortcutLabel } from "../../platform";
@@ -40,6 +42,7 @@ export function PromptEditorSection({
   const { isMac, usesFluentUI } = usePlatform();
   const promptTemplates = useStudioStore((s) => s.promptTemplates);
   const promptPopoverAnchorRef = useRef<HTMLButtonElement | null>(null);
+  const file = usePromptFile();
   const promptFieldRef = useRef<HTMLTextAreaElement | null>(null);
   const [templateManagerOpen, setTemplateManagerOpen] = useState(false);
 
@@ -59,6 +62,8 @@ export function PromptEditorSection({
         </label>
         <span className="prompt-head-end">
           <span className={`font-mono-token tabular-nums ${isMac ? "rounded-full bg-black/[0.04] px-2 py-0.5 text-[11px] dark:bg-white/[0.06]" : ""} text-zinc-400 dark:text-zinc-500`}>{promptLen}</span>
+          <button type="button" title={fileTip} aria-label="从文件导入" onClick={() => file.pick()}><FileText size={16} /></button>
+          <PromptFileModal file={file} />
           <PromptClearButton fieldRef={promptFieldRef} />
         </span>
       </div>
@@ -68,7 +73,7 @@ export function PromptEditorSection({
         </p>
       )}
       <textarea
-        ref={promptFieldRef}
+        ref={promptFieldRef} onDrop={file.drop}
         value={prompt}
         placeholder={mode === "edit"
           ? "主体保持不变\n把背景换成夜空，补一圈冷色边缘光，保留原有构图"

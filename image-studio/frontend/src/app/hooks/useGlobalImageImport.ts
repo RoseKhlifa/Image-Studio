@@ -114,10 +114,12 @@ export function useGlobalImageImport(
         return;
       }
 
+      const handled = event.defaultPrevented;
       event.preventDefault();
       depth = 0;
       setDragHover(false);
 
+      if (handled) return;
       const internalItem = readInternalHistoryItemDragData(event.dataTransfer);
       if (internalItem) {
         void importHistoryItem(internalItem);

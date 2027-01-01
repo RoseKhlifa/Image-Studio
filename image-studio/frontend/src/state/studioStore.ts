@@ -1,3 +1,4 @@
+import { planPromptList } from "./promptList";
 import { streamUpdates } from "../lib/streamUpdates.ts";
 import { mergeHistoryItems } from "../lib/history";
 import { createFailureAlertGate } from "../lib/failureAlert";
@@ -316,6 +317,7 @@ type JobSnapshot = {
   styleTag: string;
   loopGeneration: LoopGenerationConfig;
   editSourceMode: EditSourceMode;
+  promptListIndex?: number;
   batchProcessLink?: BatchProcessResultLink;
 };
 
@@ -334,6 +336,8 @@ type LoopRunController = {
   mode: Mode;
   payload: RuntimeGenerateOptions;
   snapshotBase: Omit<JobSnapshot, "batchIndex">;
+  listRows?: { index: number; prompt: string }[];
+  perRow?: number;
   batchSources?: BatchProcessSourceImage[];
   batchOutputDir?: string;
   batchOutputPrefix?: string;
@@ -476,7 +480,8 @@ function launchQueuedLoopJobs(controller: LoopRunController): void {
     return;
   }
   const runtime = workspaceRuntimeFromState(state, controller.workspaceId);
-  const batchQueueMode = Array.isArray(controller.batchSources) && controller.batchSources.length > 0;
+  const batchQueueMode = !!(controller.batchSources?.length || controller.listRows);
+  const perRow = controller.perRow ?? 1;
   if (!batchQueueMode && runtime.jobsTotal === 0) {
     stopLoopRun(controller.workspaceId);
     return;
@@ -492,6 +497,7 @@ function launchQueuedLoopJobs(controller: LoopRunController): void {
     const previewSlotIndex = batchQueueMode ? batchIndex : takeFreeRunSlot(controller);
     if (!batchQueueMode) clearRunSlotFailure(controller.workspaceId, previewSlotIndex);
     const payloadSeed = controller.payload.seed ? controller.payload.seed + batchIndex : 0;
+    const row = controller.listRows?.[Math.floor(batchIndex / perRow)];
     const batchSource = controller.batchSources?.[batchIndex];
     const batchPayloadSize = batchSource
       && controller.snapshotBase.editSourceMode === "batch"
@@ -506,6 +512,7 @@ function launchQueuedLoopJobs(controller: LoopRunController): void {
       : controller.snapshotBase.size;
     const nextPayload: RuntimeGenerateOptions = {
       ...controller.payload,
+      ...(row ? { prompt: row.prompt } : {}),
       seed: payloadSeed,
       size: batchPayloadSize,
       imagePaths: batchSource ? [batchSource.path] : controller.payload.imagePaths,
@@ -517,6 +524,7 @@ function launchQueuedLoopJobs(controller: LoopRunController): void {
       batchIndex,
       previewSlotIndex,
       sources: batchSource ? [batchSource as SourceImage] : controller.snapshotBase.sources,
+      promptListIndex: row?.index,
       batchProcessLink: batchSource
         ? {
             sourcePath: batchSource.path,
@@ -529,6 +537,18 @@ function launchQueuedLoopJobs(controller: LoopRunController): void {
         controller.busySlots.delete(previewSlotIndex);
         const current = loopRunControllers.get(controller.workspaceId);
         if (!current || current !== controller) return;
+        if (row) {
+          const id = controller.workspaceId;
+          const next = controller.listRows?.[Math.floor((batchIndex + 1) / perRow)];
+          useStudioStore.setState(state => {
+            const list = state.promptLists[id];
+            if (!list) return {};
+            const failed = status === "error" && !list.failed.includes(row.index)
+              ? [...list.failed, row.index] : list.failed;
+            const completed = list.completed + Number(next?.index !== row.index);
+            return { promptLists: { ...state.promptLists, [id]: { ...list, completed, failed } } };
+          });
+        }
         if (status === "error" && !batchQueueMode) {
           // 循环出图遇错就不再往下排,剩下的任务跑完就收工。格子数(runSlots)
           // 不动,所以网格不会因为剩下的任务少了而缩小。
@@ -555,6 +575,7 @@ function launchQueuedLoopJobs(controller: LoopRunController): void {
             const failed = Object.keys(currentState.runSlots[controller.workspaceId]?.failures ?? {}).length;
             if (failed) runQueue.pauseRunQueue(controller.workspaceId);
             currentState.pushToast(
+              row ? `逐条出图完成 · 失败 ${currentState.promptLists[controller.workspaceId]?.failed.length ?? 0} 条` :
               `批处理完成 · 已保存 ${current.totalJobs - failed} 张${failed ? ` · 失败 ${failed} 张` : ""}`,
               failed ? "warn" : "success",
               6000,
@@ -968,6 +989,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   lastPayload: null,
   runningJobMeta: {},
   runSlots: {},
+  promptLists: {},
   batchRetry: {},
 
   currentImage: null,
@@ -1495,7 +1517,18 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     // 上游）。一次性的，这里取走就清掉；队列里的项目按自己的快照发，不接这个。
     const retryTarget = options.input ? null : takeRetryProfileTarget();
     if (live.isRunning) return;
+    const list = options.input ? undefined : live.promptLists[live.activeWorkspaceId];
     const capturedInput = options.input ?? captureSubmitInput(live);
+    let listPlan: ReturnType<typeof planPromptList> | undefined;
+    if (list) {
+      try {
+        listPlan = planPromptList(capturedInput, list, !!options.retryPromptList);
+        capturedInput.prompt = listPlan.rows[0].prompt;
+      } catch (error) {
+        set({ errorMessage: (error as Error).message, errorCanRetry: false, errorRawPath: null });
+        return;
+      }
+    }
     // 「重试失败的 N 张」：只把这几张源图交给批处理，别的设置照当前的。
     const captured = options.batchSources?.length
       ? { ...capturedInput, batchProcess: { ...capturedInput.batchProcess, discoveredSources: options.batchSources } }
@@ -1559,10 +1592,10 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const comparePer = comparePerProfile(batchCount);
     // 对比出图的张数按真正发得出去的渠道算（Key 在上面读过了），其余都和
     // 界面上显示的张数走同一套算法。
-    const requestedJobCount = compareTargets
+    const requestedJobCount = listPlan ? listPlan.rows.length * batchCount : compareTargets
       ? compareTargets.length * comparePer
       : plannedRunImageCount(input);
-    const requestedConcurrency = compareTargets
+    const requestedConcurrency = listPlan ? 1 : compareTargets
       ? requestedJobCount
       : loopEnabled
         ? Math.min(requestedJobCount, normalizeLoopGenerationConcurrency(loopGeneration.concurrency))
@@ -1795,7 +1828,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     // 发之前要不要先问一句：提示词变量张数多，或者预计花费超过上限（换渠道重试
     // 按那个渠道的单价算）。队列里的项目在入队时问过了，轮到它时不再打扰——用户
     // 可能已经走开。
-    if (!options.skipConfirm && !await confirmPlannedRun(input, requestedJobCount, { profileOverride: retryProfile })) return;
+    if ((listPlan || !options.skipConfirm) && !await confirmPlannedRun(input, requestedJobCount, { profileOverride: retryProfile, listPlan })) return;
+    if (list && (live.activeWorkspaceId !== workspaceId || workspaceId !== get().activeWorkspaceId || list !== get().promptLists[workspaceId])) return;
     // 问话期间别的地方可能已经起跑了（比如队列接着跑的下一项）。用户自己点的
     // 这一次不能悄悄吞掉，说一声。
     if (get().isRunning) {
@@ -1829,6 +1863,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       ...(options.input ? {} : { batchCount }),
       batchResults: [],
       // 只为已启动的任务显示占位格，避免大目录一开始就挂几百个动画。
+      ...(list && listPlan ? { promptLists: { ...get().promptLists, [workspaceId]: {
+        ...list, failed: [], completed: 0, total: listPlan.lines.length,
+      } } } : {}),
       batchRetry: batchRetryWithout(get(), workspaceId),
       runSlots: beginRunSlots(get(), workspaceId, requestedConcurrency, {
         ...(compareTargets ? { compare: buildRunSlotCompare(compareLabels, comparePer) } : {}),
@@ -1972,7 +2009,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     };
     const persistedPayload = basePayload;
 
-    if (input.prompt.trim()) {
+    if (!listPlan && input.prompt.trim()) {
       const ph = [input.prompt, ...get().promptHistory.filter((p) => p !== input.prompt)].slice(0, 50);
       set({ promptHistory: ph });
       try { localStorage.setItem("gptcodex.promptHistory", JSON.stringify(ph)); } catch {}
@@ -2031,6 +2068,19 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       loopGeneration,
       editSourceMode: input.editSourceMode,
     } as const;
+
+    if (listPlan) {
+      // 和目录批处理共用调度、停止和结果槽位。每次只启动一张，按原行号归并变量和多张结果。
+      const controller: LoopRunController = {
+        workspaceId, totalJobs: requestedJobCount, maxConcurrent: 1, launchedJobs: 0,
+        busySlots: new Set<number>(), mode: input.mode, payload: remotePayload, snapshotBase,
+        perRow: batchCount, stopped: false,
+        listRows: listPlan.rows.map(row => ({ ...row, prompt: augmentPrompt(row.prompt) })),
+      };
+      loopRunControllers.set(workspaceId, controller);
+      launchQueuedLoopJobs(controller);
+      return;
+    }
 
     if (batchProcessEnabled) {
       const controller: LoopRunController = {
@@ -3350,7 +3400,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     stopLoopRun(id);
     workspaceActions.closeWorkspace(id);
     runQueue.dropWorkspaceQueue(id);
-    set((state) => ({ batchRetry: batchRetryWithout(state, id) }));
+    set((state) => {
+      const promptLists = { ...state.promptLists };
+      delete promptLists[id];
+      return { promptLists, batchRetry: batchRetryWithout(state, id) };
+    });
   },
   renameWorkspace: (id, name) => workspaceActions.renameWorkspace(id, name),
 
@@ -3465,15 +3519,18 @@ async function launchOneJob(
 ): Promise<void> {
   const store = useStudioStore;
   const batch = snapshot.batchProcessLink;
+  const listJob = snapshot.promptListIndex !== undefined;
   const recordFailure = (message: string) => {
     // 批处理主动停止时已经移除监听和任务标记。仍在运行的任务即使文件名
     // 或服务端错误里有 canceled，也要按失败计入汇总。
-    if (!batch && CANCELLED_JOB_MESSAGE.test(message)) return;
-    const reason = batch ? `${snapshot.sources[0]?.name ?? batch.sourcePath} · ${message}` : message;
+    if (!batch && !listJob && CANCELLED_JOB_MESSAGE.test(message)) return;
+    const reason = snapshot.promptListIndex !== undefined
+      ? `第 ${snapshot.promptListIndex + 1} 条 · ${message}`
+      : batch ? `${snapshot.sources[0]?.name ?? batch.sourcePath} · ${message}` : message;
     recordRunSlotFailure(snapshot.workspaceId, snapshot.previewSlotIndex, reason);
   };
   const notifyFailure = (message: string) => {
-    if (batch) return;
+    if (batch || listJob) return;
     if (!snapshot.failureAlert(message)) return;
     const state = store.getState();
     // A recognized upstream error reads as its cause ("API Key 无效（HTTP 401）");
@@ -3532,7 +3589,7 @@ async function launchOneJob(
         : [...runtime.runningJobs, jobId];
       const patch: WorkspacePatch = { runningJobs };
       const slots = state.runSlots[snapshot.workspaceId];
-      const runSlots = batch && slots && snapshot.batchIndex >= slots.count
+      const runSlots = (batch || listJob) && slots && snapshot.batchIndex >= slots.count
         ? { ...state.runSlots, [snapshot.workspaceId]: { ...slots, count: snapshot.batchIndex + 1 } }
         : state.runSlots;
       return {
@@ -3635,7 +3692,7 @@ async function launchOneJob(
             imageBlob: null,
             previewBlob: null,
             previewOnly: true,
-            prompt: r.prompt,
+            prompt: listJob ? payload.prompt : r.prompt,
             revisedPrompt: r.revisedPrompt,
             mode: r.mode as Mode,
             size: snapshot.size,
@@ -3683,10 +3740,12 @@ async function launchOneJob(
             });
             if (!batch || isActive()) void warnIfStorageLow(store.getState().pushToast, { force: !historySaved });
           };
-          if (batch) {
+          if (batch || listJob) {
             // 保留运行标记直到历史和目标文件都落盘。取消或关标签页后不再继续。
             await persist();
             if (!isActive()) return;
+          }
+          if (batch) {
             try {
               await SaveBatchOutput(historyItem.savedPath ?? "", batch.sourcePath, batch.outputDir, batch.outputNamePrefix);
             } catch (error: any) {
@@ -3740,7 +3799,7 @@ async function launchOneJob(
                 : {}),
             } as Partial<StudioState>;
           });
-          if (!batch) await persist();
+          if (!batch && !listJob) await persist();
           const loopMode = snapshot.loopGeneration.enabled;
           const isFinalLoopResult = loopMode && completedNow === totalNow;
           const shouldPlaySound = shouldPlayCompletionSound({
@@ -3764,7 +3823,9 @@ async function launchOneJob(
               store.getState().openResultDetail(historyItem);
             });
           }
-          if (!loopMode && !batch) {
+          if (listJob) {
+            maybeEnqueueBatchSavePrompt(store, snapshot.workspaceId, completedNow, totalNow);
+          } else if (!loopMode && !batch) {
             store.getState().pushToast(
               totalNow > 1
                 ? `已完成 (${completedNow}/${totalNow}) · ${elapsedSec.toFixed(0)}s`
@@ -3819,7 +3880,7 @@ async function launchOneJob(
           const patch: WorkspacePatch = {
             errorMessage: `处理结果失败:${err?.message ?? err}`,
             // 批处理的错误条不走「用同一套参数再发一次」：那会把整批重画一遍。
-            errorCanRetry: !batch,
+            errorCanRetry: !batch && !listJob,
             errorRawPath: null,
           };
           store.setState((state) => ({
@@ -3847,7 +3908,7 @@ async function launchOneJob(
         const prunedPreview = removeStreamPreview(runtime.streamPreviews, jobId);
         const patch: WorkspacePatch = {
           errorMessage: e?.message ?? "未知错误",
-          errorCanRetry: !batch,
+          errorCanRetry: !batch && !listJob,
           errorRawPath: (typeof e?.rawPath === "string" && e.rawPath) ? e.rawPath : null,
           streamPreview: prunedPreview.streamPreview,
           streamPreviews: prunedPreview.streamPreviews,
@@ -3892,7 +3953,7 @@ async function launchOneJob(
     }
     const patch: WorkspacePatch = {
       errorMessage: `提交失败:${e?.message ?? e}`,
-      errorCanRetry: !batch,
+      errorCanRetry: !batch && !listJob,
       errorRawPath: null,
     };
     let completedNow = 0;

@@ -8,6 +8,7 @@
 // 字段表就是「submit 会读哪些输入」的清单：submit 里新读一个输入字段时，
 // 在这里补一行，队列里的快照才跟得上。
 
+import { formatMoney } from "../lib/upstreamPricing";
 import { resolveCompareProfiles, comparePerProfile } from "../lib/compareRun";
 import {
   parsePromptVariants,
@@ -16,7 +17,7 @@ import {
   promptVariantPlanSentence,
 } from "../lib/promptVariants";
 import { getForcedKernelRuntimeMode } from "../platform/runtime/hostEvents";
-import { runSpendHit } from "./runSpendGuard";
+import { estimateCurrentRunCost, runSpendHit } from "./runSpendGuard";
 import { requestUIConfirm } from "./uiConfirm";
 import {
   batchProcessEnabledFor,
@@ -121,12 +122,24 @@ export const RUN_CONFIRM_IMAGE_THRESHOLD = 4;
 export async function confirmPlannedRun(
   input: SubmitInput,
   imageCount: number,
-  options: { profileOverride?: UpstreamProfile | null } = {},
+  options: { listPlan?: { lines: string[]; hasVariants: boolean }; profileOverride?: UpstreamProfile | null } = {},
 ): Promise<boolean> {
   const plan = parsePromptVariants(input.prompt);
   const batchCount = normalizeBatchCount(input.batchCount);
   const askVariants = plan.hasVariants && imageCount > RUN_CONFIRM_IMAGE_THRESHOLD;
   const spend = await runSpendHit(input, { images: imageCount, profileOverride: options.profileOverride });
+  if (options.listPlan) {
+    const { lines, hasVariants } = options.listPlan;
+    const estimate = estimateCurrentRunCost(input, { images: imageCount, profileOverride: options.profileOverride });
+    const price = estimate ? ` · 约 ${formatMoney(estimate.amount, estimate.currency)}` : "";
+    const preview = lines.slice(0, 5).map((line, i) => `${i + 1}. ${line.length > 80 ? line.slice(0, 80) + "…" : line}`);
+    return requestUIConfirm({
+      title: spend?.title ?? "逐条出图",
+      message: [`${lines.length} 条 · 每${hasVariants ? "种组合" : "条"} ${batchCount} 张 · 共 ${imageCount} 张${price}`,
+        spend?.message, ...preview, lines.length > 5 ? "…" : ""].filter(Boolean).join("\n"),
+      confirmLabel: spend?.confirmLabel ?? "开始出图",
+    });
+  }
   if (spend) {
     return requestUIConfirm({
       title: spend.title,

@@ -1,3 +1,5 @@
+import { WbPromptList, WbImportDialog } from "./WbPromptFile";
+import { usePromptFile } from "../../../components/panel/usePromptFile";
 import { useLayoutEffect, useRef } from "react";
 import { Undo2, X } from "lucide-react";
 import { usePromptClear } from "../../../components/panel/usePromptClear";
@@ -23,6 +25,8 @@ export function WbComposerPrompt() {
   const canRevertTranslation = useStudioStore(
     (state) => promptTranslationRevertText(state.prompt, state.promptTranslation) !== null,
   );
+  const file = usePromptFile(true);
+  const loaded = useStudioStore(s => !!s.promptLists[s.activeWorkspaceId]);
   const clearer = usePromptClear(ref);
 
   // Grow with the text. CSS clamps the box between 3 and 8 lines, so the
@@ -33,14 +37,16 @@ export function WbComposerPrompt() {
     if (!element) return;
     element.style.height = "auto";
     element.style.height = `${element.scrollHeight}px`;
-  }, [prompt]);
+  }, [prompt, loaded]);
 
+  if (loaded) return <WbPromptList />;
   return (
     <>
+      <WbImportDialog file={file} />
       {/* 右上角一个小按钮：有字时是「清空」，刚清空、输入框还空着时换成「撤销」。 */}
       <div className="wb-prompt-box">
         <textarea
-          ref={ref}
+          ref={ref} onDrop={file.drop}
           className="wb-bare wb-prompt"
           aria-label="提示词"
           rows={3}

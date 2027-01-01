@@ -1,0 +1,12 @@
+.wb-import-options { display: grid; gap: 8px; }
+.wb-list-strip, .wb-list-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  color: var(--fg-2);
+  font-size: 13px;
+}
+.wb-list-row + .wb-list-row { border-top: 1px solid var(--line); }
+.wb-list-strip > span, .wb-list-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wb-list-strip > span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
