@@ -1,3 +1,4 @@
+import { WbPromptFile } from "./WbPromptFile";
 import { useRef } from "react";
 import { Braces, ImageIcon, Languages, LoaderCircle, ScanText, Sparkles, WandSparkles } from "lucide-react";
 import type { Mode } from "../../../types/domain";
@@ -53,6 +54,7 @@ export function WbComposerTools() {
   ]);
   // Derived booleans, so typing only re-renders this row when the prompt
   // changes between empty and non-empty.
+  const listLoaded = useStudioStore(s => !!s.promptLists[s.activeWorkspaceId]);
   const hasPrompt = useStudioStore((state) => state.prompt.trim().length > 0);
   const hasCanvasImage = useStudioStore((state) => state.currentImage !== null);
   // Why optimize / describe can't run (same rule the store uses when it
@@ -90,7 +92,11 @@ export function WbComposerTools() {
   return (
     <div className="wb-cmp-top" ref={rowRef}>
       <Seg size="sm" ariaLabel="模式" value={mode} options={MODES} onChange={(next) => setField("mode", next)} />
-      <div className="wb-cmp-tools">
+      {listLoaded ? <div className="wb-cmp-tools">
+        <WbReferencesButton />
+        {mode === "edit" ? <WbEditKeepButton /> : null}
+      </div> : <div className="wb-cmp-tools">
+        <WbPromptFile />
         <WbComposerTemplates />
         <WbReferencesButton />
         {/* 保持不变只在图生图时有意义。 */}
@@ -136,7 +142,7 @@ export function WbComposerTools() {
           {isInferringPrompt ? <LoaderCircle className="wb-sm wb-spin" /> : <ScanText className="wb-sm" />}
           <span className="wb-t">{isInferringPrompt ? "反推中" : "反推"}</span>
         </button>
-      </div>
+      </div>}
       {/* 素材库的收藏和管理弹窗，别处只改 store 状态。 */}
       <WbWorkflowDialogs />
     </div>
